@@ -8,7 +8,7 @@ Authentication is performed as an explicit step in the UI.
 
 The natural position for a user is not to be authenticated.
 
-Users authenticate with a username and password managed by .NET Identity. In Phase 1, administrators provision accounts and assign roles through a protected administration API and UI; public self-registration is not available. MFA is not implemented.
+Users authenticate with a username and password managed by .NET Identity. In Phase 1, administrators provision accounts and assign roles through a protected administration API and UI; public self-registration is not available. The first administrator is created through a one-time secure bootstrap operation, unavailable once an administrator exists; no default credentials are provided. MFA and password recovery are out of scope.
 
 After successful authentication, the API issues a signed JWT bearer token. The client sends it in the `Authorization: Bearer` header when calling protected endpoints. The configurable JWT lifetime defines the remembered-session duration, is measured in minutes, and defaults to 600 minutes (10 hours). On logout, the client discards the token; the API does not revoke it, so it remains valid until expiration.
 

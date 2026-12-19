@@ -9,7 +9,7 @@ Consumers must be given a list of available services which includes the service-
 
 The API uses .NET authorization policies to determine service access from the roles and claims in a valid JWT. The initial roles are `admin` and `normal`: `admin` can access all services, including account and role administration; `normal` can access Home and non-administrative services allowed by policy, but not account or role administration.
 
-If the consumer does not have authorisation to use the service, no service is returned. Protected endpoints must enforce the corresponding authorization policy as well as filtering the available-services list.
+If the consumer does not have authorisation to use the service, no service is returned. Home must omit unauthorized services entirely and must not include summaries or metadata for them. Protected endpoints must enforce the corresponding authorization policy as well as filtering the available-services list.
 
 
 

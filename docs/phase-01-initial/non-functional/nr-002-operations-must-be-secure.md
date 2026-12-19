@@ -5,4 +5,8 @@
 
 ## Operations must be secure
 
+Production UI and API traffic must use HTTPS. Protected API endpoints must validate JWT bearer tokens and enforce their .NET authorization policies; account and role administration must require the `admin` policy. Do not commit credentials or bake them into container images. Production API access to Azure SQL must use the Azure Container Apps managed identity.
+
+Authentication and session requirements are defined in [Authentication and Authorization](../project-structure/authentication-and-authorization.md).
+
 

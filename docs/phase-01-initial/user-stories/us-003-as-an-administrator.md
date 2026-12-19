@@ -12,3 +12,5 @@ Then the API allows the requested operation
 And the assigned role determines the services the user may access
 And a user without the admin role cannot access the administration UI or API
 ```
+
+Password recovery is out of scope for Phase 1.

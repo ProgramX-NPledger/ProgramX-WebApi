@@ -5,4 +5,6 @@
 
 ## Operations must be reliable
 
+The production API must meet a monthly availability target of at least 95%.
+
 
