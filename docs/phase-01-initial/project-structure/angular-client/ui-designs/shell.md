@@ -6,6 +6,8 @@ The shell is the main structure of the user interface and represents the top-lev
 
 There will be a **rail** occupying the entire height of the left-hand edge of the viewport. This will provide all links that are available for the user to use, based on their authentication/authorisation status.
 
+In Phase 1, Home is the only user-facing service catalog entry. Authentication is provided through the API and is not shown as a navigation service.
+
 This rail will be broken into 3 sections:
 
 1. **Logo** - A 64x64 square which will be used to display a logo. This logo has not yet been designed.
