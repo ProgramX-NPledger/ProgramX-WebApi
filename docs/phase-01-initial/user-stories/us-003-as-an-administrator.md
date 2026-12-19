@@ -11,6 +11,7 @@ When I use the administration UI to provision or suspend a user, assign the admi
 Then the API allows the requested operation
 And the assigned role determines the services the user may access
 And the initial password follows BR-003, is communicated out-of-band, and is not included in logs
+And a new account receives the normal role by default, with admin access granted only by explicit administrator action
 And a suspended user cannot obtain a new JWT, but any existing JWT remains usable until expiry
 And catalog entries are stored in the database and include service name, friendly name, icon URL, primary theme colour, and display order
 And Home and the navigation rail display services in the configured order
