@@ -17,7 +17,7 @@ This rail will be broken into 3 sections:
 
 ## Main content area
 
-This area will be the remaining viewport area and will be occupied by the currently selected application. Its use is determined by that application.
+This area will be the remaining viewport area and will be occupied by the currently selected application. Its use is determined by that application. In Phase 1, Home displays a welcome, the current user's username, email address, and assigned role, and the authorized service catalog.
 
 ## Administrative UI
 
