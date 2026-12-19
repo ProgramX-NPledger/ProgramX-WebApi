@@ -6,13 +6,11 @@ The .NET API will provide the functionality for the [../angular-client](../angul
 
 | Technology | Purpose |
 |---|---|
-| .NET | Core technology to provide web-based API using Controllers. |
+| .NET 10 LTS | Core technology to provide web-based API using Controllers. |
 | Docker | Package and run the API in an Alpine-based .NET container suitable for development and hosting. |
 | GitHub Container Registry | Store the API container image for Azure Container Apps to deploy. |
 
-The latest stable versions of each technology will be used.
-
-Use an Alpine-based .NET SDK image for containerized development and build, and a compatible Alpine ASP.NET runtime image to host the API. The API must remain cross-platform and must not depend on Windows-only hosting.
+The API targets .NET 10 LTS, using current supported servicing updates. Use matching Alpine-based .NET 10 SDK images for containerized development and build, and a compatible Alpine ASP.NET 10 runtime image to host the API. The API must remain cross-platform and must not depend on Windows-only hosting.
 
 The production API container image will be published to GitHub Container Registry and run in Azure Container Apps. The Container Apps managed identity will authenticate to Azure SQL, which is outside the API container. LocalDB is used only for development when the API is run natively on Windows; containerized development uses a network-reachable database outside the container.
 

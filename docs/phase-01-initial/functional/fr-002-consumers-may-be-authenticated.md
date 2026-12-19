@@ -5,7 +5,9 @@
 
 ## Consumers may be authenticated
 
-Consumers authenticate with a username and password managed by .NET Identity. In Phase 1, administrators provision user accounts and assign roles through a protected administration API and UI; public self-registration is not available. The first administrator is created through a one-time secure bootstrap operation, which is unavailable once an administrator exists. No default credentials are provided.
+Consumers authenticate with a username and password managed by .NET Identity. In Phase 1, administrators provision user accounts, set each user's permanent initial password, and assign roles through a protected administration API and UI; public self-registration is not available. Administrators communicate initial passwords out-of-band. The first administrator is created through a one-time secure bootstrap operation, which is unavailable once an administrator exists. No default credentials are provided.
+
+All account passwords must follow [BR-003](../business-rules/br-003-passwords-must-meet-strength-requirements.md).
 
 After successful authentication, the API issues a JWT bearer token. Consumers present the token in the `Authorization: Bearer` header when calling protected endpoints. The token contains identity and role claims used by the API's .NET authorization policies to determine access.
 
@@ -13,7 +15,9 @@ The initial roles are `admin` and `normal`. Authorization policies map those rol
 
 The JWT lifetime is configurable in minutes, with a default of 600 minutes (10 hours), and corresponds to the remembered-session duration. Logging out removes the token from the client, but does not revoke it; it remains valid until it expires.
 
-Password recovery is out of scope for Phase 1.
+Role changes are reflected in newly issued JWTs. Existing JWTs retain their original role claims and access until they expire.
+
+Email invitations and password recovery are out of scope for Phase 1.
 
 
 

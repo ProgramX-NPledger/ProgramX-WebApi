@@ -7,11 +7,13 @@
 
 ```gherkin
 Given I am authenticated with a valid JWT containing the admin role
-When I use the administration UI to provision a user, assign the admin or normal role, or manage service catalog metadata
+When I use the administration UI to provision a user with a permanent initial password, assign the admin or normal role, or manage service catalog metadata
 Then the API allows the requested operation
 And the assigned role determines the services the user may access
+And the initial password follows BR-003, is communicated out-of-band, and is not included in logs
 And catalog entries are stored in the database and include service name, friendly name, icon URL, primary theme colour, and display order
 And Home and the navigation rail display services in the configured order
+And role changes are reflected in newly issued JWTs, while existing JWTs retain their role claims until they expire
 And a user without the admin role cannot access the administration UI or API
 ```
 

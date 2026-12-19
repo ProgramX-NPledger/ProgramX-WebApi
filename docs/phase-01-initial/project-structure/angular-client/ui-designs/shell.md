@@ -22,4 +22,4 @@ This area will be the remaining viewport area and will be occupied by the curren
 
 ## Administrative UI
 
-Phase 1 includes UI for administrators to provision user accounts, assign the `admin` or `normal` role, and manage the service catalog metadata (service name, friendly name, icon URL, primary theme colour, and display order). This UI is available only to users with the `admin` role. The API must independently enforce the `admin` authorization policy for all account, role, and catalog management operations.
+Phase 1 includes UI for administrators to provision user accounts, set permanent initial passwords that meet [BR-003](../../../business-rules/br-003-passwords-must-meet-strength-requirements.md), assign the `admin` or `normal` role, and manage the service catalog metadata (service name, friendly name, icon URL, primary theme colour, and display order). Administrators communicate initial passwords out-of-band. This UI is available only to users with the `admin` role. The API must independently enforce the `admin` authorization policy for all account, role, and catalog management operations.
