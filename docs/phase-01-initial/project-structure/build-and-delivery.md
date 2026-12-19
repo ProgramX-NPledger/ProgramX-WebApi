@@ -8,22 +8,26 @@ Azure will be used to host the project deliverables.
 
 There are three project deliverables:
 
-1. Angular client application
-2. Web API container image, built from an Alpine-based .NET image and deployed to Azure Container Apps
-3. Database: Azure SQL in production, outside the API container (LocalDB is for native Windows development only)
+1. Angular client application, hosted as an Azure Storage static website
+2. Web API container image, built from an Alpine-based .NET image, published to GitHub Container Registry, and deployed to Azure Container Apps
+3. Database: Azure SQL in production, outside the API container and accessed using the Container Apps managed identity (LocalDB is for native Windows development only)
 
 There will be a single GitHub Action, called "Deploy to Azure". This will:
 
 1. Deploy the Angular application
    1. Execute tests
+   2. Build the production static assets
 
 2. Deploy the Web API
    1. Execute tests
-   2. Build the container image
+   2. Build and publish the container image to GitHub Container Registry
 
 3. Deploy
-   1. Deploy the Web API container image to Azure Container Apps
-   2. Deploy Angular client application
+   1. Apply required Entity Framework Core migrations to Azure SQL
+   2. Deploy the Web API container image to Azure Container Apps
+   3. Publish the Angular static assets to Azure Storage
 
-Step (3) "Deploy" must only be executed after successful completion of all steps in (1) and (2).
+Step (3) "Deploy" must only be executed after successful completion of all steps in (1) and (2). The API image must not be deployed unless the migration step succeeds.
+
+GitHub Actions credentials for publishing to GitHub Container Registry, deploying Azure resources, and applying Azure SQL migrations must be stored as GitHub Actions secrets with least-privilege access. Configure Azure Container Apps to pull the image from GitHub Container Registry securely. Do not expose credentials in logs or bake them into the container image. The running API uses its Azure Container Apps managed identity to access Azure SQL.
 

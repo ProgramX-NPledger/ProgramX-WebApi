@@ -2,7 +2,7 @@
 
 ## Security
 
-Do not commit database connection strings, passwords, JWT signing keys, or other credentials in `appsettings.json` or source control. Use .NET user secrets for local development and secure runtime configuration for deployed environments. Prefer managed identity for Azure SQL when configured; otherwise inject credentials through the hosting platform's secret mechanism.
+Do not commit database connection strings, passwords, JWT signing keys, or other credentials in `appsettings.json` or source control. Use .NET user secrets for local development and secure runtime configuration for deployed environments. In production, the Azure Container Apps managed identity authenticates to Azure SQL; grant it only the database permissions the API requires. GitHub Actions uses credentials stored as repository or environment secrets for deployment and migration operations, with only the permissions those operations require.
 
 ## Database technology
 
@@ -18,6 +18,8 @@ LocalDB is a Windows-only development option and is used when running the API na
 Entity Framework Core will be used, according to the version of .NET employed.
 
 Migrations must be kept to a minimum.
+
+Run required Entity Framework Core migrations as a controlled GitHub Actions deployment step before deploying the new API image. Do not apply production migrations automatically when the API starts.
 
 When creating tests, prefer the In-Memory DB Context to prove functionality.
 

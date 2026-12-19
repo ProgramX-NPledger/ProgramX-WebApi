@@ -4,7 +4,8 @@ The project is split into three parts:
 
 ```mermaid
 flowchart LR
-    Client["Angular Client"]
+    StaticSite["Azure Storage Static Website<br/>Angular assets"]
+    Client["Browser<br/>Angular Client"]
     subgraph ACA["Azure Container Apps"]
         subgraph Docker["Alpine-based .NET API container"]
             API[".NET Web API"]
@@ -12,15 +13,16 @@ flowchart LR
     end
     Database[("Azure SQL<br/>(production database)")]
 
+    StaticSite -->|"Serves application"| Client
     Client <-->|"HTTPS API requests / responses"| ACA
-    API <-->|"Data access"| Database
+    API <-->|"SQL over TLS<br/>Managed identity"| Database
 ```
 
 | Component | Description | Technology | Reference | Folder name |
 |---|---|---|---|---|
-| Angular Client | Provides a user-interface for the user. | Angular | [Angular client overview](angular-client/README.md) | `src-angularclient` |
-| .NET Web API | Cross-platform API consumed by the **Angular Client**, containerized for hosting. | .NET, Docker (Alpine), Azure Container Apps | [.NET API architecture](dotnet-api/README.md#architecture) | `src-webapi` |
-| Database | Persistent storage accessed by the API; hosted outside the API container. | LocalDB for native Windows development; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
+| Angular Client | Provides a user-interface for the user. | Angular, Azure Storage static website | [Angular client overview](angular-client/README.md) | `src-angularclient` |
+| .NET Web API | Cross-platform API consumed by the **Angular Client**, containerized for hosting. | .NET, Docker (Alpine), GitHub Container Registry, Azure Container Apps | [.NET API architecture](dotnet-api/README.md#architecture) | `src-webapi` |
+| Database | Persistent storage accessed by the API; hosted outside the API container. | LocalDB for native Windows development; Azure SQL with managed identity in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
 
 The .NET API manages database access and schema through Entity Framework Core. LocalDB is used only when running the API natively on Windows; containerized development uses a network-reachable database outside the container.
 

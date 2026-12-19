@@ -9,6 +9,7 @@ The Angular Client will use the [../dotnet-api](../dotnet-api) to provide functi
 | Angular | Rich UI production. |
 | Tailwind CSS | Use of CSS to achieve standardised formatting across device types. |
 | DaisyUI | Availability of rich controls to support the user in mavigation, data-entry, etc. |
+| Azure Storage static website | Hosts the built Angular application in production. |
 
 The latest stable versions of each technology will be used.
 
@@ -29,6 +30,8 @@ flowchart LR
         Services --> HttpClient
     end
 
+    StaticSite["Azure Storage Static Website<br/>Angular assets"]
+    Browser["Browser<br/>Angular Client"]
     subgraph ACA["Azure Container Apps"]
         subgraph Docker["Alpine-based .NET API container"]
             API[".NET Web API"]
@@ -36,8 +39,9 @@ flowchart LR
     end
     Data[("Azure SQL<br/>(production)")]
 
+    StaticSite -->|"Serves application"| Browser
     HttpClient <-->|"HTTPS / JSON<br/>Bearer JWT for protected requests"| ACA
-    API --> Data
+    API -->|"SQL over TLS<br/>Managed identity"| Data
 ```
 
 The "Angular Client" deliverable is the contents of the "Browser" container.

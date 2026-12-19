@@ -8,12 +8,13 @@ The .NET API will provide the functionality for the [../angular-client](../angul
 |---|---|
 | .NET | Core technology to provide web-based API using Controllers. |
 | Docker | Package and run the API in an Alpine-based .NET container suitable for development and hosting. |
+| GitHub Container Registry | Store the API container image for Azure Container Apps to deploy. |
 
 The latest stable versions of each technology will be used.
 
 Use an Alpine-based .NET SDK image for containerized development and build, and a compatible Alpine ASP.NET runtime image to host the API. The API must remain cross-platform and must not depend on Windows-only hosting.
 
-The production API container will run in Azure Container Apps. Production data is stored in Azure SQL outside the API container. LocalDB is used only for development when the API is run natively on Windows; containerized development uses a network-reachable database outside the container.
+The production API container image will be published to GitHub Container Registry and run in Azure Container Apps. The Container Apps managed identity will authenticate to Azure SQL, which is outside the API container. LocalDB is used only for development when the API is run natively on Windows; containerized development uses a network-reachable database outside the container.
 
 ## Architecture
 
@@ -41,7 +42,7 @@ flowchart LR
     end
 
     RepoPort -. "implemented by" .-> Repo
-    EF -->|"SQL / provider"| Database[("Azure SQL<br/>Production database")]
+    EF -->|"SQL over TLS<br/>Managed identity"| Database[("Azure SQL<br/>Production database")]
 ```
 
 Controllers provide the HTTP API surface, while application use cases coordinate domain behavior and persistence. Domain business rules stay independent of the database; infrastructure implements persistence with Entity Framework Core through the repository abstraction.
