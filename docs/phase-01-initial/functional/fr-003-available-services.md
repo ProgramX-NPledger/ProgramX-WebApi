@@ -13,7 +13,7 @@ Service metadata, including display order, is stored in the database and managed
 
 The Phase 1 Home page displays a welcome, the current user's username, email address, and assigned role, and the authorized service catalog.
 
-The API uses .NET authorization policies to determine service access from the roles and claims in a valid JWT. The initial roles are `admin` and `normal`: `admin` can access all services, including account, role, and service catalog administration; `normal` can access Home and non-administrative services allowed by policy, but not account, role, or catalog administration.
+The API uses .NET authorization policies to determine service access from the roles and claims in a valid JWT. The initial roles are `admin` and `normal`: `admin` can access all services, including account, role, and service catalog administration; `normal` can access Home and non-administrative services allowed by policy, but not account, role, or catalog administration. Suspended users cannot obtain new JWTs; already-issued tokens remain valid until expiry.
 
 If the consumer does not have authorisation to use the service, no service is returned. Home must omit unauthorized services entirely and must not include summaries or metadata for them. Protected endpoints must enforce the corresponding authorization policy as well as filtering the available-services list.
 
