@@ -14,6 +14,6 @@ After successful authentication, the API issues a signed JWT bearer token. The c
 
 ## Authorisation
 
-Use .NET authorization policies on protected endpoints. The initial roles are `admin` and `normal`. The `admin` role can access all services, including account and role administration. The `normal` role can access Home and non-administrative services permitted by policy, but cannot administer accounts or roles. Policies evaluate role and claim information from validated JWTs to determine access.
+Use .NET authorization policies on protected endpoints. The initial roles are `admin` and `normal`. The `admin` role can access all services, including account, role, and service catalog administration. The `normal` role can access Home and non-administrative services permitted by policy, but cannot administer accounts, roles, or the service catalog. Policies evaluate role and claim information from validated JWTs to determine access.
 
 Validate tokens and claims and return consistent unauthorized and forbidden responses. Authentication endpoints needed to sign in are available without a JWT; account creation and role assignment require the `admin` policy, enforced by the API even when the corresponding UI is hidden.

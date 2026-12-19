@@ -9,7 +9,7 @@ Consumers authenticate with a username and password managed by .NET Identity. In
 
 After successful authentication, the API issues a JWT bearer token. Consumers present the token in the `Authorization: Bearer` header when calling protected endpoints. The token contains identity and role claims used by the API's .NET authorization policies to determine access.
 
-The initial roles are `admin` and `normal`. Authorization policies map those roles and claims to permitted actions and services. The `admin` role can access all services, including account and role administration. The `normal` role can access Home and non-administrative services permitted by policy, but cannot administer accounts or roles. A shared key is not used as the user authentication mechanism.
+The initial roles are `admin` and `normal`. Authorization policies map those roles and claims to permitted actions and services. The `admin` role can access all services, including account, role, and service catalog administration. The `normal` role can access Home and non-administrative services permitted by policy, but cannot administer accounts, roles, or the service catalog. A shared key is not used as the user authentication mechanism.
 
 The JWT lifetime is configurable in minutes, with a default of 600 minutes (10 hours), and corresponds to the remembered-session duration. Logging out removes the token from the client, but does not revoke it; it remains valid until it expires.
 
