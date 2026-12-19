@@ -31,5 +31,5 @@ Step (3) "Deploy" must only be executed after successful completion of all steps
 
 GitHub Actions credentials for publishing to GitHub Container Registry, deploying Azure resources, and applying Azure SQL migrations must be stored as GitHub Actions secrets with least-privilege access. Configure Azure Container Apps to pull the image from GitHub Container Registry securely. Do not expose credentials in logs or bake them into the container image. The running API uses its Azure Container Apps managed identity to access Azure SQL.
 
-Before the first administrator can use the administration UI, an operator must run the one-time secure bootstrap operation. It must not create default credentials and must be unavailable after an administrator exists.
+Before the first administrator can use the administration UI, an authorized operator must run the one-time CLI/console bootstrap operation. It must follow [BR-003](../business-rules/br-003-passwords-must-meet-strength-requirements.md), create no default credentials, and be unavailable after an administrator exists.
 

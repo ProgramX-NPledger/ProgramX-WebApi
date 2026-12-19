@@ -7,7 +7,7 @@
 
 ```gherkin
 Given no administrator account exists
-When I run the one-time secure bootstrap operation
+When I run the one-time CLI/console bootstrap operation
 Then the initial administrator account is created without using default credentials
 And the bootstrap operation cannot create another administrator once an administrator exists
 ```
