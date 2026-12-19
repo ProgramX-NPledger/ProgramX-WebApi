@@ -5,7 +5,7 @@
 
 ## Consumers may be authenticated
 
-Consumers authenticate with a username and password managed by .NET Identity. In Phase 1, administrators provision and suspend user accounts, set each user's permanent initial password, and assign roles through a protected administration API and UI; public self-registration is not available. Administrators communicate initial passwords out-of-band. The first administrator is created through a one-time secure bootstrap operation, which is unavailable once an administrator exists. No default credentials are provided.
+Consumers authenticate with a username and password managed by .NET Identity. In Phase 1, administrators provision, suspend, and reactivate user accounts, set each user's permanent initial password, and assign roles through a protected administration API and UI; public self-registration is not available. Administrators communicate initial passwords out-of-band. Permanently deleting accounts is not supported in Phase 1, as specified by [BR-005](../business-rules/br-005-accounts-can-be-reactivated-but-not-permanently-deleted.md). The first administrator is created through a one-time secure bootstrap operation, which is unavailable once an administrator exists. No default credentials are provided.
 
 All account passwords must follow [BR-003](../business-rules/br-003-passwords-must-meet-strength-requirements.md).
 
