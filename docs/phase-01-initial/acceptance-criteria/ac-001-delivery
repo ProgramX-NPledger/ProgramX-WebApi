@@ -1,0 +1,16 @@
+# Acceptance Critera
+
+**ID:** `AC-001` 
+**Category:** Performance
+
+## Initial delivery
+
+The delivery should be ready for addition of future phases with no requirements for consideration of implementation of:
+
+* Authentication/authorisation
+* User-interface/shell structure
+* Architecture
+* CI/CD implementation
+
+
+

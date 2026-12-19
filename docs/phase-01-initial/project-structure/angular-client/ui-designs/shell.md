@@ -1,0 +1,18 @@
+# Shell
+
+The shell is the main structure of the user interface and represents the top-level of the user-interface.
+
+## Left-hand navigation rail
+
+There will be a **rail** occupying the entire height of the left-hand edge of the viewport. This will provide all links that are available for the user to use, based on their authentication/authorisation status.
+
+This rail will be broken into 3 sections:
+
+1. **Logo** - A 64x64 square which will be used to display a logo. This logo has not yet been designed.
+2. **Applications** - A sorted list of applications (known as "services") available to the user. Each will be represented by an icon, with brief (small) text underneath. A tabbed look and feel will be used, with the selected tab using the themed colour for the application. The order, link, contents, colour and icon will be determined by a call to the API.
+3. **Profile** - Hugging the bottom of the rail, icons to allow the following features:
+   - Logout - logging out of the application. This will ask the user to confirm logout. After confirming the user is logged out and the main home page re-shown.
+
+## Main content area
+
+This area will be the remaining viewport area and will be occupied by the currently selected application. Its use is determined by that application.
