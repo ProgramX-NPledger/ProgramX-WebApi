@@ -5,9 +5,9 @@
 
 ## Available services provided according to authorisation level
 
-Consumers must be given a list of available services which includes the service-name, friendly name, icon URL and primary theme colour. 
+Consumers must be given a list of available services which includes the service name, friendly name, icon URL, primary theme colour, and display order.
 
-Service metadata is stored in the database and managed through the administrator UI and API. All catalog management operations require the `admin` policy.
+Service metadata, including display order, is stored in the database and managed through the administrator UI and API. All catalog management operations require the `admin` policy. Home and the navigation rail display services in the configured order.
 
 The API uses .NET authorization policies to determine service access from the roles and claims in a valid JWT. The initial roles are `admin` and `normal`: `admin` can access all services, including account, role, and service catalog administration; `normal` can access Home and non-administrative services allowed by policy, but not account, role, or catalog administration.
 

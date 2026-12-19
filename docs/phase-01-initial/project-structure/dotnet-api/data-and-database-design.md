@@ -13,7 +13,7 @@ Use Microsoft SQL Server as the database provider:
 
 LocalDB is a Windows-only development option and is used when running the API natively on Windows. The API remains cross-platform and uses an Alpine-based Linux container for containerized development and hosting; when running in that container, configure a network-reachable SQL database outside the container.
 
-Persist service catalog metadata (service name, friendly name, icon URL, and primary theme colour) in the database. The administrator UI and API manage these records under the `admin` authorization policy.
+Persist service catalog metadata (service name, friendly name, icon URL, primary theme colour, and display order) in the database. The administrator UI and API manage these records under the `admin` authorization policy.
 
 ## Integration
 

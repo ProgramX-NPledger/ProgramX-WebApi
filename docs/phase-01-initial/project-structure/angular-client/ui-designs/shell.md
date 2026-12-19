@@ -9,7 +9,7 @@ There will be a **rail** occupying the entire height of the left-hand edge of th
 This rail will be broken into 3 sections:
 
 1. **Logo** - A 64x64 square which will be used to display a logo. This logo has not yet been designed.
-2. **Applications** - A sorted list of applications (known as "services") available to the user. Each will be represented by an icon, with brief (small) text underneath. A tabbed look and feel will be used, with the selected tab using the themed colour for the application. The order, link, contents, colour and icon will be determined by a call to the API.
+2. **Applications** - A list of applications (known as "services") available to the user, ordered by the administrator-configured display order. Each will be represented by an icon, with brief (small) text underneath. A tabbed look and feel will be used, with the selected tab using the themed colour for the application. The order, link, contents, colour and icon will be determined by a call to the API.
 3. **Profile** - Hugging the bottom of the rail, icons to allow the following features:
    - Logout - logging out of the application. This will ask the user to confirm logout. After confirming the user is logged out and the main home page re-shown.
 
@@ -19,4 +19,4 @@ This area will be the remaining viewport area and will be occupied by the curren
 
 ## Administrative UI
 
-Phase 1 includes UI for administrators to provision user accounts, assign the `admin` or `normal` role, and manage the service catalog metadata (service name, friendly name, icon URL, and primary theme colour). This UI is available only to users with the `admin` role. The API must independently enforce the `admin` authorization policy for all account, role, and catalog management operations.
+Phase 1 includes UI for administrators to provision user accounts, assign the `admin` or `normal` role, and manage the service catalog metadata (service name, friendly name, icon URL, primary theme colour, and display order). This UI is available only to users with the `admin` role. The API must independently enforce the `admin` authorization policy for all account, role, and catalog management operations.
