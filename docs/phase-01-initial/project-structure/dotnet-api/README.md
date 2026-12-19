@@ -7,28 +7,33 @@ The .NET API will provide the functionality for the [../angular-client](../angul
 | Technology | Purpose |
 |---|---|
 | .NET | Core technology to provide web-based API using Controllers. |
+| Docker | Package and run the API in an Alpine-based .NET container suitable for development and hosting. |
 
 The latest stable versions of each technology will be used.
+
+The container image will use an Alpine-based .NET build that supports the SDK needed for development and the ASP.NET runtime needed to host the API.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph API[".NET Web API"]
-        Controllers["Controllers<br/>HTTP endpoints and model binding"]
-        App["Application Layer<br/>Use cases, orchestration, validation"]
-        Domain["Domain Layer<br/>Entities and business rules"]
-        RepoPort["Repository Interfaces"]
+    subgraph Docker["Docker Container<br/>Alpine-based .NET"]
+        subgraph API[".NET Web API"]
+            Controllers["Controllers<br/>HTTP endpoints and model binding"]
+            App["Application Layer<br/>Use cases, orchestration, validation"]
+            Domain["Domain Layer<br/>Entities and business rules"]
+            RepoPort["Repository Interfaces"]
 
-        Controllers --> App
-        App --> Domain
-        App --> RepoPort
-    end
+            Controllers --> App
+            App --> Domain
+            App --> RepoPort
+        end
 
-    subgraph Infrastructure["Infrastructure"]
-        Repo["Repository Implementations"]
-        EF["Entity Framework Core<br/>DbContext and mappings"]
-        Repo --> EF
+        subgraph Infrastructure["Infrastructure"]
+            Repo["Repository Implementations"]
+            EF["Entity Framework Core<br/>DbContext and mappings"]
+            Repo --> EF
+        end
     end
 
     RepoPort -. "implemented by" .-> Repo
