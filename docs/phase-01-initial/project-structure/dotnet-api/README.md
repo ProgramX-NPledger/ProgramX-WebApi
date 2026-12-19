@@ -70,7 +70,7 @@ The API will provide services over and above the core services required. These s
 
 | Service | Is core | Purpose | Authorisation requirements | API area endpoint | In this phase? |
 |---|---|---|---|---|---|
-| Authentication | Yes | Validates username/password credentials with .NET Identity and issues JWT bearer tokens. | Sign-in is public; account and role administration requires an appropriate policy. | | Yes |
+| Authentication | Yes | Validates username/password credentials with .NET Identity, issues JWT bearer tokens, and provides account/role administration. | Sign-in is public; account and role administration requires the `admin` policy. | | Yes |
 | Home | Yes | Provides an overview of all authenticated services | If authorised for a service, fuller report; otherwise summary | | Yes |
 | Scouts | No | Interacts with Online Scout Manager to provide an unauthenticated link to the authenticated Parent Portal | Always authorised | `scouts` | No |
 

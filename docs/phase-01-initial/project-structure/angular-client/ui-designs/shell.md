@@ -16,3 +16,7 @@ This rail will be broken into 3 sections:
 ## Main content area
 
 This area will be the remaining viewport area and will be occupied by the currently selected application. Its use is determined by that application.
+
+## Administrative UI
+
+Phase 1 includes UI for administrators to provision user accounts and assign the `admin` or `normal` role. This UI is available only to users with the `admin` role. The API must independently enforce the `admin` authorization policy for all account and role administration operations.
