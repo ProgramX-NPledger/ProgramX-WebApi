@@ -5,19 +5,24 @@ The project is split into three parts:
 ```mermaid
 flowchart LR
     Client["Angular Client"]
-    API[".NET Web API"]
-    Database[("Database<br/>(persistent storage)")]
+    subgraph ACA["Azure Container Apps"]
+        subgraph Docker["Alpine-based .NET API container"]
+            API[".NET Web API"]
+        end
+    end
+    Database[("Azure SQL<br/>(production database)")]
 
-    Client <-->|"HTTPS API requests / responses"| API
+    Client <-->|"HTTPS API requests / responses"| ACA
     API <-->|"Data access"| Database
 ```
 
 | Component | Description | Technology | Reference | Folder name |
 |---|---|---|---|---|
 | Angular Client | Provides a user-interface for the user. | Angular | [Angular client overview](angular-client/README.md) | `src-angularclient` |
-| .NET Web API | API consumed by the **Angular Client**. | .NET | [.NET API architecture](dotnet-api/README.md#architecture) | `src-webapi` |
+| .NET Web API | Cross-platform API consumed by the **Angular Client**, containerized for hosting. | .NET, Docker (Alpine), Azure Container Apps | [.NET API architecture](dotnet-api/README.md#architecture) | `src-webapi` |
+| Database | Persistent storage accessed by the API; hosted outside the API container. | LocalDB for native Windows development; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
 
-The database will be managed by the .NET Web API and will not be seperately documented.
+The .NET API manages database access and schema through Entity Framework Core. LocalDB is used only when running the API natively on Windows; containerized development uses a network-reachable database outside the container.
 
 ## Detailed documentation
 

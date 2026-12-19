@@ -29,11 +29,20 @@ flowchart LR
         Services --> HttpClient
     end
 
-    HttpClient <-->|"HTTPS / JSON"| API["Server-based API<br/>(.NET Web API)"]
-    API --> Data[("Database")]
+    subgraph ACA["Azure Container Apps"]
+        subgraph Docker["Alpine-based .NET API container"]
+            API[".NET Web API"]
+        end
+    end
+    Data[("Azure SQL<br/>(production)")]
+
+    HttpClient <-->|"HTTPS / JSON<br/>Bearer JWT for protected requests"| ACA
+    API --> Data
 ```
 
 The "Angular Client" deliverable is the contents of the "Browser" container.
+
+In development, LocalDB is used only when the API runs natively on Windows. The containerized API connects to a network-reachable database outside the container.
 
 The [UI Designs](ui-designs/) folder has descriptions for each screen.
 

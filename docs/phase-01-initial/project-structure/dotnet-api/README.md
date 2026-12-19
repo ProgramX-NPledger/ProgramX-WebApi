@@ -11,33 +11,37 @@ The .NET API will provide the functionality for the [../angular-client](../angul
 
 The latest stable versions of each technology will be used.
 
-The container image will use an Alpine-based .NET build that supports the SDK needed for development and the ASP.NET runtime needed to host the API.
+Use an Alpine-based .NET SDK image for containerized development and build, and a compatible Alpine ASP.NET runtime image to host the API. The API must remain cross-platform and must not depend on Windows-only hosting.
+
+The production API container will run in Azure Container Apps. Production data is stored in Azure SQL outside the API container. LocalDB is used only for development when the API is run natively on Windows; containerized development uses a network-reachable database outside the container.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Docker["Docker Container<br/>Alpine-based .NET"]
-        subgraph API[".NET Web API"]
-            Controllers["Controllers<br/>HTTP endpoints and model binding"]
-            App["Application Layer<br/>Use cases, orchestration, validation"]
-            Domain["Domain Layer<br/>Entities and business rules"]
-            RepoPort["Repository Interfaces"]
+    subgraph ACA["Azure Container Apps"]
+        subgraph Docker["Docker Container<br/>Alpine-based .NET"]
+            subgraph API[".NET Web API"]
+                Controllers["Controllers<br/>HTTP endpoints and model binding"]
+                App["Application Layer<br/>Use cases, orchestration, validation"]
+                Domain["Domain Layer<br/>Entities and business rules"]
+                RepoPort["Repository Interfaces"]
 
-            Controllers --> App
-            App --> Domain
-            App --> RepoPort
-        end
+                Controllers --> App
+                App --> Domain
+                App --> RepoPort
+            end
 
-        subgraph Infrastructure["Infrastructure"]
-            Repo["Repository Implementations"]
-            EF["Entity Framework Core<br/>DbContext and mappings"]
-            Repo --> EF
+            subgraph Infrastructure["Infrastructure"]
+                Repo["Repository Implementations"]
+                EF["Entity Framework Core<br/>DbContext and mappings"]
+                Repo --> EF
+            end
         end
     end
 
     RepoPort -. "implemented by" .-> Repo
-    EF -->|"SQL / provider"| Database[("Database")]
+    EF -->|"SQL / provider"| Database[("Azure SQL<br/>Production database")]
 ```
 
 Controllers provide the HTTP API surface, while application use cases coordinate domain behavior and persistence. Domain business rules stay independent of the database; infrastructure implements persistence with Entity Framework Core through the repository abstraction.
@@ -66,7 +70,7 @@ The API will provide services over and above the core services required. These s
 
 | Service | Is core | Purpose | Authorisation requirements | API area endpoint | In this phase? |
 |---|---|---|---|---|---|
-| Authentication | Yes | Provides authentication and authorisation functions suitable for use with services to validate access. | Always authorised | | Yes |
+| Authentication | Yes | Validates username/password credentials with .NET Identity and issues JWT bearer tokens. | Sign-in is public; account and role administration requires an appropriate policy. | | Yes |
 | Home | Yes | Provides an overview of all authenticated services | If authorised for a service, fuller report; otherwise summary | | Yes |
 | Scouts | No | Interacts with Online Scout Manager to provide an unauthenticated link to the authenticated Parent Portal | Always authorised | `scouts` | No |
 

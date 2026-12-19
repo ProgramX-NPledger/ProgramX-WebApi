@@ -7,8 +7,9 @@
 
 ```gherkin
 Given I am an API consumer
-And I have authenticated
+And I have authenticated with my administrator-provisioned username and password
+And I present the JWT bearer token issued by the API
 Then I should be able to access services which do not require authentication
-And I should be able to access services which do require authentication
+And I should be able to access services allowed by my assigned roles and the API's authorization policies
 ```
 

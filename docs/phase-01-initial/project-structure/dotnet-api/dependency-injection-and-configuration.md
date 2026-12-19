@@ -15,6 +15,6 @@ Services must be scoped appropriate to the request, starting with the most restr
 
 ### .NET Configuration
 
-All aspects that may be changed must be configurable using the standard .NET best practice.
+All aspects that may be changed must be configurable using standard .NET configuration providers. This includes database connection settings, JWT issuer/audience and signing configuration, and the JWT lifetime.
 
-Do not commit any API tokens or credentials, instead, use placeholders and create necessary infrastructure to allow secrets to be injected as part of the CI/CD pipeline.
+Do not commit API tokens, credentials, database connection strings, or JWT signing keys. Use .NET user secrets for local development and inject secrets through secure runtime configuration for deployed environments. Do not bake secrets into the Docker image or expose them in build logs.
