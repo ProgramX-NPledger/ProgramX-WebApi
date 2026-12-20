@@ -5,7 +5,7 @@
 
 ## Initial delivery
 
-The delivery should be ready for addition of future phases with no requirements for consideration of implementation of:
+This phase is solely concerned with provision of the wider platform, including:
 
 * Authentication/authorisation
 * User-interface/shell structure
