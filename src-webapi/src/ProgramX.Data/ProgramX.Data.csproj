@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\ProgramX.Model\ProgramX.Model.csproj" />
     <ProjectReference Include="..\ProgramX.Domain\ProgramX.Domain.csproj" />
+    <ProjectReference Include="..\ProgramX.Platform.Osm.Model\ProgramX.Platform.Osm.Model.csproj" />
   </ItemGroup>
 
 </Project>

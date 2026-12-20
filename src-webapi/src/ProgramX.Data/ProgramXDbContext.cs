@@ -10,6 +10,7 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
     public ProgramXDbContext(DbContextOptions<ProgramXDbContext> options) : base(options) { }
 
     public DbSet<ServiceCatalogEntry> ServiceCatalogEntries => Set<ServiceCatalogEntry>();
+    public DbSet<OsmCredential> OsmCredentials => Set<OsmCredential>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -43,6 +44,17 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
             entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
             entity.HasIndex(x => x.Name).IsUnique();
             entity.HasIndex(x => x.DisplayOrder);
+        });
+
+        builder.Entity<OsmCredential>(entity =>
+        {
+            entity.ToTable("OsmCredentials");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.ClientSecretProtected).HasMaxLength(4000);
+            entity.Property(x => x.AccessTokenProtected).HasMaxLength(4000);
+            entity.Property(x => x.RefreshTokenProtected).HasMaxLength(4000);
+            entity.Property(x => x.Version).IsConcurrencyToken();
         });
     }
 }

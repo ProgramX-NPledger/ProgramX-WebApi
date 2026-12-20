@@ -23,6 +23,8 @@
     <ProjectReference Include="..\ProgramX.Model\ProgramX.Model.csproj" />
     <ProjectReference Include="..\ProgramX.Domain\ProgramX.Domain.csproj" />
     <ProjectReference Include="..\ProgramX.Data\ProgramX.Data.csproj" />
+    <ProjectReference Include="..\ProgramX.Platform.Osm\ProgramX.Platform.Osm.csproj" />
+    <ProjectReference Include="..\ProgramX.Platform.Feeds\ProgramX.Platform.Feeds.csproj" />
   </ItemGroup>
 
 </Project>

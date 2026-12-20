@@ -7,10 +7,22 @@ using ProgramX.Contract;
 using ProgramX.Data;
 using ProgramX.Domain;
 using ProgramX.Model;
+using ProgramX.Platform.Feeds;
+using ProgramX.Platform.Osm;
+using ProgramX.Platform.Osm.Model;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using ProgramX.Api;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+            ScoutsErrorMapper.Validation(context.HttpContext, "The request is invalid.");
+    });
 builder.Services.AddOpenApi();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -43,6 +55,54 @@ builder.Services
 
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 builder.Services.AddScoped<IServiceCatalogRepository, ServiceCatalogRepository>();
+builder.Services.AddScoped<IOsmCredentialStore, OsmCredentialStore>();
+
+// The key ring protects the OSM secrets stored in SQL, so it must live outside the database and survive restarts.
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("ProgramX");
+var keyDirectory = builder.Configuration["DataProtection:KeyDirectory"];
+if (!string.IsNullOrWhiteSpace(keyDirectory))
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+}
+
+builder.Services.AddOsmIntegration(builder.Configuration);
+
+builder.Services.Configure<FeedsOptions>(builder.Configuration.GetSection(FeedsOptions.SectionName));
+builder.Services.AddHttpClient(FeedService.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .RemoveAllLoggers();
+builder.Services.AddTransient<IFeedService, FeedService>();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Azure Container Apps ingress is the only path to the container, so its forwarded headers are trusted.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(RateLimitPolicies.Scouts, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            // The address is used in memory only as a partition key; it is never logged.
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = builder.Configuration.GetValue("RateLimiting:Scouts:PermitLimit", 120),
+                Window = TimeSpan.FromSeconds(builder.Configuration.GetValue("RateLimiting:Scouts:WindowSeconds", 60)),
+                QueueLimit = 0
+            }));
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        await context.HttpContext.Response.WriteAsJsonAsync(new ErrorEnvelope(new ErrorDetails(
+            ProgramXConstants.ErrorCodes.RateLimited, "Too many requests. Please try again later.", context.HttpContext.CorrelationDetails())), cancellationToken);
+    };
+});
 
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 var issuer = builder.Configuration["Jwt:Issuer"];
@@ -88,7 +148,8 @@ builder.Services.AddCors(options =>
                 builder.Configuration["Frontend:Origins"]?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 ?? ["http://localhost:4200"])
             .AllowAnyHeader()
-            .AllowAnyMethod());
+            .AllowAnyMethod()
+            .WithExposedHeaders("Retry-After", ProgramXConstants.CorrelationIdHeader));
 });
 
 var app = builder.Build();
@@ -105,19 +166,32 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseForwardedHeaders();
+app.UseMiddleware<RequestMetadataMiddleware>();
+
 app.UseExceptionHandler(errorApp =>
 {
     errorApp.Run(async context =>
     {
+        var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+        var correlationId = context.GetCorrelationId();
+        // Only the exception type and stack trace are recorded: messages can carry URLs or personal data.
+        ExceptionLog.Unhandled(
+            context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ProgramX.Api.Errors"),
+            feature?.Error.GetType().Name ?? "Unknown",
+            (feature?.Endpoint as RouteEndpoint)?.RoutePattern.RawText ?? "unmatched",
+            correlationId,
+            feature?.Error.StackTrace);
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/json";
         await context.Response.WriteAsJsonAsync(new ErrorEnvelope(
-            new ErrorDetails(ProgramXConstants.ErrorCodes.InternalError, "An unexpected error occurred.", null)));
+            new ErrorDetails(ProgramXConstants.ErrorCodes.InternalError, "An unexpected error occurred.", new { correlationId })));
     });
 });
 
 app.UseCors();
 app.UseHttpsRedirection();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
