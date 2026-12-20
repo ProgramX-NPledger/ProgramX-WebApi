@@ -34,4 +34,6 @@ This is a different page and will contain the following information:
 * If Location is available, the Location - this will include a Google Maps section with link to Google Maps to get directions.
 * If the Parents required > Parents that have signed up, include a banner "This meeting needs more helpers. Let us know if you can help on WhatsApp or by Parent Portal with a link to Parent Portal at https://www.onlinescoutmanager.co.uk/main.php". The banner will be white on orange and will appear at the bottom-edge of the card.
 * If the meeting has "Programmes at Home" include a banner running along the bottom-edge of the card say "Participate at Home using Parent Portal" with a link to Parent Portal: `https://www.onlinescoutmanager.co.uk/main.php`
+* A "perma-link" may be created which includes a link to the page and will include the required query string parameters for authentication. This may be shared to users via WhatsApp
+* A QR Code is provided which is the same as the perma-link.
 
