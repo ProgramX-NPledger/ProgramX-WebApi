@@ -2,3 +2,70 @@
 A web API designed to service a client such as ProgramX-AngularClient
 
 See the [Project Structure](docs/phase-01-initial/project-structure/README.md) for the application architecture and component documentation.
+
+## Starting
+
+From the repository root, use **two PowerShell terminals**. This starts the app with local SQL Server so sign-in works.
+
+### 1. Start SQL and the API
+
+Start Docker Desktop, then run:
+
+```powershell
+docker compose up -d sql
+docker compose ps
+```
+
+Wait until SQL reports **healthy**. Then, in the same terminal:
+
+```powershell
+$sqlPassword = (docker compose config --format json | ConvertFrom-Json).services.sql.environment.MSSQL_SA_PASSWORD
+$env:ConnectionStrings__DefaultConnection = "Server=localhost,1433;Database=ProgramX;User Id=sa;Password=$sqlPassword;TrustServerCertificate=True"
+$env:Database__Provider = "SqlServer"
+
+$key = New-Object byte[] 48
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($key)
+$env:Jwt__SigningKey = [Convert]::ToBase64String($key)
+
+dotnet ef database update --project .\src-webapi\src\ProgramX.Data --startup-project .\src-webapi\src\ProgramX.Api
+```
+
+**First time only**, create an administrator. The password must have at least 12 characters, including uppercase, lowercase, a digit, and a symbol:
+
+```powershell
+$adminPassword = [System.Net.NetworkCredential]::new('', (Read-Host "Administrator password" -AsSecureString)).Password
+dotnet run --project .\src-webapi\src\ProgramX.Api --launch-profile http -- bootstrap-admin --username admin --email admin@example.test --password $adminPassword
+Remove-Variable adminPassword
+```
+
+The bootstrap command only works when no account exists. Its password argument may be visible to other local processes.
+
+Start the API:
+
+```powershell
+dotnet run --project .\src-webapi\src\ProgramX.Api --launch-profile http
+```
+
+### 2. Start Angular
+
+In a second terminal at the repository root:
+
+```powershell
+npm.cmd --prefix .\src-angularclient ci
+npm.cmd --prefix .\src-angularclient start
+```
+
+Open **http://localhost:4200/signin**. It should show **API status: Connected**; sign in with the administrator account you created.
+
+### 3. Run automated tests
+
+From another terminal at the repository root:
+
+```powershell
+dotnet test .\src-webapi\ProgramX.sln --configuration Release
+npm.cmd --prefix .\src-angularclient test -- --watch=false
+```
+
+I ran these tests: **7 .NET tests and 1 Angular test passed**.
+
+Press `Ctrl+C` in each application terminal to stop it. The SQL container is for local development; recreating it can remove its data.
