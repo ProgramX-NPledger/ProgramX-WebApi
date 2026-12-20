@@ -10,4 +10,4 @@ All account passwords, including the first administrator's password, must:
 * Be at least 12 characters long.
 * Include at least one uppercase letter, one lowercase letter, one digit, and one symbol.
 
-The password requirements apply to passwords set through the administrator UI/API and the one-time administrator bootstrap operation.
+The password requirements apply to passwords set through administrator API endpoints and the one-time administrator bootstrap operation.

@@ -9,7 +9,7 @@ Consumers must be given a list of available services which includes the service 
 
 In Phase 1, Home is the only user-facing service catalog entry. Authentication is a core API capability, not a navigation service.
 
-Service metadata, including display order, is stored in the database and managed through the administrator UI and API. All catalog management operations require the `admin` policy. Home and the navigation rail display services in the configured order.
+Service metadata, including display order, is stored in the database and managed through admin-protected API endpoints; no administrator UI is provided. All catalog management operations require the `admin` policy. Home and the navigation rail display services in the configured order.
 
 The Phase 1 Home page displays a welcome, the current user's username, email address, and assigned role, and the authorized service catalog.
 

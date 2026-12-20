@@ -2,7 +2,7 @@
 
 ## Security
 
-Do not commit database connection strings, passwords, JWT signing keys, or other credentials in `appsettings.json` or source control. Use .NET user secrets for local development and secure runtime configuration for deployed environments. In production, the Azure Container Apps managed identity authenticates to Azure SQL; grant it only the database permissions the API requires. GitHub Actions uses credentials stored as repository or environment secrets for deployment and migration operations, with only the permissions those operations require.
+Do not commit database connection strings, passwords, JWT signing keys, or other credentials in `appsettings.json` or source control. Use .NET user secrets for local development and secure runtime configuration for deployed environments. In production, the API authenticates to Azure SQL using SQL username/password credentials; grant the database account only the permissions the API requires. GitHub Actions uses SQL username/password credentials stored as repository or environment secrets for migration operations, with only the permissions those operations require.
 
 ## Database technology
 
@@ -13,7 +13,7 @@ Use Microsoft SQL Server as the database provider:
 
 LocalDB is a Windows-only development option and is used when running the API natively on Windows. The API remains cross-platform and uses an Alpine-based Linux container for containerized development and hosting; when running in that container, configure a network-reachable SQL database outside the container.
 
-Persist service catalog metadata (service name, friendly name, icon URL, primary theme colour, and display order) in the database. The administrator UI and API manage these records under the `admin` authorization policy.
+Persist service catalog metadata (service name, friendly name, icon URL, primary theme colour, and display order) in the database. Admin-protected API endpoints manage these records under the `admin` authorization policy; no administrator UI is provided.
 
 ## Integration
 

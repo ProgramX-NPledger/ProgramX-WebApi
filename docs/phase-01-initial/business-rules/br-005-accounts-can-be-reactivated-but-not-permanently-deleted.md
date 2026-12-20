@@ -5,4 +5,4 @@
 
 ## Accounts can be reactivated but not permanently deleted
 
-Administrators may suspend and reactivate user accounts. The Phase 1 administration API and UI do not permanently delete accounts.
+Administrators may suspend and reactivate user accounts through the Phase 1 administration API. The API does not permanently delete accounts.

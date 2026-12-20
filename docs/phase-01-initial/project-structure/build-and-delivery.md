@@ -10,7 +10,7 @@ There are three project deliverables:
 
 1. Angular client application, hosted as an Azure Storage static website
 2. Web API container image, built from an Alpine-based .NET image, published to GitHub Container Registry, and deployed to Azure Container Apps
-3. Database: Azure SQL in production, outside the API container and accessed using the Container Apps managed identity (LocalDB is for native Windows development only)
+3. Database: Azure SQL in production, outside the API container and accessed using SQL username/password credentials from secure runtime configuration (LocalDB is for native Windows development only)
 
 There will be a single GitHub Action, called "Deploy to Azure". This will:
 
@@ -29,7 +29,7 @@ There will be a single GitHub Action, called "Deploy to Azure". This will:
 
 Step (3) "Deploy" must only be executed after successful completion of all steps in (1) and (2). The API image must not be deployed unless the migration step succeeds.
 
-GitHub Actions credentials for publishing to GitHub Container Registry, deploying Azure resources, and applying Azure SQL migrations must be stored as GitHub Actions secrets with least-privilege access. Configure Azure Container Apps to pull the image from GitHub Container Registry securely. Do not expose credentials in logs or bake them into the container image. The running API uses its Azure Container Apps managed identity to access Azure SQL.
+GitHub Actions credentials for publishing to GitHub Container Registry, deploying Azure resources, and applying Azure SQL migrations must be stored as GitHub Actions secrets with least-privilege access. Use SQL username/password credentials from those secrets for migrations. Configure Azure Container Apps to pull the image from GitHub Container Registry securely. Supply the running API's SQL username/password credentials through secure runtime configuration. Do not expose credentials in logs or bake them into the container image.
 
-Before the first administrator can use the administration UI, an authorized operator must run the one-time CLI/console bootstrap operation. It must follow [BR-003](../business-rules/br-003-passwords-must-meet-strength-requirements.md), create no default credentials, and be unavailable after an administrator exists.
+Before an administrator can use the protected administration API endpoints, an authorized operator must run the one-time CLI/console bootstrap operation. It must follow [BR-003](../business-rules/br-003-passwords-must-meet-strength-requirements.md), create no default credentials, and be unavailable after an administrator exists.
 

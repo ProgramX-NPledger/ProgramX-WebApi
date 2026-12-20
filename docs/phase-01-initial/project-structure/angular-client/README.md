@@ -41,7 +41,7 @@ flowchart LR
 
     StaticSite -->|"Serves application"| Browser
     HttpClient <-->|"HTTPS / JSON<br/>Bearer JWT for protected requests"| ACA
-    API -->|"SQL over TLS<br/>Managed identity"| Data
+    API -->|"SQL over TLS<br/>SQL username/password"| Data
 ```
 
 The "Angular Client" deliverable is the contents of the "Browser" container.
