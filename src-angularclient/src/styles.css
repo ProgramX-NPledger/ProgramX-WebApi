@@ -19,6 +19,7 @@
   --color-base-content: #172033;
   --color-neutral: #172033;
   --color-neutral-content: #fff;
+  --rail-active-background: color-mix(in srgb, #3557a6 10%, var(--color-base-100));
   --radius-box: 0.625rem;
   --radius-field: 0.375rem;
   --radius-selector: 999px;
@@ -36,6 +37,7 @@
   --color-base-content: #f4f7fb;
   --color-neutral: #f4f7fb;
   --color-neutral-content: #172033;
+  --rail-active-background: color-mix(in srgb, #8da7ef 14%, var(--color-base-100));
 }
 
 * {
@@ -183,7 +185,6 @@ select {
   gap: 8px;
   padding: 16px 0;
   background: var(--color-base-100);
-  border-right: 1px solid #d8dee9;
 }
 
 .rail-link {
@@ -206,7 +207,7 @@ select {
 .rail-link:hover,
 .rail-link.active {
   color: #3557a6;
-  background: color-mix(in srgb, #3557a6 10%, white);
+  background: var(--rail-active-background);
 }
 
 .rail-link.active {
@@ -218,6 +219,7 @@ select {
   width: calc(100% - 70px);
   min-width: 0;
   padding: 28px;
+  background: var(--rail-active-background);
 }
 
 .page-content {
@@ -618,7 +620,6 @@ select {
 
 [data-theme="dark"] .rail-link.active,
 [data-theme="dark"] .rail-link:hover {
-  background: rgb(141 167 239 / 14%);
   color: #a7bcfa;
 }
 
