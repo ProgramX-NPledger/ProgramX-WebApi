@@ -1,12 +1,37 @@
+# Phase 2: Scouts
 
 This is a Service that has the following attributes:
 
 | Property | Value | Description |
 |---|---|---|
-| Icon | Scouting logo | The icon for tge left-hand navigation rail |
+| Icon | Scouting logo | The icon for the left-hand navigation rail |
 | Theme | #4d2177 | The colour of the application |
-| Friend name | 1st Marown | Name of the service to appear beneath the icon in the left-hand rail |
+| Friendly name | 1st Marown | Name of the service to appear beneath the icon in the left-hand rail |
 | ID | 1stmarown-scouts | URL slug that can be used for navigation |
+
+## Requirements summary
+
+### Access and dashboard
+
+- Publicly approved Scouts content is available to guests and signed-in users. The `service=1stmarown-scouts` URL parameter enables the application tab for the session, even after the parameter is removed or sign-in status changes.
+- Display meetings and events in descending date order, with detail pages, relevant Parent Portal links, approved attachments and shareable links with QR codes. Show whether a location is available without exposing its address.
+- Display downloadable files and recent posts from the configured feeds. See the [dashboard](project-structure/angular-client/ui-designs/dashboard.md), [meeting and event](project-structure/angular-client/ui-designs/main.md), [files](project-structure/angular-client/ui-designs/files.md) and [syndication](project-structure/angular-client/ui-designs/syndication.md) designs.
+- Show an accessible spinner for each pending ProgramX API request. Stop it on completion, failure, timeout or cancellation and show the appropriate result, empty state or error. For `429`, display a rate-limit message and respect `Retry-After` before allowing a retry; do not retry automatically.
+
+### OSM integration and privacy
+
+- The Angular client calls the ProgramX API, which retrieves approved content from OSM on demand. Do not persist or cache dashboard content; user-initiated downloads are allowed.
+- The proposed OAuth design keeps the client ID in configuration and stores the client secret and tokens encrypted in SQL. Only the API uses the OSM access token. OSM must confirm the supported flow and refresh capabilities before implementation.
+- Return only content explicitly approved for public access. Do not store PII or expose member information or precise locations. Log every OSM request attempt and outcome using privacy-safe metadata, without request or response bodies or credentials. Stack traces may be stored if they contain no PII or secrets.
+- Relay OSM `429` responses to Angular, including `Retry-After` when supplied.
+
+See the [API design](project-structure/dotnet-api/api-design.md) and [logging requirements](project-structure/dotnet-api/logging-and-observability.md) for details.
+
+### Quality and delivery
+
+- Use the existing Angular client, .NET API and SQL infrastructure described in the [project structure](project-structure/README.md).
+- The production API has a monthly availability target of at least 95%. The non-functional documents also carry forward Phase 1 response-time and concurrency targets; see [non-functional requirements](non-functional/README.md).
+- Validate the requirements with reliable, isolated tests, including access, privacy, loading states, OSM failures and rate limiting. See the [testing guidance](project-structure/testing.md).
 
 The table provides links to requirements in this phase. For architecture and implementation guidance, see the [project structure index](project-structure/README.md).
 

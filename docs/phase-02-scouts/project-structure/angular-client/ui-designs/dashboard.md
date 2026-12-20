@@ -7,7 +7,11 @@ The Dashboard displays a summary of all items the user may find interesting. Thi
 * Files
 * Web site posts
 
-None of this data is stored, all comes from other on-linedata sources.
+Dashboard content is retrieved on demand from online sources and is not persisted or cached. Scouts content is requested from the ProgramX API, which retrieves it from OSM. OAuth credentials and tokens are stored separately as described in the [API design](../../dotnet-api/api-design.md#authentication).
+
+Show a labelled loading spinner for each pending ProgramX API request, including meetings, events, details and files. Stop the relevant spinner when the request succeeds, fails, times out or is cancelled; show the result, an empty state, or an actionable error with retry. Independent requests have independent loading states. Expose loading status to assistive technology and respect reduced-motion preferences. For downloads handed to the browser, show loading until the browser takes over.
+
+For a `429` response, stop the spinner and show a rate-limit message. Respect `Retry-After` when provided before allowing a retry; otherwise ask the user to try again later. Do not retry automatically.
 
 There is a banner with the themed colour background running along the top of the Dashboard with a link to Parent Portal (link is: `https://www.onlinescoutmanager.co.uk/main.php`). The text should be a randomly selected sentence from the list below:
 * Get all this and more by logging in to Parent Portal

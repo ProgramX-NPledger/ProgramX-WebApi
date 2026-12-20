@@ -55,13 +55,7 @@ Controllers provide the HTTP API surface, while application use cases coordinate
 - Keep implementation aligned with architecture diagrams.
 - Record and justify any implementation deviation.
 
-All requests will be recorded, including (where available):
-* Referrer. The referrer must be recorded, particularly where the user has been sent a link. 
-* IP Address
-* Request URL
-* Request verb
-* User ID
-* Query string. Some query strings will be used to indicate origin (eg. `rs` being "wsp" meaning WhatsApp Scout Parents)
+Record requests using privacy-safe metadata, including a generated correlation ID, route template, request verb, status and duration. Do not store PII, full URLs, query strings, referrers, IP addresses, user identifiers, credentials or tokens. See [Logging and Observability](logging-and-observability.md) for OSM dependency logging.
 
 ## Services
 
@@ -71,6 +65,8 @@ The API will provide services over and above the core services required. These s
 |---|---|---|---|---|---|
 | Authentication | Yes | Core API capability for sign-in, JWT issuance, and account/role administration; not a user-facing navigation service. | Sign-in is public; account provisioning, suspension/reactivation, and role administration require the `admin` policy. | | Yes |
 | Home | Yes | The Phase 1 user-facing catalog entry; displays a welcome, the current user's username, email address, and assigned role, and the database-backed catalog of authorized services in administrator-configured order. | Catalog management requires the `admin` policy. Only authorised services are returned; no summary or metadata is shown for unauthorised services. | | Yes |
-| Scouts | No | Interacts with Online Scout Manager to provide an unauthenticated link to the authenticated Parent Portal | Always authorised | `scouts` | No |
+| Scouts | No | Provides publicly approved, read-only OSM meetings, events and files, and links to Parent Portal. | Available to guests and signed-in users. | `/api/scouts` | Yes |
 
 This is not an exhaustive list.
+
+See the [Scouts API design](api-design.md#scouts-api) for the proposed contract, access flow and OSM integration constraints.

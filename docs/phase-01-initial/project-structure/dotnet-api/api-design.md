@@ -13,6 +13,6 @@ The API will provide services over and above the core services required. These s
 |---|---|---|---|---|---|
 | Authentication | Yes | Core API capability for sign-in, JWT issuance, and account/role administration; not a user-facing navigation service. | Sign-in is public; account provisioning, suspension/reactivation, and role administration require the `admin` policy. | | Yes |
 | Home | Yes | The Phase 1 user-facing catalog entry; displays a welcome, the current user's username, email address, and assigned role, and the database-backed catalog of authorized services in administrator-configured order. | Catalog management requires the `admin` policy. Only authorised services are returned; no summary or metadata is shown for unauthorised services. | | Yes |
-| Scouts | No | Interacts with Online Scout Manager to provide an unauthenticated link to the authenticated Parent Portal | Always authorised | `scouts` | No |
+| Scouts | No | Provides an authorised, read-only view of selected Online Scout Manager (OSM) meetings, events and files, and links to Parent Portal. | Available with a valid Scouts access session, whether or not the user has a ProgramX account. | `/api/scouts` | Yes |
 
 This is not an exhaustive list.

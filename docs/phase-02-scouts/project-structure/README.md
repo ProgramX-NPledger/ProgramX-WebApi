@@ -1,6 +1,6 @@
 # Project Structure
 
-The project is split into three parts:
+Phase 2 extends the existing Angular client and .NET API with a proposed read-only Online Scout Manager (OSM) integration. The API is the only component that communicates with OSM.
 
 ```mermaid
 flowchart LR
@@ -12,25 +12,44 @@ flowchart LR
         end
     end
     Database[("Azure SQL<br/>(production database)")]
+    OSM["Online Scout Manager API"]
 
     StaticSite -->|"Serves application"| Client
-    Client <-->|"HTTPS API requests / responses"| ACA
+    Client <-->|"HTTPS API requests / responses"| API
     API <-->|"SQL over TLS<br/>SQL username/password"| Database
+    API <-->|"HTTPS"| OSM
 ```
 
 | Component | Description | Technology | Reference | Folder name |
 |---|---|---|---|---|
-| Angular Client | Provides a user-interface for the user. | Angular, Azure Storage static website | [Angular client overview](angular-client/README.md) | `src-angularclient` |
-| .NET Web API | Cross-platform API consumed by the **Angular Client**, containerized for hosting. | .NET, Docker (Alpine), GitHub Container Registry, Azure Container Apps | [.NET API architecture](dotnet-api/README.md#architecture) | `src-webapi` |
-| Database | Persistent storage accessed by the API; hosted outside the API container. | LocalDB for native Windows development; Azure SQL with SQL username/password authentication in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
+| Angular client | Provides the dashboard, navigation and loading states; calls the ProgramX API. | Angular, Azure Storage static website | [Angular client overview](angular-client/README.md) | [`src-angularclient`](../../../src-angularclient) |
+| .NET Web API | Serves the client and coordinates the proposed OSM integration. | .NET, Docker (Alpine), GitHub Container Registry, Azure Container Apps | [.NET API architecture](dotnet-api/README.md#architecture) | [`src-webapi`](../../../src-webapi) |
+| Database | Stores application data and, as proposed, encrypted OSM credentials and tokens; hosted outside the API container. | SQL Server; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
+| OSM API | External source of approved Scouts content, accessed by the ProgramX API. | Online Scout Manager | [Scouts API design](dotnet-api/api-design.md#scouts-api) | |
 
-The .NET API manages database access and schema through Entity Framework Core. LocalDB is used only when running the API natively on Windows; containerized development uses a network-reachable database outside the container.
+Scouts dashboard content is fetched on demand and is not persisted or cached. The .NET API manages its database through Entity Framework Core. LocalDB is a native Windows development option; containerized development uses a network-reachable SQL Server.
+
+## Repository layout
+
+- [`src-angularclient/src/app`](../../../src-angularclient/src/app) contains the Angular shell, core API client and feature pages.
+- [`src-webapi/src/ProgramX.Api`](../../../src-webapi/src/ProgramX.Api) hosts the HTTP API and application configuration.
+- [`src-webapi/src/ProgramX.Contract`](../../../src-webapi/src/ProgramX.Contract) defines API contracts.
+- [`src-webapi/src/ProgramX.Model`](../../../src-webapi/src/ProgramX.Model) contains application models.
+- [`src-webapi/src/ProgramX.Domain`](../../../src-webapi/src/ProgramX.Domain) contains domain rules and repository interfaces.
+- [`src-webapi/src/ProgramX.Data`](../../../src-webapi/src/ProgramX.Data) implements persistence and contains EF Core migrations.
+- [`src-webapi/tests`](../../../src-webapi/tests) contains API tests.
+
+The Phase 2 [solution structure](dotnet-api/solution-structure.md) calls for OSM integration in assemblies prefixed `ProgramX.Platform.Osm`. These assemblies and the [Scouts API](dotnet-api/api-design.md#scouts-api) are proposed, not existing implementation.
 
 ## Detailed documentation
 
 ### Angular client
 
 - [Angular client overview and architecture](angular-client/README.md)
+- [Dashboard](angular-client/ui-designs/dashboard.md)
+- [Meetings and events](angular-client/ui-designs/main.md)
+- [Files](angular-client/ui-designs/files.md)
+- [Syndication](angular-client/ui-designs/syndication.md)
 
 ### .NET Web API
 
@@ -38,12 +57,10 @@ The .NET API manages database access and schema through Entity Framework Core. L
 - [Solution structure](dotnet-api/solution-structure.md)
 - [API design](dotnet-api/api-design.md)
 - [Data and database design](dotnet-api/data-and-database-design.md)
-- [Dependency injection and configuration](dotnet-api/dependency-injection-and-configuration.md)
 - [Logging and observability](dotnet-api/logging-and-observability.md)
 
 ### Cross-cutting implementation guidance
 
-- [Authentication and authorization](authentication-and-authorization.md)
+- [OSM authentication](dotnet-api/api-design.md#authentication)
 - [Validation and error handling](validation-and-error-handling.md)
 - [Testing](testing.md)
-- [Build and delivery](build-and-delivery.md)
