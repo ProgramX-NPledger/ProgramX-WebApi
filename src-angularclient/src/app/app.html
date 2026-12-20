@@ -60,10 +60,12 @@
           <svg lucideHouse [size]="19" aria-hidden="true"></svg>
           <span>Home</span>
         </a>
-        <a class="rail-link" routerLink="/administration" routerLinkActive="active">
-          <svg lucidePanelsTopLeft [size]="19" aria-hidden="true"></svg>
-          <span>Admin</span>
-        </a>
+        @if (currentUser()?.role === 'admin') {
+          <a class="rail-link" routerLink="/administration" routerLinkActive="active">
+            <svg lucidePanelsTopLeft [size]="19" aria-hidden="true"></svg>
+            <span>Admin</span>
+          </a>
+        }
       </nav>
       <main class="workspace">
         <router-outlet />

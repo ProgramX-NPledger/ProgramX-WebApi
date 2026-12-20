@@ -55,7 +55,7 @@ npm.cmd --prefix .\src-angularclient ci
 npm.cmd --prefix .\src-angularclient start
 ```
 
-Open **http://localhost:4200** and select **Sign in** from the profile menu. The sign-in page should show **API status: Connected**; sign in with the administrator account you created. The profile menu shows **Sign out** once authenticated; the rail contains Home and Admin.
+Open **http://localhost:4200** and select **Sign in** from the profile menu. The sign-in page should show **API status: Connected**; sign in with the administrator account you created. The profile menu shows **Sign out** once authenticated; the rail shows Home and, for administrators, Admin.
 
 ### 3. Run automated tests
 

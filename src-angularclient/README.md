@@ -1,6 +1,6 @@
 # ProgramX Angular client
 
-Angular 21 single-page application styled with Tailwind CSS and daisyUI. The application rail contains Home and Admin; authentication is available from the profile menu.
+Angular 21 single-page application styled with Tailwind CSS and daisyUI. The application rail contains Home and shows Admin only to authenticated administrators; authentication is available from the profile menu.
 
 ## Run locally
 

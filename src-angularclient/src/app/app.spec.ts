@@ -30,14 +30,33 @@ describe('App', () => {
   });
 
   it('renders the ProgramX shell and its application rail', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.brand-lockup')?.textContent).toContain('ProgramX');
-    expect(root.querySelectorAll('.rail-link')).toHaveLength(2);
+    expect(root.querySelectorAll('.rail-link')).toHaveLength(1);
+    expect(root.querySelector('.rail a[href="/"]')).not.toBeNull();
+    expect(root.querySelector('.rail a[href="/administration"]')).toBeNull();
     expect(root.querySelector('.rail a[href="/signin"]')).toBeNull();
+  });
+
+  it('hides administration from a normal user', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'user',
+      email: 'user@example.test',
+      role: 'normal'
+    });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.rail a[href="/"]')).not.toBeNull();
+    expect(root.querySelector('.rail a[href="/administration"]')).toBeNull();
   });
 
   it('offers sign in to a guest without signing out', async () => {
@@ -75,6 +94,7 @@ describe('App', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     const button = root.querySelector<HTMLButtonElement>('.dropdown-content button');
+    expect(root.querySelector('.rail a[href="/administration"]')).not.toBeNull();
     expect(button?.textContent).toContain('Sign out');
     expect(root.querySelector('.profile-trigger')?.getAttribute('aria-label')).toBe('Profile and sign out');
 
@@ -82,5 +102,7 @@ describe('App', () => {
     await fixture.whenStable();
     expect(signOut).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith('/signin');
+    fixture.detectChanges();
+    expect(root.querySelector('.rail a[href="/administration"]')).toBeNull();
   });
 });
