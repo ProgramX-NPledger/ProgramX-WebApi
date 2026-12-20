@@ -10,5 +10,6 @@ WORKDIR /app
 COPY --from=build /app/publish .
 EXPOSE 8080
 ENV ASPNETCORE_URLS=http://+:8080
+RUN mkdir -p /keys && chown $APP_UID /keys
 USER $APP_UID
 ENTRYPOINT ["dotnet", "ProgramX.Api.dll"]

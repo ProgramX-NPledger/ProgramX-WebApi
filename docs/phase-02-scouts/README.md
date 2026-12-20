@@ -51,4 +51,35 @@ The following terms are used in this documentation:
 |---|---|
 | Member | A member of the Section, typically a young person. |
 
+## Implementation status
+
+Tracked per `docs/AGENTS.md`.
+
+### API
+
+- [x] `GET /api/scouts/activities`, detail, attachment download and `feeds` endpoints (anonymous, rate limited, `Cache-Control: no-store`)
+- [x] OSM adapter confined to `ProgramX.Platform.Osm*` (OAuth code + PKCE, refresh, bounded retries, 429 relayed with `Retry-After`, privacy-safe attempt logging)
+- [x] Admin endpoints under `api/admin/osm` to store the client secret and authorise
+- [x] Correlation id, error envelope and exception handler with stack-trace logging
+- [x] OSM credential storage (encrypted with Data Protection) and migration
+- [x] Tests for the OSM client pipeline (retry, 429, logging privacy, download limits)
+- [x] Tests for the activity service (defaults, validation, ordering, paging)
+- [ ] Tests for OSM mapping (publication filter, no PII/location, fail-closed), token service, feed parser/SSRF rules, controller error mapping
+- [ ] Verify OSM endpoint shapes against the real service
+
+### Angular client
+
+- [x] `service=1stmarown-scouts` enables the tab for the session; `/scouts` routes guarded
+- [x] Dashboard (banner, 75/20/5 layout, per-request spinners, 429 handling, empty/error states)
+- [x] Detail page with perma-link and QR code
+- [x] Specs for the session, helpers and dashboard
+- [ ] Spec for the rail tab (`app.spec.ts` currently fails under Node 26 because `localStorage` is undefined; this failure predates phase 2)
+
+### Deviations and unverified assumptions
+
+- Publication is controlled by `Osm:Publication:ApprovedMeetingIds` / `ApprovedEventIds`; an empty list publishes nothing.
+- Event description is read from `extra.at_home.introduction`; background colour from `colour`; the meeting "at home" flag from `config.at_home.enabled`; downloads use `leader_resources/?action=get&path=...`. None of these are verified against OSM.
+- `GET /api/scouts/feeds` was added because browsers cannot fetch the RSS sources cross-origin.
+- Data Protection keys must persist outside the database (`DataProtection:KeyDirectory`, a volume in `compose.yaml`); losing them requires re-authorising OSM.
+- `Osm:ClientId` / `Osm:SectionId` are placeholders.
 

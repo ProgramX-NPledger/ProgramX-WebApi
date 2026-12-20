@@ -1,15 +1,21 @@
-import type {
-  Account,
-  AccountStatus,
-  ApiClient,
-  CreateAccountRequest,
-  HealthResponse,
-  HomeResponse,
-  ServiceAudience,
-  ServiceEntry,
-  SignInRequest,
-  UserIdentity,
-  UserRole
+import {
+  ApiRequestError,
+  type Account,
+  type AccountStatus,
+  type ApiClient,
+  type CreateAccountRequest,
+  type HealthResponse,
+  type HomeResponse,
+  type ServiceAudience,
+  type ServiceEntry,
+  type SignInRequest,
+  type UserIdentity,
+  type UserRole,
+  type ScoutsActivity,
+  type ScoutsActivityPage,
+  type ScoutsActivityQuery,
+  type ScoutsActivityType,
+  type ScoutsFeeds
 } from './api-contract';
 
 const apiBaseUrl = '/api';
@@ -137,11 +143,44 @@ function parseSignIn(value: unknown): SignInDto {
   };
 }
 
-class ApiRequestError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-    this.name = 'ApiRequestError';
+function optionalString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+function optionalBoolean(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+function parseActivity(value: unknown): ScoutsActivity {
+  const activity = asRecord(value, 'activity');
+  const type = asString(activity['type'], 'activity');
+  if (type !== 'meeting' && type !== 'event') {
+    throw new Error('Invalid activity response.');
   }
+  return {
+    id: asString(activity['id'], 'activity'),
+    type,
+    title: asString(activity['title'], 'activity'),
+    description: optionalString(activity['description']),
+    startsAt: asString(activity['startsAt'], 'activity'),
+    endsAt: optionalString(activity['endsAt']),
+    backgroundColor: optionalString(activity['backgroundColor']),
+    locationAvailable: optionalBoolean(activity['locationAvailable']),
+    kitListName: optionalString(activity['kitListName']),
+    confirmationDeadline: optionalString(activity['confirmationDeadline']),
+    needsHelpers: optionalBoolean(activity['needsHelpers']),
+    atHomeEnabled: optionalBoolean(activity['atHomeEnabled']),
+    attachments: asArray(activity['attachments'] ?? [], 'activity').map((entry) => {
+      const attachment = asRecord(entry, 'attachment');
+      return {
+        id: asString(attachment['id'], 'attachment'),
+        name: asString(attachment['name'], 'attachment'),
+        contentType: asString(attachment['contentType'], 'attachment'),
+        sizeBytes: asNumber(attachment['sizeBytes'], 'attachment')
+      };
+    }),
+    parentPortalUrl: asString(activity['parentPortalUrl'], 'activity')
+  };
 }
 
 export class LiveApiClient implements ApiClient {
@@ -254,6 +293,50 @@ export class LiveApiClient implements ApiClient {
     return this.toService(parseService(result['service']));
   }
 
+  async getScoutsActivities(query: ScoutsActivityQuery = {}): Promise<ScoutsActivityPage> {
+    const params = new URLSearchParams();
+    if (query.offset !== undefined) {
+      params.set('offset', String(query.offset));
+    }
+    if (query.limit !== undefined) {
+      params.set('limit', String(query.limit));
+    }
+    const suffix = params.size > 0 ? `?${params.toString()}` : '';
+    const page = asRecord(await this.request(`/scouts/activities${suffix}`), 'activities');
+    return {
+      items: asArray(page['items'], 'activities').map((item) => parseActivity(item)),
+      offset: asNumber(page['offset'], 'activities'),
+      limit: asNumber(page['limit'], 'activities'),
+      hasMore: page['hasMore'] === true
+    };
+  }
+
+  async getScoutsActivity(type: ScoutsActivityType, id: string): Promise<ScoutsActivity> {
+    return parseActivity(await this.request(`/scouts/activities/${encodeURIComponent(type)}/${encodeURIComponent(id)}`));
+  }
+
+  async getScoutsFeeds(): Promise<ScoutsFeeds> {
+    const feeds = asRecord(await this.request('/scouts/feeds'), 'feeds');
+    return {
+      items: asArray(feeds['items'], 'feeds').map((value) => {
+        const item = asRecord(value, 'feed item');
+        return {
+          title: asString(item['title'], 'feed item'),
+          url: asString(item['url'], 'feed item'),
+          publishedAt: optionalString(item['publishedAt']),
+          summary: optionalString(item['summary']),
+          source: asString(item['source'], 'feed item'),
+          pillColour: asString(item['pillColour'], 'feed item')
+        };
+      }),
+      unavailableSources: asArray(feeds['unavailableSources'] ?? [], 'feeds').map((source) => asString(source, 'feeds'))
+    };
+  }
+
+  scoutsAttachmentUrl(type: ScoutsActivityType, id: string, attachmentId: string): string {
+    return `${apiBaseUrl}/scouts/activities/${encodeURIComponent(type)}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
+  }
+
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {
     const headers = new Headers(init.headers);
     headers.set('Accept', 'application/json');
@@ -281,7 +364,12 @@ export class LiveApiClient implements ApiClient {
       if (response.status === 401) {
         window.localStorage.removeItem(accessTokenStorageKey);
       }
-      throw new ApiRequestError(message, response.status);
+      const retryAfter = Number(response.headers.get('Retry-After'));
+      throw new ApiRequestError(
+        message,
+        response.status,
+        response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : null
+      );
     }
 
     if (response.status === 204) {

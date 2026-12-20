@@ -24,8 +24,17 @@ services:
       Jwt__LifetimeMinutes: "600"
       Jwt__SigningKey: "LocalDevelopmentOnlySigningKey_MinimumLength32!"
       Frontend__Origins: "http://localhost:4200"
+      DataProtection__KeyDirectory: "/keys"
+      # Placeholders: replace with the OSM OAuth client and Section, then authorise via /api/admin/osm.
+      Osm__ClientId: "REPLACE_WITH_OSM_CLIENT_ID"
+      Osm__SectionId: "REPLACE_WITH_OSM_SECTION_ID"
+    volumes:
+      - dataprotection-keys:/keys
     ports:
       - "8080:8080"
     depends_on:
       sql:
         condition: service_healthy
+
+volumes:
+  dataprotection-keys:

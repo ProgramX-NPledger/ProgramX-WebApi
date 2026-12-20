@@ -1,0 +1,29 @@
+.dashboard-grid {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 1024px) {
+  .dashboard-grid {
+    grid-template-columns: 75fr 20fr 5fr;
+  }
+}
+
+.files-column {
+  min-width: 0;
+}
+
+.type-banner-meeting {
+  background: #15803d;
+}
+
+.type-banner-event {
+  background: #1d4ed8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
+}

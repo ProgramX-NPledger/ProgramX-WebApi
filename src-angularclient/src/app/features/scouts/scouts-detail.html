@@ -1,0 +1,70 @@
+<a class="link" routerLink="/scouts">&lt; Back to dashboard</a>
+
+@if (state().loading) {
+  <div class="mt-4 flex items-center gap-2" role="status" aria-live="polite">
+    <span class="loading loading-spinner" aria-hidden="true"></span>
+    <span>Loading details…</span>
+  </div>
+} @else if (notFound()) {
+  <p class="empty-state mt-4">This meeting or event could not be found.</p>
+} @else if (state().error) {
+  <div class="alert alert-error mt-4" role="alert">
+    <span>{{ state().error }}</span>
+    <button class="btn btn-sm" type="button" [disabled]="wait.remaining() > 0" (click)="load()">
+      @if (wait.remaining() > 0) { Retry in {{ wait.remaining() }}s } @else { Retry }
+    </button>
+  </div>
+} @else if (state().data; as activity) {
+  <article class="mt-4 overflow-hidden rounded-box border border-base-300 text-neutral-900 shadow" [style.background]="colour(activity)">
+    <header class="px-4 py-1 font-semibold text-white" [style.background]="activity.type === 'meeting' ? '#15803d' : '#1d4ed8'">
+      {{ activity.type === 'meeting' ? 'Meeting' : 'Event' }}
+    </header>
+    <div class="space-y-3 p-4">
+      <h1 class="text-2xl font-semibold">{{ activity.title }}</h1>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4">
+        <dt class="font-medium">From</dt>
+        <dd>{{ activity.startsAt | date: 'EEE d MMM y' }} at {{ activity.startsAt | date: 'HH:mm' }}</dd>
+        @if (activity.endsAt) {
+          <dt class="font-medium">To</dt>
+          <dd>{{ activity.endsAt | date: 'EEE d MMM y' }} at {{ activity.endsAt | date: 'HH:mm' }}</dd>
+        }
+      </dl>
+      @if (activity.description) {
+        <p class="whitespace-pre-line">{{ activity.description }}</p>
+      }
+      @if (activity.locationAvailable) {
+        <p>Location is available, <a class="link" [href]="newsUrl" target="_blank" rel="noopener noreferrer">log in to Parent Portal to find it</a></p>
+      }
+      @if (activity.kitListName) {
+        <p>Kit: {{ activity.kitListName }}</p>
+      }
+      @if (activity.attachments.length > 0) {
+        <ul class="flex flex-wrap gap-2" aria-label="Attachments">
+          @for (attachment of activity.attachments; track attachment.id) {
+            <li><a class="badge badge-outline" download [href]="downloadUrl(activity, attachment.id)">{{ attachment.name }} ({{ size(attachment.sizeBytes) }})</a></li>
+          }
+        </ul>
+      }
+      <section aria-labelledby="share-heading" class="flex items-center gap-4">
+        @if (qrCode()) {
+          <img [src]="qrCode()" width="96" height="96" alt="QR code for the link to this page" />
+        }
+        <div class="min-w-0">
+          <h2 id="share-heading" class="font-semibold">Share</h2>
+          <a class="link break-all text-sm" [href]="permalink()">{{ permalink() }}</a>
+        </div>
+      </section>
+    </div>
+    @if (activity.needsHelpers) {
+      <p class="bg-orange-600 px-4 py-2 text-white">
+        This meeting needs more helpers. Let us know if you can help on WhatsApp or by
+        <a class="underline" [href]="portalUrl" target="_blank" rel="noopener noreferrer">Parent Portal</a>
+      </p>
+    }
+    @if (activity.atHomeEnabled) {
+      <p class="px-4 py-2 text-white" [style.background]="themeColour">
+        <a class="underline" [href]="portalUrl" target="_blank" rel="noopener noreferrer">Participate at Home using Parent Portal</a>
+      </p>
+    }
+  </article>
+}

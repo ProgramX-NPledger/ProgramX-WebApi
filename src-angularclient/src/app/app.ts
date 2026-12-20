@@ -7,9 +7,11 @@ import {
   LucideLogOut,
   LucideMoon,
   LucidePanelsTopLeft,
-  LucideSun
+  LucideSun,
+  LucideTent
 } from '@lucide/angular';
 import { api } from './core/api';
+import { enableScoutsFromUrl, isScoutsEnabled, scoutsThemeColour } from './core/scouts-session';
 import type { UserIdentity } from './core/api-contract';
 
 @Component({
@@ -24,7 +26,8 @@ import type { UserIdentity } from './core/api-contract';
     LucideLogOut,
     LucideChevronDown,
     LucideSun,
-    LucideMoon
+    LucideMoon,
+    LucideTent
   ],
   templateUrl: './app.html',
   styleUrl: './app.css'
@@ -34,12 +37,18 @@ export class App {
   protected readonly currentUser = signal<UserIdentity | null>(null);
   protected readonly isDark = signal(false);
   protected readonly signOutError = signal('');
+  protected readonly scoutsEnabled = signal(false);
+  protected readonly scoutsColour = scoutsThemeColour;
 
   constructor(private readonly router: Router) {
+    enableScoutsFromUrl(window.location.search);
+    this.scoutsEnabled.set(isScoutsEnabled());
     this.applySavedTheme();
     void this.refreshIdentity();
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) {
+        enableScoutsFromUrl(window.location.search);
+        this.scoutsEnabled.set(isScoutsEnabled());
         this.isAuthPage.set(this.authRouteFromPath());
         this.signOutError.set('');
         void this.refreshIdentity();

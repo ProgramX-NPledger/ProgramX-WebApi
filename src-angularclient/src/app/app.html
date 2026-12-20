@@ -60,6 +60,12 @@
           <svg lucideHouse [size]="19" aria-hidden="true"></svg>
           <span>Home</span>
         </a>
+        @if (scoutsEnabled()) {
+          <a class="rail-link" routerLink="/scouts" routerLinkActive="active" [style.--scouts-colour]="scoutsColour">
+            <svg lucideTent [size]="19" aria-hidden="true"></svg>
+            <span>1st Marown</span>
+          </a>
+        }
         @if (currentUser()?.role === 'admin') {
           <a class="rail-link" routerLink="/administration" routerLinkActive="active">
             <svg lucidePanelsTopLeft [size]="19" aria-hidden="true"></svg>

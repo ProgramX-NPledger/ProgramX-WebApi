@@ -1,0 +1,151 @@
+<a class="portal-banner block rounded-box px-4 py-3 text-center font-semibold text-white" [style.background]="themeColour" [href]="portalUrl" target="_blank" rel="noopener noreferrer">
+  {{ sentence }}
+</a>
+
+<div class="dashboard-grid mt-6">
+  <section aria-labelledby="activities-heading">
+    <h2 id="activities-heading" class="mb-3 text-xl font-semibold">Meetings and events</h2>
+    @if (activities().loading) {
+      <div class="flex items-center gap-2" role="status" aria-live="polite">
+        <span class="loading loading-spinner" aria-hidden="true"></span>
+        <span>Loading meetings and events…</span>
+      </div>
+    } @else if (activities().error) {
+      <div class="alert alert-error" role="alert">
+        <span>{{ activities().error }}</span>
+        <button class="btn btn-sm" type="button" [disabled]="activitiesWait.remaining() > 0" (click)="loadActivities()">
+          @if (activitiesWait.remaining() > 0) { Retry in {{ activitiesWait.remaining() }}s } @else { Retry }
+        </button>
+      </div>
+    } @else if (activities().data?.length === 0) {
+      <p class="empty-state">There are no upcoming meetings or events to show.</p>
+    } @else {
+      <ul class="space-y-4">
+        @for (activity of activities().data; track activity.type + activity.id) {
+          <li>
+            <article class="activity-card overflow-hidden rounded-box border border-base-300 text-neutral-900 shadow" [style.background]="cardColour(activity)">
+              <header class="px-4 py-1 text-sm font-semibold text-white" [class.type-banner-meeting]="activity.type === 'meeting'" [class.type-banner-event]="activity.type === 'event'">
+                {{ activity.type === 'meeting' ? 'Meeting' : 'Event' }}
+              </header>
+              <div class="space-y-2 p-4">
+                <h3 class="text-lg font-semibold">{{ activity.title }}</h3>
+                <p class="text-sm opacity-80">
+                  {{ activity.startsAt | date: 'EEE d MMM y, HH:mm' }}
+                  @if (activity.endsAt) { – {{ activity.endsAt | date: 'HH:mm' }} }
+                </p>
+                @if (activity.description) {
+                  <p class="line-clamp-5 whitespace-pre-line">{{ activity.description }}</p>
+                }
+                @if (activity.locationAvailable) {
+                  <p>Location is available, <a class="link" [href]="newsUrl" target="_blank" rel="noopener noreferrer">log in to Parent Portal to find it</a></p>
+                }
+                @if (activity.kitListName) {
+                  <p>Kit: {{ activity.kitListName }}</p>
+                }
+                @if (activity.confirmationDeadline) {
+                  <p [class.text-red-700]="deadlineSoon(activity)" [class.font-semibold]="deadlineSoon(activity)">
+                    Confirmation deadline: {{ activity.confirmationDeadline | date: 'd MMM y' }}
+                  </p>
+                }
+                @if (activity.attachments.length > 0) {
+                  <ul class="flex flex-wrap gap-2" aria-label="Attachments">
+                    @for (attachment of activity.attachments; track attachment.id) {
+                      <li>
+                        <a class="badge badge-outline" download [href]="downloadUrl({ activity, attachment })">{{ attachment.name }}</a>
+                      </li>
+                    }
+                  </ul>
+                }
+                <div class="text-right">
+                  <a class="link font-medium" [routerLink]="['/scouts', activity.type, activity.id]">More details &gt;</a>
+                </div>
+              </div>
+              @if (activity.needsHelpers) {
+                <p class="bg-orange-600 px-4 py-2 text-white">
+                  This meeting needs more helpers. Let us know if you can help on WhatsApp or by
+                  <a class="underline" [href]="portalUrl" target="_blank" rel="noopener noreferrer">Parent Portal</a>
+                </p>
+              }
+              @if (activity.atHomeEnabled) {
+                <p class="px-4 py-2 text-white" [style.background]="themeColour">
+                  <a class="underline" [href]="portalUrl" target="_blank" rel="noopener noreferrer">Participate at Home using Parent Portal</a>
+                </p>
+              }
+            </article>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section aria-labelledby="feeds-heading">
+    <h2 id="feeds-heading" class="mb-3 text-xl font-semibold">Latest news</h2>
+    @if (feeds().loading) {
+      <div class="flex items-center gap-2" role="status" aria-live="polite">
+        <span class="loading loading-spinner" aria-hidden="true"></span>
+        <span>Loading news…</span>
+      </div>
+    } @else if (feeds().error) {
+      <div class="alert alert-error" role="alert">
+        <span>{{ feeds().error }}</span>
+        <button class="btn btn-sm" type="button" [disabled]="feedsWait.remaining() > 0" (click)="loadFeeds()">
+          @if (feedsWait.remaining() > 0) { Retry in {{ feedsWait.remaining() }}s } @else { Retry }
+        </button>
+      </div>
+    } @else {
+      @for (source of feeds().data?.unavailable ?? []; track source) {
+        <p class="text-sm text-warning" role="status">{{ source }} is currently unavailable.</p>
+      }
+      @if (feeds().data?.items?.length === 0) {
+        <p class="empty-state">No recent posts to show.</p>
+      }
+      <ul class="space-y-3">
+        @for (item of feeds().data?.items ?? []; track item.url) {
+          <li class="rounded-box border border-base-300 p-3">
+            <span class="badge text-white" [style.background]="pillColour(item)">{{ item.source }}</span>
+            <h3 class="mt-1 font-semibold">
+              <a class="link" [href]="safeExternal(item.url)" target="_blank" rel="noopener noreferrer">
+                {{ item.title }}<svg lucideExternalLink [size]="14" class="ml-1 inline" aria-label="Opens in a new tab"></svg>
+              </a>
+            </h3>
+            @if (item.publishedAt) {
+              <p class="text-xs opacity-70">{{ item.publishedAt | date: 'd MMM y, HH:mm' }}</p>
+            }
+            @if (item.summary) {
+              <p class="line-clamp-3 text-sm">{{ item.summary }}</p>
+            }
+            <a class="link text-sm" [href]="safeExternal(item.url)" target="_blank" rel="noopener noreferrer">
+              More &gt;<svg lucideExternalLink [size]="12" class="ml-1 inline" aria-label="Opens in a new tab"></svg>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section class="files-column" aria-labelledby="files-heading">
+    <h2 id="files-heading" class="mb-3 text-xl font-semibold">Files</h2>
+    @if (activities().loading) {
+      <div role="status" aria-live="polite"><span class="loading loading-spinner" aria-hidden="true"></span><span class="sr-only">Loading files…</span></div>
+    } @else if (!activities().error) {
+      @if (files().length === 0) {
+        <p class="empty-state text-sm">No files.</p>
+      }
+      <ul class="space-y-2">
+        @for (entry of files(); track entry.activity.type + entry.activity.id + entry.attachment.id) {
+          <li>
+            <a class="flex items-center gap-1" download [href]="downloadUrl(entry)" [attr.title]="entry.attachment.name">
+              @switch (fileKind(entry.attachment)) {
+                @case ('image') { <svg lucideFileImage [size]="16" aria-hidden="true"></svg> }
+                @case ('text') { <svg lucideFileText [size]="16" aria-hidden="true"></svg> }
+                @default { <svg lucideFile [size]="16" aria-hidden="true"></svg> }
+              }
+              <span class="truncate">{{ entry.attachment.name }}</span>
+            </a>
+            <span class="block text-xs opacity-50">{{ size(entry.attachment.sizeBytes) }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>
