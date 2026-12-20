@@ -22,7 +22,7 @@
           }
         </button>
         <details class="dropdown dropdown-end">
-          <summary class="btn btn-ghost profile-trigger" aria-label="Profile and sign out">
+          <summary class="btn btn-ghost profile-trigger" [attr.aria-label]="currentUser() ? 'Profile and sign out' : 'Profile and sign in'">
             <span class="profile-avatar">{{ initials(currentUser()) }}</span>
             <span class="profile-name">{{ currentUser()?.username ?? 'Guest' }}</span>
             <svg lucideChevronDown [size]="15" aria-hidden="true"></svg>
@@ -39,10 +39,17 @@
             @if (signOutError()) {
               <p class="px-3 pb-2 text-xs text-error" role="alert">{{ signOutError() }}</p>
             }
-            <button class="btn btn-ghost m-2 w-[calc(100%-1rem)] justify-start" type="button" (click)="signOut()">
-              <svg lucideLogOut [size]="16" aria-hidden="true"></svg>
-              Sign out
-            </button>
+            @if (currentUser()) {
+              <button class="btn btn-ghost m-2 w-[calc(100%-1rem)] justify-start" type="button" (click)="signOut()">
+                <svg lucideLogOut [size]="16" aria-hidden="true"></svg>
+                Sign out
+              </button>
+            } @else {
+              <a class="btn btn-ghost m-2 w-[calc(100%-1rem)] justify-start" routerLink="/signin">
+                <svg lucideLogIn [size]="16" aria-hidden="true"></svg>
+                Sign in
+              </a>
+            }
           </div>
         </details>
       </div>
@@ -56,10 +63,6 @@
         <a class="rail-link" routerLink="/administration" routerLinkActive="active">
           <svg lucidePanelsTopLeft [size]="19" aria-hidden="true"></svg>
           <span>Admin</span>
-        </a>
-        <a class="rail-link" routerLink="/signin" routerLinkActive="active">
-          <svg lucideCircleUserRound [size]="19" aria-hidden="true"></svg>
-          <span>Sign in</span>
         </a>
       </nav>
       <main class="workspace">

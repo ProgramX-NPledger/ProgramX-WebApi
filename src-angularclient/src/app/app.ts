@@ -2,8 +2,8 @@ import { Component, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideChevronDown,
-  LucideCircleUserRound,
   LucideHouse,
+  LucideLogIn,
   LucideLogOut,
   LucideMoon,
   LucidePanelsTopLeft,
@@ -20,7 +20,7 @@ import type { UserIdentity } from './core/api-contract';
     RouterLinkActive,
     LucideHouse,
     LucidePanelsTopLeft,
-    LucideCircleUserRound,
+    LucideLogIn,
     LucideLogOut,
     LucideChevronDown,
     LucideSun,

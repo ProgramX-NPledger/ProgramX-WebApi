@@ -1,6 +1,6 @@
 # ProgramX Angular client
 
-Angular 21 single-page application styled with Tailwind CSS and daisyUI. The interface uses a 70px application rail, a profile/sign-out menu in the shell, and the approved ProgramX color palette.
+Angular 21 single-page application styled with Tailwind CSS and daisyUI. The application rail contains Home and Admin; authentication is available from the profile menu.
 
 ## Run locally
 
@@ -9,13 +9,14 @@ npm install
 npm start
 ```
 
-Open the URL printed by Angular CLI. The app starts on the authenticated home page using the local `alex.harrison` identity. Demo sign-in credentials for `alex.harrison` and `james.price` are `SecurePassword`.
+Open the URL printed by Angular CLI. When signed out, open the profile menu and select **Sign in**. When signed in, the menu offers **Sign out** instead. Accounts are provisioned by an administrator; no demo accounts are included.
+
+The client uses the live API. See the [repository startup instructions](../README.md#starting) to start the API and create the first administrator.
 
 ## Routes
 
 - `/` — home and service catalog
 - `/signin` — account sign-in
-- `/create-account` — local account creation
 - `/administration` — account and service catalog administration
 
 ## Build
@@ -26,6 +27,6 @@ npm run build
 
 ## API integration point
 
-`src/app/core/api.ts` is the single client selection seam. The typed interface lives in `api-contract.ts`; scaffold-only fixtures and behavior are isolated in `mock-api.ts`. Replace the client wired by `api.ts` to connect the UI to the API.
+`src/app/core/api.ts` exposes the live client in `live-api.ts`; the typed interface lives in `api-contract.ts`. In development, the Angular proxy forwards `/api` requests to `http://localhost:5202`.
 
-In development, the fixed corner selector switches the mock API among Data, Loading, Empty, and Error states. The selection is persisted locally and is disabled in production builds. The header theme control persists light/dark mode.
+The header theme control persists light/dark mode.

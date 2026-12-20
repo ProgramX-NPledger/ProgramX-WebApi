@@ -55,7 +55,7 @@ npm.cmd --prefix .\src-angularclient ci
 npm.cmd --prefix .\src-angularclient start
 ```
 
-Open **http://localhost:4200/signin**. It should show **API status: Connected**; sign in with the administrator account you created.
+Open **http://localhost:4200** and select **Sign in** from the profile menu. The sign-in page should show **API status: Connected**; sign in with the administrator account you created. The profile menu shows **Sign out** once authenticated; the rail contains Home and Admin.
 
 ### 3. Run automated tests
 
@@ -65,7 +65,5 @@ From another terminal at the repository root:
 dotnet test .\src-webapi\ProgramX.sln --configuration Release
 npm.cmd --prefix .\src-angularclient test -- --watch=false
 ```
-
-I ran these tests: **7 .NET tests and 1 Angular test passed**.
 
 Press `Ctrl+C` in each application terminal to stop it. The SQL container is for local development; recreating it can remove its data.
