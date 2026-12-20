@@ -2,7 +2,6 @@ export type UserRole = 'normal' | 'admin';
 export type AccountStatus = 'Active' | 'Suspended';
 export type ServiceStatus = 'Available' | 'Restricted';
 export type ServiceAudience = 'All users' | 'Normal users' | 'Administrators';
-export type PreviewDataState = 'data' | 'loading' | 'empty' | 'error';
 
 export interface UserIdentity {
   username: string;
@@ -13,7 +12,7 @@ export interface UserIdentity {
 export interface HomeService {
   id: string;
   name: string;
-  owner: string;
+  friendlyName: string;
   status: ServiceStatus;
 }
 
@@ -56,8 +55,6 @@ export interface CreateAccountRequest {
 }
 
 export interface ApiClient {
-  readonly previewState: PreviewDataState;
-  setPreviewState(state: PreviewDataState): void;
   getHealth(): Promise<HealthResponse>;
   getCurrentUser(): Promise<UserIdentity | null>;
   signIn(request: SignInRequest): Promise<UserIdentity>;
@@ -65,7 +62,6 @@ export interface ApiClient {
   getHome(): Promise<HomeResponse>;
   listAccounts(): Promise<Account[]>;
   provisionAccount(request: CreateAccountRequest): Promise<Account>;
-  createAccount(request: CreateAccountRequest): Promise<Account>;
   updateAccountRole(id: string, role: UserRole): Promise<Account>;
   updateAccountStatus(id: string, status: AccountStatus): Promise<Account>;
   listServices(): Promise<ServiceEntry[]>;

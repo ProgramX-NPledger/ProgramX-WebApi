@@ -36,7 +36,7 @@ builder.Services
         options.Password.RequireUppercase = true;
         options.Password.RequireNonAlphanumeric = true;
         options.Password.RequiredLength = 12;
-        options.User.RequireUniqueEmail = false;
+        options.User.RequireUniqueEmail = true;
     })
     .AddEntityFrameworkStores<ProgramXDbContext>()
     .AddDefaultTokenProviders();
@@ -145,8 +145,6 @@ static async Task BootstrapAdminAsync(WebApplication app, BootstrapOptions optio
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<ProgramXDbContext>();
-    await db.Database.EnsureCreatedAsync();
-
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<Account>>();
 

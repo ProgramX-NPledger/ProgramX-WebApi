@@ -59,7 +59,8 @@
               "buildTarget": "programx-client:build:production"
             },
             "development": {
-              "buildTarget": "programx-client:build:development"
+              "buildTarget": "programx-client:build:development",
+              "proxyConfig": "proxy.conf.json"
             }
           },
           "defaultConfiguration": "development"

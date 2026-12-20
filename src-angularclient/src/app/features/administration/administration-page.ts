@@ -53,7 +53,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           </span>
           <div>
             <h2>District administration</h2>
-            <p>Changes apply to the local preview data.</p>
+            <p>Changes apply to the live service catalog.</p>
           </div>
         </div>
         <span class="badge badge-outline">NPL District</span>

@@ -43,7 +43,7 @@ public sealed class AdminServicesController : ControllerBase
             return ErrorResponseFactory.Create(422, ProgramXConstants.ErrorCodes.ValidationError, "Service name, display order, and audience are invalid.");
         }
 
-        service.Name = request.Name;
+        service.FriendlyName = request.Name;
         service.DisplayOrder = request.DisplayOrder;
         service.Audience = request.Audience;
         await _services.UpdateAsync(service, cancellationToken);

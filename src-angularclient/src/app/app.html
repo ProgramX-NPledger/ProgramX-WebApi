@@ -68,15 +68,3 @@
     </div>
   </div>
 }
-
-@if (isDevelopment) {
-  <div class="mock-switcher">
-    <label for="mock-state">Preview data</label>
-    <select id="mock-state" [value]="api.previewState" (change)="selectPreviewState($event)">
-      <option value="data">Data</option>
-      <option value="loading">Loading</option>
-      <option value="empty">Empty</option>
-      <option value="error">Error</option>
-    </select>
-  </div>
-}

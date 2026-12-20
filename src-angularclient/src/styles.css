@@ -596,35 +596,6 @@ select {
   font-size: 11px;
 }
 
-.mock-switcher {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid #d8dee9;
-  border-radius: 10px;
-  background: var(--color-base-100);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 14%);
-  font-size: 11px;
-}
-
-.mock-switcher label {
-  color: #667085;
-  font-weight: 700;
-}
-
-.mock-switcher select {
-  min-height: 30px;
-  border: 1px solid #d8dee9;
-  border-radius: 6px;
-  background: var(--color-base-100);
-  color: var(--color-base-content);
-}
-
 [data-theme="dark"] .auth-page {
   background: radial-gradient(circle at 90% 8%, rgb(85 197 178 / 12%), transparent 25%), #101827;
 }

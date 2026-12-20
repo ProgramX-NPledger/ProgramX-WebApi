@@ -82,7 +82,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           </svg>
           <div class="hero-copy">
             <p class="eyebrow">ProgramX · NPL District</p>
-            <h1 id="welcome-heading">Welcome, {{ identity()?.username ?? 'alex.harrison' }}</h1>
+            <h1 id="welcome-heading">Welcome, {{ identity()?.username ?? 'Guest' }}</h1>
             <p>Your district services and programme resources, together in one place. Pick up where you left off and see what is available to you.</p>
           </div>
           <div class="hero-actions">
@@ -101,8 +101,8 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           <div class="context-caption">
             <span class="section-icon"><svg lucideMap [size]="18" aria-hidden="true"></svg></span>
             <div>
-              <strong>{{ identity()?.username ?? 'alex.harrison' }} · {{ identity()?.role ?? 'normal' }}</strong>
-              <p>Signed in to NPL District</p>
+              <strong>{{ identity()?.username ?? 'Guest' }} · {{ identity()?.role ?? 'visitor' }}</strong>
+              <p>{{ identity() ? 'Signed in to NPL District' : 'Sign in to see your district services' }}</p>
             </div>
           </div>
           <span class="badge badge-outline">Current context</span>
@@ -150,8 +150,8 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
                         {{ service.status }}
                       </span>
                     </div>
-                    <h3>{{ service.name }}</h3>
-                    <p class="service-owner">{{ service.owner }}</p>
+                    <h3>{{ service.friendlyName }}</h3>
+                    <p class="service-owner">{{ service.name }}</p>
                     <div class="card-actions justify-end">
                       <button class="btn btn-ghost btn-sm" type="button" [disabled]="service.status === 'Restricted'">
                         {{ service.status === 'Available' ? 'Open service' : 'Access restricted' }}

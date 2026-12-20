@@ -1,5 +1,5 @@
 import type { ApiClient } from './api-contract';
-import { MockApiClient } from './mock-api';
+import { LiveApiClient } from './live-api';
 
-export const api: ApiClient = new MockApiClient();
+export const api: ApiClient = new LiveApiClient();
 export type { ApiClient } from './api-contract';

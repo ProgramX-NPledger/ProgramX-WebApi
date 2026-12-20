@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideArrowLeft, LucideCircleX, LucideLogIn, LucideShieldCheck } from '@lucide/angular';
 import { api } from '../../core/api';
+import type { HealthResponse } from '../../core/api-contract';
 
 @Component({
   selector: 'app-sign-in-page',
@@ -25,6 +26,7 @@ import { api } from '../../core/api';
             <span class="section-icon"><svg lucideShieldCheck [size]="19" aria-hidden="true"></svg></span>
             <h1>Sign in</h1>
             <p class="auth-intro">Access your ProgramX district services with your account.</p>
+            <p class="field-note" role="status">API status: {{ apiStatus() }}</p>
             @if (errorMessage()) {
               <div role="alert" class="alert alert-error mt-3">
                 <svg lucideCircleX [size]="19" aria-hidden="true"></svg>
@@ -35,12 +37,11 @@ import { api } from '../../core/api';
               <label class="form-control">
                 <span class="label-text mb-1 font-semibold">Username <span class="text-error">*</span></span>
                 <input class="input input-bordered" name="username" [(ngModel)]="username" required autocomplete="username" [attr.aria-invalid]="validationMessage() ? 'true' : null">
-                <span class="field-note mt-1">Use your assigned username, for example alex.harrison.</span>
+                <span class="field-note mt-1">Use the username provided by your administrator.</span>
               </label>
               <label class="form-control">
                 <span class="label-text mb-1 font-semibold">Password <span class="text-error">*</span></span>
                 <input class="input input-bordered" name="password" [(ngModel)]="password" type="password" required autocomplete="current-password">
-                <span class="field-note mt-1">Demo account password: SecurePassword</span>
                 @if (validationMessage()) {
                   <span class="label-text-alt mt-1 text-warning">{{ validationMessage() }}</span>
                 }
@@ -51,8 +52,7 @@ import { api } from '../../core/api';
               </button>
             </form>
             <div class="auth-footer">
-              <span>New to ProgramX?</span>
-              <a class="link link-primary font-semibold" routerLink="/create-account">Create account</a>
+              <span>Need an account? Contact your district administrator.</span>
             </div>
           </div>
         </section>
@@ -61,13 +61,25 @@ import { api } from '../../core/api';
   `
 })
 export class SignInPageComponent {
-  protected username = 'alex.harrison';
-  protected password = 'SecurePassword';
+  protected username = '';
+  protected password = '';
   protected readonly submitting = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly validationMessage = signal('');
+  protected readonly apiStatus = signal('Checking…');
 
-  constructor(private readonly router: Router, private readonly route: ActivatedRoute) {}
+  constructor(private readonly router: Router, private readonly route: ActivatedRoute) {
+    void this.checkApiHealth();
+  }
+
+  private async checkApiHealth(): Promise<void> {
+    try {
+      const health: HealthResponse = await api.getHealth();
+      this.apiStatus.set(health.status === 'healthy' ? 'Connected' : 'Unavailable');
+    } catch {
+      this.apiStatus.set('Unavailable');
+    }
+  }
 
   protected async signIn(): Promise<void> {
     this.errorMessage.set('');

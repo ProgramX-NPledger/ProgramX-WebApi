@@ -17,12 +17,23 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
 
         builder.Entity<Account>(entity =>
         {
+            entity.ToTable("AspNetUsers", table =>
+                table.HasCheckConstraint("CK_AspNetUsers_Status", "[Status] IN ('Active', 'Suspended')"));
             entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => x.NormalizedEmail).IsUnique().HasDatabaseName("EmailIndex");
         });
+
+        builder.Entity<IdentityRole<Guid>>().ToTable("AspNetRoles", table =>
+            table.HasCheckConstraint("CK_AspNetRoles_Name", "[Name] IS NULL OR [Name] IN ('admin', 'normal')"));
 
         builder.Entity<ServiceCatalogEntry>(entity =>
         {
-            entity.ToTable("ServiceCatalogEntries");
+            entity.ToTable("ServiceCatalogEntries", table =>
+            {
+                table.HasCheckConstraint("CK_ServiceCatalogEntries_Audience", "[Audience] IN ('All', 'Normal', 'Administrators')");
+                table.HasCheckConstraint("CK_ServiceCatalogEntries_Status", "[Status] IN ('Available', 'Restricted')");
+                table.HasCheckConstraint("CK_ServiceCatalogEntries_DisplayOrder", "[DisplayOrder] >= 0");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Name).HasMaxLength(128).IsRequired();
             entity.Property(x => x.FriendlyName).HasMaxLength(128).IsRequired();
@@ -30,6 +41,8 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
             entity.Property(x => x.PrimaryThemeColor).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Audience).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => x.Name).IsUnique();
+            entity.HasIndex(x => x.DisplayOrder);
         });
     }
 }

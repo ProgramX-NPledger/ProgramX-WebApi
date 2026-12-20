@@ -1,4 +1,4 @@
-import { isDevMode, Component, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideChevronDown,
@@ -10,7 +10,7 @@ import {
   LucideSun
 } from '@lucide/angular';
 import { api } from './core/api';
-import type { PreviewDataState, UserIdentity } from './core/api-contract';
+import type { UserIdentity } from './core/api-contract';
 
 @Component({
   selector: 'app-root',
@@ -30,8 +30,6 @@ import type { PreviewDataState, UserIdentity } from './core/api-contract';
   styleUrl: './app.css'
 })
 export class App {
-  protected readonly api = api;
-  protected readonly isDevelopment = isDevMode();
   protected readonly isAuthPage = signal(this.authRouteFromPath());
   protected readonly currentUser = signal<UserIdentity | null>(null);
   protected readonly isDark = signal(false);
@@ -64,12 +62,6 @@ export class App {
     this.applyTheme();
   }
 
-  protected selectPreviewState(event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    api.setPreviewState(select.value as PreviewDataState);
-    window.location.reload();
-  }
-
   protected async signOut(): Promise<void> {
     this.signOutError.set('');
     try {
@@ -82,7 +74,7 @@ export class App {
   }
 
   private authRouteFromPath(): boolean {
-    return window.location.pathname === '/signin' || window.location.pathname === '/create-account';
+    return window.location.pathname === '/signin';
   }
 
   private async refreshIdentity(): Promise<void> {
