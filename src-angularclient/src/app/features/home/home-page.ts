@@ -1,0 +1,199 @@
+import { Component, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import {
+  LucideArrowRight,
+  LucideArrowUpRight,
+  LucideAward,
+  LucideBookOpen,
+  LucideCircleX,
+  LucideCompass,
+  LucideHouse,
+  LucideInbox,
+  LucideLayers,
+  LucideMap,
+  LucideRefreshCw
+} from '@lucide/angular';
+import { api } from '../../core/api';
+import type { HomeService, UserIdentity } from '../../core/api-contract';
+
+type LoadState = 'loading' | 'error' | 'empty' | 'data';
+
+@Component({
+  selector: 'app-home-page',
+  imports: [
+    RouterLink,
+    LucideArrowRight,
+    LucideArrowUpRight,
+    LucideAward,
+    LucideBookOpen,
+    LucideCircleX,
+    LucideCompass,
+    LucideHouse,
+    LucideInbox,
+    LucideLayers,
+    LucideMap,
+    LucideRefreshCw
+  ],
+  template: `
+    <div class="page-content">
+      @if (state() === 'loading') {
+        <div class="page-heading">
+          <div class="skeleton h-8 w-64"></div>
+          <div class="skeleton h-10 w-32"></div>
+        </div>
+        <div class="skeleton h-56 w-full rounded-2xl"></div>
+        <div class="section-heading"><div class="skeleton h-6 w-40"></div></div>
+        <div class="skeleton-row">
+          @for (card of [1, 2, 3]; track card) {
+            <div class="skeleton-card card">
+              <div class="skeleton h-10 w-10 rounded-xl"></div>
+              <div class="skeleton h-5 w-32"></div>
+              <div class="skeleton h-4 w-44"></div>
+            </div>
+          }
+        </div>
+      } @else if (state() === 'error') {
+        <div role="alert" class="alert alert-error error-alert">
+          <svg lucideCircleX [size]="22" aria-hidden="true"></svg>
+          <div>
+            <h2 class="font-bold">Home is temporarily unavailable</h2>
+            <p>{{ errorMessage() }}</p>
+          </div>
+          <button class="btn btn-sm" type="button" (click)="load()">
+            <svg lucideRefreshCw [size]="15" aria-hidden="true"></svg>
+            Try again
+          </button>
+        </div>
+      } @else {
+        <section class="hero-panel" aria-labelledby="welcome-heading">
+          <svg class="hero-mesh" aria-hidden="true" viewBox="0 0 800 400" preserveAspectRatio="none">
+            <defs>
+              <radialGradient id="hero-accent" cx="0%" cy="0%" r="80%">
+                <stop offset="0%" stop-color="#55c5b2" stop-opacity=".55"></stop>
+                <stop offset="100%" stop-color="#55c5b2" stop-opacity="0"></stop>
+              </radialGradient>
+              <radialGradient id="hero-primary" cx="100%" cy="100%" r="80%">
+                <stop offset="0%" stop-color="#8da7ef" stop-opacity=".55"></stop>
+                <stop offset="100%" stop-color="#8da7ef" stop-opacity="0"></stop>
+              </radialGradient>
+            </defs>
+            <rect width="800" height="400" fill="url(#hero-accent)"></rect>
+            <rect width="800" height="400" fill="url(#hero-primary)"></rect>
+          </svg>
+          <div class="hero-copy">
+            <p class="eyebrow">ProgramX · NPL District</p>
+            <h1 id="welcome-heading">Welcome, {{ identity()?.username ?? 'alex.harrison' }}</h1>
+            <p>Your district services and programme resources, together in one place. Pick up where you left off and see what is available to you.</p>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary bg-white text-[#3557a6] hover:bg-slate-100" href="#service-catalog">
+              <svg lucideLayers [size]="17" aria-hidden="true"></svg>
+              Explore services
+            </a>
+            <a class="btn btn-ghost border border-white/40 text-white hover:bg-white/10" routerLink="/administration">
+              <svg lucideArrowUpRight [size]="17" aria-hidden="true"></svg>
+              Administration
+            </a>
+          </div>
+        </section>
+
+        <section class="home-context card" aria-label="Current profile context">
+          <div class="context-caption">
+            <span class="section-icon"><svg lucideMap [size]="18" aria-hidden="true"></svg></span>
+            <div>
+              <strong>{{ identity()?.username ?? 'alex.harrison' }} · {{ identity()?.role ?? 'normal' }}</strong>
+              <p>Signed in to NPL District</p>
+            </div>
+          </div>
+          <span class="badge badge-outline">Current context</span>
+        </section>
+
+        <section id="service-catalog" aria-labelledby="services-heading">
+          <div class="section-heading">
+            <div>
+              <h2 id="services-heading">Your services</h2>
+              <p>Applications available to your account</p>
+            </div>
+            <a class="btn btn-ghost btn-sm" routerLink="/administration">
+              Service settings <svg lucideArrowRight [size]="15" aria-hidden="true"></svg>
+            </a>
+          </div>
+          @if (state() === 'empty' || services().length === 0) {
+            <div class="empty-state card">
+              <svg lucideInbox aria-hidden="true"></svg>
+              <div>
+                <h2>No services are available yet</h2>
+                <p>Your administrator can add services to this district catalog.</p>
+                <a class="btn btn-primary btn-sm" routerLink="/administration">
+                  Open administration <svg lucideArrowRight [size]="15" aria-hidden="true"></svg>
+                </a>
+              </div>
+            </div>
+          } @else {
+            <div class="service-grid">
+              @for (service of services(); track service.id) {
+                <article class="service-card card">
+                  <div class="card-body">
+                    <div class="service-title">
+                      <div>
+                        <div class="service-icon">
+                          @if (service.id === 'home') {
+                            <svg lucideHouse [size]="19" aria-hidden="true"></svg>
+                          } @else if (service.id === 'scout-programme') {
+                            <svg lucideCompass [size]="19" aria-hidden="true"></svg>
+                          } @else {
+                            <svg lucideAward [size]="19" aria-hidden="true"></svg>
+                          }
+                        </div>
+                      </div>
+                      <span class="badge status-badge" [class.badge-success]="service.status === 'Available'" [class.badge-warning]="service.status === 'Restricted'">
+                        {{ service.status }}
+                      </span>
+                    </div>
+                    <h3>{{ service.name }}</h3>
+                    <p class="service-owner">{{ service.owner }}</p>
+                    <div class="card-actions justify-end">
+                      <button class="btn btn-ghost btn-sm" type="button" [disabled]="service.status === 'Restricted'">
+                        {{ service.status === 'Available' ? 'Open service' : 'Access restricted' }}
+                        <svg lucideArrowUpRight [size]="15" aria-hidden="true"></svg>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        </section>
+
+        <div class="mt-7 flex items-center gap-2 text-xs text-base-content/60">
+          <svg lucideBookOpen [size]="15" aria-hidden="true"></svg>
+          <span>Services and access are managed by your district administrator.</span>
+        </div>
+      }
+    </div>
+  `
+})
+export class HomePageComponent implements OnInit {
+  protected readonly state = signal<LoadState>('loading');
+  protected readonly services = signal<HomeService[]>([]);
+  protected readonly identity = signal<UserIdentity | null>(null);
+  protected readonly errorMessage = signal('');
+
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  protected async load(): Promise<void> {
+    this.state.set('loading');
+    this.errorMessage.set('');
+    try {
+      const response = await api.getHome();
+      this.services.set(response.services);
+      this.identity.set(response.user);
+      this.state.set(response.services.length === 0 ? 'empty' : 'data');
+    } catch (error) {
+      this.errorMessage.set(error instanceof Error ? error.message : 'Please try again in a moment.');
+      this.state.set('error');
+    }
+  }
+}

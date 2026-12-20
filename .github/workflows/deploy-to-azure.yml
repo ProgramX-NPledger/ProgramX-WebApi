@@ -1,0 +1,51 @@
+name: Build, test, and deploy ProgramX
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src-angularclient/package-lock.json
+      - name: Restore and build API
+        run: dotnet build src-webapi/ProgramX.sln --configuration Release
+      - name: Test API
+        run: dotnet test src-webapi/ProgramX.sln --configuration Release --no-build
+      - name: Install frontend dependencies
+        working-directory: src-angularclient
+        run: npm ci
+      - name: Build frontend
+        working-directory: src-angularclient
+        run: npm run build
+
+  publish-api:
+    needs: build-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish API image
+        run: docker build -t ghcr.io/${{ github.repository_owner }}/programx-webapi:${{ github.sha }} -t ghcr.io/${{ github.repository_owner }}/programx-webapi:latest .
+      - name: Push API image
+        run: docker push ghcr.io/${{ github.repository_owner }}/programx-webapi --all-tags

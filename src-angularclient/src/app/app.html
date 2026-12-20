@@ -1,0 +1,82 @@
+@if (isAuthPage()) {
+  <router-outlet />
+} @else {
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand-lockup" routerLink="/" aria-label="ProgramX home">
+        <span class="brand-mark">PX</span>
+        <span>ProgramX</span>
+      </a>
+      <div class="topbar-actions">
+        @if (currentUser(); as identity) {
+          <div class="identity-context">
+            <strong>{{ identity.username }} · {{ identity.role }}</strong>
+            <span>NPL District</span>
+          </div>
+        }
+        <button class="btn btn-ghost btn-circle" type="button" (click)="toggleTheme()" [attr.aria-label]="isDark() ? 'Use light theme' : 'Use dark theme'">
+          @if (isDark()) {
+            <svg lucideSun [size]="18" aria-hidden="true"></svg>
+          } @else {
+            <svg lucideMoon [size]="18" aria-hidden="true"></svg>
+          }
+        </button>
+        <details class="dropdown dropdown-end">
+          <summary class="btn btn-ghost profile-trigger" aria-label="Profile and sign out">
+            <span class="profile-avatar">{{ initials(currentUser()) }}</span>
+            <span class="profile-name">{{ currentUser()?.username ?? 'Guest' }}</span>
+            <svg lucideChevronDown [size]="15" aria-hidden="true"></svg>
+          </summary>
+          <div class="dropdown-content z-30 mt-3 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-xl">
+            <div class="profile-summary">
+              <span class="profile-avatar">{{ initials(currentUser()) }}</span>
+              <div class="profile-copy">
+                <strong>{{ currentUser()?.username ?? 'Guest' }}</strong>
+                <span>{{ currentUser()?.email ?? 'Not signed in' }}</span>
+              </div>
+            </div>
+            <div class="px-3 py-2 text-xs text-base-content/60">NPL District · {{ currentUser()?.role ?? 'visitor' }}</div>
+            @if (signOutError()) {
+              <p class="px-3 pb-2 text-xs text-error" role="alert">{{ signOutError() }}</p>
+            }
+            <button class="btn btn-ghost m-2 w-[calc(100%-1rem)] justify-start" type="button" (click)="signOut()">
+              <svg lucideLogOut [size]="16" aria-hidden="true"></svg>
+              Sign out
+            </button>
+          </div>
+        </details>
+      </div>
+    </header>
+    <div class="shell-content">
+      <nav class="rail" aria-label="Application navigation">
+        <a class="rail-link" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+          <svg lucideHouse [size]="19" aria-hidden="true"></svg>
+          <span>Home</span>
+        </a>
+        <a class="rail-link" routerLink="/administration" routerLinkActive="active">
+          <svg lucidePanelsTopLeft [size]="19" aria-hidden="true"></svg>
+          <span>Admin</span>
+        </a>
+        <a class="rail-link" routerLink="/signin" routerLinkActive="active">
+          <svg lucideCircleUserRound [size]="19" aria-hidden="true"></svg>
+          <span>Sign in</span>
+        </a>
+      </nav>
+      <main class="workspace">
+        <router-outlet />
+      </main>
+    </div>
+  </div>
+}
+
+@if (isDevelopment) {
+  <div class="mock-switcher">
+    <label for="mock-state">Preview data</label>
+    <select id="mock-state" [value]="api.previewState" (change)="selectPreviewState($event)">
+      <option value="data">Data</option>
+      <option value="loading">Loading</option>
+      <option value="empty">Empty</option>
+      <option value="error">Error</option>
+    </select>
+  </div>
+}

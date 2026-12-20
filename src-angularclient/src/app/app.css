@@ -1,0 +1,22 @@
+.profile-trigger {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 42px;
+  padding: 4px 8px;
+  text-transform: none;
+}
+
+.profile-trigger .profile-avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 11px;
+}
+
+.profile-trigger summary::-webkit-details-marker {
+  display: none;
+}
+
+.dropdown > summary {
+  list-style: none;
+}
