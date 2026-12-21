@@ -49,7 +49,7 @@ namespace ProgramX.Data.Migrations
 
                     b.ToTable("AspNetRoles", null, t =>
                         {
-                            t.HasCheckConstraint("CK_AspNetRoles_Name", "[Name] IS NULL OR [Name] IN ('admin', 'normal')");
+                            t.HasCheckConstraint("CK_AspNetRoles_Name", "[Name] IS NULL OR [Name] IN ('admin', 'normal', 'scouts')");
                         });
                 });
 

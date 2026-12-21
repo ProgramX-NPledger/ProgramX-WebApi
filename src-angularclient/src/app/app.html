@@ -56,10 +56,16 @@
     </header>
     <div class="shell-content">
       <nav class="rail" aria-label="Application navigation">
-        <a class="rail-link" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        <a class="rail-link" routerLink="/" [class.active]="activeService() === 'home'" [attr.aria-current]="activeService() === 'home' ? 'page' : null">
           <svg lucideHouse [size]="19" aria-hidden="true"></svg>
           <span>Home</span>
         </a>
+        @if (scoutsActivated() || currentUser()?.hasScoutsRole) {
+          <a class="rail-link scouts-rail-link" [routerLink]="['/']" [queryParams]="{ service: '1stmarown-scouts' }" [class.active]="activeService() === 'scouts'" [attr.aria-current]="activeService() === 'scouts' ? 'page' : null" aria-label="1st Marown Scouts">
+            <img class="scouts-logo" src="scouts-logo.png" alt="" aria-hidden="true">
+            <span>Scouts</span>
+          </a>
+        }
         @if (currentUser()?.role === 'admin') {
           <a class="rail-link" routerLink="/administration" routerLinkActive="active">
             <svg lucidePanelsTopLeft [size]="19" aria-hidden="true"></svg>
@@ -67,7 +73,7 @@
           </a>
         }
       </nav>
-      <main class="workspace">
+      <main class="workspace" [class.scouts-workspace]="activeService() === 'scouts'">
         <router-outlet />
       </main>
     </div>

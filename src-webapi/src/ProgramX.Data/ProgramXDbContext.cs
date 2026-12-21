@@ -24,7 +24,7 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
         });
 
         builder.Entity<IdentityRole<Guid>>().ToTable("AspNetRoles", table =>
-            table.HasCheckConstraint("CK_AspNetRoles_Name", "[Name] IS NULL OR [Name] IN ('admin', 'normal')"));
+            table.HasCheckConstraint("CK_AspNetRoles_Name", "[Name] IS NULL OR [Name] IN ('admin', 'normal', 'scouts')"));
 
         builder.Entity<ServiceCatalogEntry>(entity =>
         {

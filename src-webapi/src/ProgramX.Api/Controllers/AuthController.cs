@@ -74,7 +74,7 @@ public sealed class AuthController : ControllerBase
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
 
         var accessToken = new JwtSecurityTokenHandler().WriteToken(token);
-        return Ok(new SignInResponse(accessToken, account.UserName ?? string.Empty, account.Email ?? string.Empty, role));
+        return Ok(new SignInResponse(accessToken, account.UserName ?? string.Empty, account.Email ?? string.Empty, role, roles.Contains(ProgramXConstants.ScoutsRole)));
     }
 
     [Authorize]

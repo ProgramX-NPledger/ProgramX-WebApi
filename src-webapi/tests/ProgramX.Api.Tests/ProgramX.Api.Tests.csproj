@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\ProgramX.Model\ProgramX.Model.csproj" />
     <ProjectReference Include="..\..\src\ProgramX.Domain\ProgramX.Domain.csproj" />
     <ProjectReference Include="..\..\src\ProgramX.Data\ProgramX.Data.csproj" />
+    <ProjectReference Include="..\..\src\ProgramX.Api\ProgramX.Api.csproj" />
   </ItemGroup>
 
   <ItemGroup>

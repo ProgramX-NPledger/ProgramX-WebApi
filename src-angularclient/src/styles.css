@@ -9,6 +9,8 @@
   font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  --programx-theme: #3557a6;
+  --scouts-theme: #4d2177;
   --color-primary: #3557a6;
   --color-primary-content: #fff;
   --color-secondary: #1f9d8a;
@@ -188,6 +190,7 @@ select {
 }
 
 .rail-link {
+  --tab-theme: var(--programx-theme);
   width: 62px;
   min-height: 60px;
   margin-left: 8px;
@@ -216,10 +219,34 @@ select {
 }
 
 .workspace {
+  --workspace-theme: var(--programx-theme);
+  --workspace-muted: #4f5c72;
+  --workspace-accent-text: #4d2177;
   width: calc(100% - 70px);
   min-width: 0;
   padding: 28px;
-  background: var(--rail-active-background);
+  background: color-mix(in srgb, var(--workspace-theme) 10%, white);
+  color: #172033;
+}
+
+[data-theme="dark"] .workspace {
+  --workspace-muted: #f0eef7;
+  --workspace-accent-text: #fff;
+  background: color-mix(in srgb, var(--workspace-theme) 90%, white);
+  color: #fff;
+}
+
+[data-theme="dark"] .workspace .page-heading p,
+[data-theme="dark"] .workspace .section-heading p,
+[data-theme="dark"] .workspace .admin-tab {
+  color: var(--workspace-muted);
+}
+
+[data-theme="dark"] .workspace .service-owner,
+[data-theme="dark"] .workspace .context-caption p,
+[data-theme="dark"] .workspace .empty-state p,
+[data-theme="dark"] .workspace .admin-table th {
+  color: #c4cfdf;
 }
 
 .page-content {
@@ -621,6 +648,20 @@ select {
 [data-theme="dark"] .rail-link.active,
 [data-theme="dark"] .rail-link:hover {
   color: #a7bcfa;
+}
+
+[data-theme="dark"] .rail .rail-link:hover {
+  color: #fff;
+}
+
+[data-theme="dark"] .rail .rail-link.active {
+  background: color-mix(in srgb, var(--tab-theme) 90%, white);
+  border-left-color: color-mix(in srgb, var(--tab-theme) 90%, white);
+  color: #fff;
+}
+
+[data-theme="dark"] .rail .scouts-logo {
+  filter: brightness(0) invert(1);
 }
 
 @keyframes page-enter {

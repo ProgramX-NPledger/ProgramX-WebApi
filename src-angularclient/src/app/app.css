@@ -20,3 +20,24 @@
 .dropdown > summary {
   list-style: none;
 }
+
+.scouts-rail-link {
+  --tab-theme: var(--scouts-theme);
+}
+
+.scouts-logo {
+  width: 23px;
+  height: 23px;
+  object-fit: contain;
+}
+
+.scouts-rail-link.active,
+.scouts-rail-link:hover {
+  color: var(--scouts-theme);
+  background: color-mix(in srgb, var(--scouts-theme) 10%, var(--color-base-100));
+  border-left-color: var(--scouts-theme);
+}
+
+.workspace.scouts-workspace {
+  --workspace-theme: var(--scouts-theme);
+}

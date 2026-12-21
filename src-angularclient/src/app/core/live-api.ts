@@ -8,6 +8,10 @@ import type {
   ServiceAudience,
   ServiceEntry,
   SignInRequest,
+  ScoutsActivitiesResponse,
+  ScoutsActivity,
+  ScoutsAttachment,
+  ScoutsRssPost,
   UserIdentity,
   UserRole
 } from './api-contract';
@@ -21,6 +25,7 @@ interface AccountDto {
   email: string;
   role: UserRole;
   status: AccountStatus;
+  hasScoutsRole: boolean;
 }
 
 interface ServiceDto {
@@ -39,6 +44,7 @@ interface HomeDto {
   email: string;
   role: UserRole;
   services: ServiceDto[];
+  hasScoutsRole: boolean;
 }
 
 interface SignInDto extends UserIdentity {
@@ -70,6 +76,13 @@ function asNumber(value: unknown, label: string): number {
   return value;
 }
 
+function asBoolean(value: unknown, label: string): boolean {
+  if (typeof value !== 'boolean') {
+    throw new Error(`Invalid ${label} response.`);
+  }
+  return value;
+}
+
 function asArray(value: unknown, label: string): unknown[] {
   if (!Array.isArray(value)) {
     throw new Error(`Invalid ${label} response.`);
@@ -95,7 +108,8 @@ function parseAccount(value: unknown): AccountDto {
     username: asString(account['username'], 'account username'),
     email: asString(account['email'], 'account email'),
     role: asRole(account['role']),
-    status
+    status,
+    hasScoutsRole: asBoolean(account['hasScoutsRole'], 'account Scouts role')
   };
 }
 
@@ -123,7 +137,8 @@ function parseHome(value: unknown): HomeDto {
     username: asString(home['username'], 'home username'),
     email: asString(home['email'], 'home email'),
     role: asRole(home['role']),
-    services: asArray(home['services'], 'home services').map(parseService)
+    services: asArray(home['services'], 'home services').map(parseService),
+    hasScoutsRole: asBoolean(home['hasScoutsRole'], 'home Scouts role')
   };
 }
 
@@ -133,12 +148,13 @@ function parseSignIn(value: unknown): SignInDto {
     accessToken: asString(result['accessToken'], 'access token'),
     username: asString(result['username'], 'username'),
     email: asString(result['email'], 'email'),
-    role: asRole(result['role'])
+    role: asRole(result['role']),
+    hasScoutsRole: asBoolean(result['hasScoutsRole'], 'sign-in Scouts role')
   };
 }
 
-class ApiRequestError extends Error {
-  constructor(message: string, readonly status: number) {
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfter?: string) {
     super(message);
     this.name = 'ApiRequestError';
   }
@@ -162,7 +178,7 @@ export class LiveApiClient implements ApiClient {
 
     try {
       const home = parseHome(await this.request('/home'));
-      return { username: home.username, email: home.email, role: home.role };
+      return { username: home.username, email: home.email, role: home.role, hasScoutsRole: home.hasScoutsRole };
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 401) {
         return null;
@@ -177,7 +193,7 @@ export class LiveApiClient implements ApiClient {
       body: JSON.stringify(request)
     }));
     window.localStorage.setItem(accessTokenStorageKey, result.accessToken);
-    return { username: result.username, email: result.email, role: result.role };
+    return { username: result.username, email: result.email, role: result.role, hasScoutsRole: result.hasScoutsRole };
   }
 
   async signOut(): Promise<void> {
@@ -194,7 +210,7 @@ export class LiveApiClient implements ApiClient {
   async getHome(): Promise<HomeResponse> {
     const home = parseHome(await this.request('/home'));
     return {
-      user: { username: home.username, email: home.email, role: home.role },
+      user: { username: home.username, email: home.email, role: home.role, hasScoutsRole: home.hasScoutsRole },
       context: 'NPL District',
       services: home.services.map((service) => ({
         id: service.id,
@@ -226,6 +242,14 @@ export class LiveApiClient implements ApiClient {
     return this.toAccount(parseAccount(result['account']));
   }
 
+  async updateAccountScoutsRole(id: string, enabled: boolean): Promise<Account> {
+    const result = asRecord(await this.request(`/admin/accounts/${encodeURIComponent(id)}/scouts-role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled })
+    }), 'update account Scouts role');
+    return this.toAccount(parseAccount(result['account']));
+  }
+
   async updateAccountStatus(id: string, status: AccountStatus): Promise<Account> {
     const result = asRecord(await this.request(`/admin/accounts/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
@@ -252,6 +276,53 @@ export class LiveApiClient implements ApiClient {
       })
     }), 'update service');
     return this.toService(parseService(result['service']));
+  }
+
+  async listScoutsActivities(from?: string, to?: string, offset = 0, limit = 20): Promise<ScoutsActivitiesResponse> {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    params.set('offset', String(offset));
+    params.set('limit', String(limit));
+    const value = asRecord(await this.request(`/scouts/activities?${params.toString()}`), 'Scouts activities');
+    return {
+      items: asArray(value['items'], 'Scouts items').map((item) => this.parseScoutsActivity(item)),
+      offset: asNumber(value['offset'], 'Scouts offset'),
+      limit: asNumber(value['limit'], 'Scouts limit'),
+      hasMore: value['hasMore'] === true
+    };
+  }
+
+  async getScoutsActivity(type: 'meeting' | 'event', id: string): Promise<ScoutsActivity> {
+    return this.parseScoutsActivity(
+      await this.request(`/scouts/activities/${encodeURIComponent(type)}/${encodeURIComponent(id)}`)
+    );
+  }
+
+  async getScoutsAttachment(type: 'meeting' | 'event', id: string, attachmentId: string): Promise<Blob> {
+    const headers = new Headers({ Accept: '*/*' });
+    const token = this.getAccessToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const response = await fetch(
+      `${apiBaseUrl}/scouts/activities/${encodeURIComponent(type)}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`,
+      { headers }
+    );
+    if (!response.ok) {
+      throw new ApiRequestError(`Attachment request failed (${response.status}).`, response.status, response.headers.get('Retry-After') ?? undefined);
+    }
+    return await response.blob();
+  }
+
+  async listScoutsRss(): Promise<ScoutsRssPost[]> {
+    const value = asRecord(await this.request('/scouts/rss'), 'Scouts RSS');
+    return asArray(value['items'], 'Scouts RSS items').map((item) => {
+      const post = asRecord(item, 'Scouts RSS post');
+      return {
+        source: asString(post['source'], 'RSS source'),
+        title: asString(post['title'], 'RSS title'),
+        published: asString(post['published'], 'RSS published')
+      };
+    });
   }
 
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {
@@ -281,7 +352,7 @@ export class LiveApiClient implements ApiClient {
       if (response.status === 401) {
         window.localStorage.removeItem(accessTokenStorageKey);
       }
-      throw new ApiRequestError(message, response.status);
+      throw new ApiRequestError(message, response.status, response.headers.get('Retry-After') ?? undefined);
     }
 
     if (response.status === 204) {
@@ -294,13 +365,42 @@ export class LiveApiClient implements ApiClient {
     return window.localStorage.getItem(accessTokenStorageKey);
   }
 
+  private parseScoutsActivity(value: unknown): ScoutsActivity {
+    const activity = asRecord(value, 'Scouts activity');
+    const type = asString(activity['type'], 'Scouts activity type');
+    if (type !== 'meeting' && type !== 'event') {
+      throw new Error('Invalid Scouts activity type in API response.');
+    }
+    const rawAttachments = asArray(activity['attachments'], 'Scouts attachments');
+    const attachments: ScoutsAttachment[] = rawAttachments.map((item) => {
+      const attachment = asRecord(item, 'Scouts attachment');
+      return {
+        id: asString(attachment['id'], 'attachment id'),
+        name: asString(attachment['name'], 'attachment name'),
+        type: asString(attachment['type'], 'attachment type'),
+        sizeBytes: asNumber(attachment['sizeBytes'], 'attachment size')
+      };
+    });
+    return {
+      id: asString(activity['id'], 'Scouts activity id'),
+      type,
+      title: asString(activity['title'], 'Scouts activity title'),
+      start: asString(activity['start'], 'Scouts activity start'),
+      status: asString(activity['status'], 'Scouts activity status'),
+      location: asString(activity['location'], 'Scouts activity location'),
+      description: typeof activity['description'] === 'string' ? activity['description'] : null,
+      attachments
+    };
+  }
+
   private toAccount(account: AccountDto): Account {
     return {
       id: account.id,
       username: account.username,
       email: account.email,
       role: account.role,
-      status: account.status
+      status: account.status,
+      hasScoutsRole: account.hasScoutsRole
     };
   }
 

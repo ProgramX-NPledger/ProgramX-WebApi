@@ -3,9 +3,9 @@
 **ID:** `BR-2.002` 
 **Category:** Security
 
-## Incoming URLs must have the query string parameter `service=1stmarown-scouts` to enable the tab
+## The Scouts tab is available independently of the OSM connection
 
-The tab must remain visible and accessible throughout the following user session, regardless of whether the query string parameter is still evident or if the user is authenticated.
+The tab is visible to users with the Scouts role or when the query string parameter `service=1stmarown-scouts` activates it for the session. OSM availability does not affect visibility.
 
 
 

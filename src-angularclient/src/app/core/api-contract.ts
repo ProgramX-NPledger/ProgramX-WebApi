@@ -7,6 +7,7 @@ export interface UserIdentity {
   username: string;
   email: string;
   role: UserRole;
+  hasScoutsRole: boolean;
 }
 
 export interface HomeService {
@@ -33,6 +34,7 @@ export interface Account {
   email: string;
   role: UserRole;
   status: AccountStatus;
+  hasScoutsRole: boolean;
 }
 
 export interface ServiceEntry {
@@ -63,7 +65,43 @@ export interface ApiClient {
   listAccounts(): Promise<Account[]>;
   provisionAccount(request: CreateAccountRequest): Promise<Account>;
   updateAccountRole(id: string, role: UserRole): Promise<Account>;
+  updateAccountScoutsRole(id: string, enabled: boolean): Promise<Account>;
   updateAccountStatus(id: string, status: AccountStatus): Promise<Account>;
   listServices(): Promise<ServiceEntry[]>;
   updateService(id: string, update: Pick<ServiceEntry, 'name' | 'displayOrder' | 'audience'>): Promise<ServiceEntry>;
+  listScoutsActivities(from?: string, to?: string, offset?: number, limit?: number): Promise<ScoutsActivitiesResponse>;
+  getScoutsActivity(type: 'meeting' | 'event', id: string): Promise<ScoutsActivity>;
+  getScoutsAttachment(type: 'meeting' | 'event', id: string, attachmentId: string): Promise<Blob>;
+  listScoutsRss(): Promise<ScoutsRssPost[]>;
+}
+
+export interface ScoutsAttachment {
+  id: string;
+  name: string;
+  type: string;
+  sizeBytes: number;
+}
+
+export interface ScoutsActivity {
+  id: string;
+  type: 'meeting' | 'event';
+  title: string;
+  start: string;
+  status: string;
+  location: string;
+  description: string | null;
+  attachments: ScoutsAttachment[];
+}
+
+export interface ScoutsActivitiesResponse {
+  items: ScoutsActivity[];
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export interface ScoutsRssPost {
+  source: string;
+  title: string;
+  published: string;
 }

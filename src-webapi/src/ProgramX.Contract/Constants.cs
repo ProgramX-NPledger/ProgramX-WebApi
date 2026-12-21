@@ -4,6 +4,7 @@ public static class ProgramXConstants
 {
     public const string AdminRole = "admin";
     public const string NormalRole = "normal";
+    public const string ScoutsRole = "scouts";
     public const string ActiveStatus = "Active";
     public const string SuspendedStatus = "Suspended";
     public const string AvailableStatus = "Available";
@@ -18,5 +19,9 @@ public static class ProgramXConstants
         public const string Unauthorized = "UNAUTHORIZED";
         public const string Forbidden = "FORBIDDEN";
         public const string InternalError = "INTERNAL_ERROR";
+        public const string TooManyRequests = "TOO_MANY_REQUESTS";
+        public const string BadGateway = "BAD_GATEWAY";
+        public const string ServiceUnavailable = "SERVICE_UNAVAILABLE";
+        public const string GatewayTimeout = "GATEWAY_TIMEOUT";
     }
 }

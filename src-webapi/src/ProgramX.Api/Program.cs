@@ -7,6 +7,7 @@ using ProgramX.Contract;
 using ProgramX.Data;
 using ProgramX.Domain;
 using ProgramX.Model;
+using ProgramX.Api.Scouts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -43,6 +44,7 @@ builder.Services
 
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 builder.Services.AddScoped<IServiceCatalogRepository, ServiceCatalogRepository>();
+builder.Services.AddSingleton<IScoutsOsmClient, FixtureScoutsOsmClient>();
 
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 var issuer = builder.Configuration["Jwt:Issuer"];

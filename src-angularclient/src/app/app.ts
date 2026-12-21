@@ -34,14 +34,18 @@ export class App {
   protected readonly currentUser = signal<UserIdentity | null>(null);
   protected readonly isDark = signal(false);
   protected readonly signOutError = signal('');
+  protected readonly scoutsActivated = signal(window.sessionStorage.getItem('programx.scoutsActivated') === 'true');
+  protected readonly activeService = signal<'home' | 'scouts' | 'other'>('other');
 
   constructor(private readonly router: Router) {
     this.applySavedTheme();
+    this.updateNavigation(window.location.pathname + window.location.search);
     void this.refreshIdentity();
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) {
         this.isAuthPage.set(this.authRouteFromPath());
         this.signOutError.set('');
+        this.updateNavigation(event.urlAfterRedirects);
         void this.refreshIdentity();
       }
     });
@@ -75,6 +79,19 @@ export class App {
 
   private authRouteFromPath(): boolean {
     return window.location.pathname === '/signin';
+  }
+
+  private updateNavigation(url: string): void {
+    const parsed = this.router.parseUrl(url);
+    const path = parsed.root.children['primary']?.segments.map((segment) => segment.path).join('/') ?? '';
+    const scoutsSelected = parsed.queryParams['service'] === '1stmarown-scouts';
+    if (scoutsSelected) {
+      window.sessionStorage.setItem('programx.scoutsActivated', 'true');
+      this.scoutsActivated.set(true);
+    }
+    this.activeService.set(path.startsWith('scouts/') || (path === '' && scoutsSelected)
+      ? 'scouts'
+      : path === '' ? 'home' : 'other');
   }
 
   private async refreshIdentity(): Promise<void> {

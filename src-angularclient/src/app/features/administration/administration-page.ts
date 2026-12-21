@@ -143,6 +143,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
                   <td>{{ account.email }}</td>
                   <td>
                     <span class="badge badge-outline">{{ account.role }}</span>
+                    @if (account.hasScoutsRole) { <span class="badge badge-outline">scouts</span> }
                   </td>
                   <td>
                     <span class="badge status-badge" [class.badge-success]="account.status === 'Active'" [class.badge-warning]="account.status === 'Suspended'">
@@ -153,6 +154,9 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
                     <div class="action-row">
                       <button class="btn btn-ghost btn-xs" type="button" (click)="toggleRole(account)">
                         {{ account.role === 'admin' ? 'Set normal' : 'Make admin' }}
+                      </button>
+                      <button class="btn btn-ghost btn-xs" type="button" (click)="toggleScoutsRole(account)">
+                        {{ account.hasScoutsRole ? 'Remove Scouts' : 'Grant Scouts' }}
                       </button>
                       <button class="btn btn-outline btn-xs" type="button" (click)="toggleStatus(account)">
                         {{ account.status === 'Active' ? 'Suspend' : 'Reactivate' }}
@@ -275,6 +279,10 @@ export class AdministrationPageComponent implements OnInit {
   protected async toggleRole(account: Account): Promise<void> {
     const role: UserRole = account.role === 'admin' ? 'normal' : 'admin';
     await this.updateAccount(() => api.updateAccountRole(account.id, role));
+  }
+
+  protected async toggleScoutsRole(account: Account): Promise<void> {
+    await this.updateAccount(() => api.updateAccountScoutsRole(account.id, !account.hasScoutsRole));
   }
 
   protected async toggleStatus(account: Account): Promise<void> {

@@ -34,7 +34,7 @@ public sealed class AdminAccountsController : ControllerBase
         {
             var roles = await _users.GetRolesAsync(account);
             var role = roles.Contains(ProgramXConstants.AdminRole) ? ProgramXConstants.AdminRole : ProgramXConstants.NormalRole;
-            dtos.Add(new AccountDto(account.Id, account.UserName ?? string.Empty, account.Email ?? string.Empty, role, account.Status));
+            dtos.Add(new AccountDto(account.Id, account.UserName ?? string.Empty, account.Email ?? string.Empty, role, account.Status, roles.Contains(ProgramXConstants.ScoutsRole)));
         }
         return Ok(new { accounts = dtos });
     }
@@ -78,7 +78,7 @@ public sealed class AdminAccountsController : ControllerBase
 
         await EnsureRoleAsync(ProgramXConstants.NormalRole);
         await _users.AddToRoleAsync(account, ProgramXConstants.NormalRole);
-        var dto = new AccountDto(account.Id, account.UserName!, account.Email!, ProgramXConstants.NormalRole, account.Status);
+        var dto = new AccountDto(account.Id, account.UserName!, account.Email!, ProgramXConstants.NormalRole, account.Status, false);
         return StatusCode(201, new ProvisionAccountResponse(dto));
     }
 
@@ -104,7 +104,7 @@ public sealed class AdminAccountsController : ControllerBase
         }
         var roles = await _users.GetRolesAsync(account);
         var role = roles.Contains(ProgramXConstants.AdminRole) ? ProgramXConstants.AdminRole : ProgramXConstants.NormalRole;
-        return Ok(new { account = new AccountDto(account.Id, account.UserName ?? string.Empty, account.Email ?? string.Empty, role, account.Status) });
+        return Ok(new { account = new AccountDto(account.Id, account.UserName ?? string.Empty, account.Email ?? string.Empty, role, account.Status, roles.Contains(ProgramXConstants.ScoutsRole)) });
     }
 
     [HttpPatch("{id:guid}/role")]
@@ -122,17 +122,71 @@ public sealed class AdminAccountsController : ControllerBase
 
         await EnsureRoleAsync(request.Role);
         var currentRoles = await _users.GetRolesAsync(account);
-        await _users.RemoveFromRolesAsync(account, currentRoles);
-        await _users.AddToRoleAsync(account, request.Role);
+        if (!currentRoles.Contains(request.Role))
+        {
+            var added = await _users.AddToRoleAsync(account, request.Role);
+            if (!added.Succeeded)
+            {
+                return ErrorResponseFactory.Create(422, ProgramXConstants.ErrorCodes.ValidationError, "The account role could not be updated.");
+            }
+        }
+        var oldRoles = currentRoles.Where(role =>
+            (role == ProgramXConstants.AdminRole || role == ProgramXConstants.NormalRole) && role != request.Role).ToArray();
+        if (oldRoles.Length > 0)
+        {
+            var removed = await _users.RemoveFromRolesAsync(account, oldRoles);
+            if (!removed.Succeeded)
+            {
+                return ErrorResponseFactory.Create(422, ProgramXConstants.ErrorCodes.ValidationError, "The account role could not be updated.");
+            }
+        }
 
-        return Ok(new { account = new AccountDto(account.Id, account.UserName ?? string.Empty, account.Email ?? string.Empty, request.Role, account.Status) });
+        return Ok(new { account = new AccountDto(account.Id, account.UserName ?? string.Empty, account.Email ?? string.Empty, request.Role, account.Status, currentRoles.Contains(ProgramXConstants.ScoutsRole)) });
+    }
+
+    [HttpPatch("{id:guid}/scouts-role")]
+    public async Task<IActionResult> UpdateScoutsRole(Guid id, [FromBody] UpdateScoutsRoleRequest request)
+    {
+        var account = await _users.FindByIdAsync(id.ToString());
+        if (account is null)
+        {
+            return ErrorResponseFactory.Create(404, ProgramXConstants.ErrorCodes.NotFound, "The account was not found.");
+        }
+        if (request?.Enabled is null)
+        {
+            return ErrorResponseFactory.Create(422, ProgramXConstants.ErrorCodes.ValidationError, "Scouts role selection is required.");
+        }
+
+        var currentRoles = await _users.GetRolesAsync(account);
+        var hasScoutsRole = currentRoles.Contains(ProgramXConstants.ScoutsRole);
+        var enabled = request.Enabled.Value;
+        if (enabled != hasScoutsRole)
+        {
+            if (enabled)
+            {
+                await EnsureRoleAsync(ProgramXConstants.ScoutsRole);
+            }
+            var result = enabled
+                ? await _users.AddToRoleAsync(account, ProgramXConstants.ScoutsRole)
+                : await _users.RemoveFromRoleAsync(account, ProgramXConstants.ScoutsRole);
+            if (!result.Succeeded)
+            {
+                return ErrorResponseFactory.Create(422, ProgramXConstants.ErrorCodes.ValidationError, "The Scouts role could not be updated.");
+            }
+        }
+        var role = currentRoles.Contains(ProgramXConstants.AdminRole) ? ProgramXConstants.AdminRole : ProgramXConstants.NormalRole;
+        return Ok(new { account = new AccountDto(account.Id, account.UserName ?? string.Empty, account.Email ?? string.Empty, role, account.Status, enabled) });
     }
 
     private async Task EnsureRoleAsync(string roleName)
     {
         if (!await _roles.RoleExistsAsync(roleName))
         {
-            await _roles.CreateAsync(new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = roleName, NormalizedName = roleName.ToUpperInvariant() });
+            var created = await _roles.CreateAsync(new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = roleName, NormalizedName = roleName.ToUpperInvariant() });
+            if (!created.Succeeded && !await _roles.RoleExistsAsync(roleName))
+            {
+                throw new InvalidOperationException($"Could not create role '{roleName}': {string.Join("; ", created.Errors.Select(error => error.Description))}");
+            }
         }
     }
 }

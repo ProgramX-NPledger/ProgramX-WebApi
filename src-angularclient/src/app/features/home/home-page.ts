@@ -1,5 +1,6 @@
-import { Component, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   LucideArrowRight,
   LucideArrowUpRight,
@@ -15,6 +16,7 @@ import {
 } from '@lucide/angular';
 import { api } from '../../core/api';
 import type { HomeService, UserIdentity } from '../../core/api-contract';
+import { ScoutsDashboardComponent } from '../scouts/scouts-dashboard.component';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
@@ -22,6 +24,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
   selector: 'app-home-page',
   imports: [
     RouterLink,
+    ScoutsDashboardComponent,
     LucideArrowRight,
     LucideArrowUpRight,
     LucideAward,
@@ -35,6 +38,9 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     LucideRefreshCw
   ],
   template: `
+    @if (scoutsMode()) {
+      <app-scouts-dashboard />
+    } @else {
     <div class="page-content">
       @if (state() === 'loading') {
         <div class="page-heading">
@@ -171,9 +177,11 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         </div>
       }
     </div>
+    }
   `
 })
 export class HomePageComponent implements OnInit {
+  protected readonly scoutsMode = signal(false);
   protected readonly state = signal<LoadState>('loading');
   protected readonly services = signal<HomeService[]>([]);
   protected readonly identity = signal<UserIdentity | null>(null);
@@ -181,6 +189,12 @@ export class HomePageComponent implements OnInit {
 
   ngOnInit(): void {
     void this.load();
+  }
+
+  constructor() {
+    inject(ActivatedRoute).queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      this.scoutsMode.set(params.get('service') === '1stmarown-scouts');
+    });
   }
 
   protected async load(): Promise<void> {

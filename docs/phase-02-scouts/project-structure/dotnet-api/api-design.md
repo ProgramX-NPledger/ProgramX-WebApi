@@ -77,9 +77,9 @@ Coordinate refresh across API instances, persist the access token and any rotate
 
 ### Access and session
 
-Scouts data approved for public access is available to guests and signed-in users. The incoming `service=1stmarown-scouts` parameter enables the application tab for the current session; it is a navigation context, not an authorization credential.
+Scouts data approved for public access is available to guests and signed-in users. The application tab is visible to users with the Scouts role or when the `service=1stmarown-scouts` parameter activates it for the session, including when OSM is unavailable. The parameter is a navigation context, not an authorization credential.
 
-Keep the application context enabled for the session even after the query parameter disappears or ProgramX sign-in changes. Apply publication checks to lists, details and downloads; knowing an ID does not make unpublished content accessible. Parent Portal remains separate and requires the user's own OSM authentication. OAuth credentials and tokens must not appear in logs, analytics, error responses or referrer headers.
+Keep query-activated access to the application tab available across ProgramX sign-in changes. Administrators can grant or remove the Scouts role independently of the user's normal or admin role. Apply publication checks to lists, details and downloads; knowing an ID does not make unpublished content accessible. Parent Portal remains separate and requires the user's own OSM authentication. OAuth credentials and tokens must not appear in logs, analytics, error responses or referrer headers.
 
 ### Endpoints
 

@@ -52,6 +52,6 @@ public sealed class HomeController : ControllerBase
             x.Id, x.Name, x.FriendlyName, x.IconUrl, x.PrimaryThemeColor,
             x.DisplayOrder, x.Audience, x.Status)).ToArray();
 
-        return Ok(new HomeResponse(account.UserName ?? string.Empty, account.Email ?? string.Empty, role, dtos));
+        return Ok(new HomeResponse(account.UserName ?? string.Empty, account.Email ?? string.Empty, role, dtos, roles.Contains(ProgramXConstants.ScoutsRole)));
     }
 }

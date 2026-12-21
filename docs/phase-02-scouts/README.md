@@ -13,7 +13,8 @@ This is a Service that has the following attributes:
 
 ### Access and dashboard
 
-- Publicly approved Scouts content is available to guests and signed-in users. The `service=1stmarown-scouts` URL parameter enables the application tab for the session, even after the parameter is removed or sign-in status changes.
+- The Scouts tab is visible to users with the additional Scouts role or when `service=1stmarown-scouts` activates it for the session, including for guests. OSM availability does not affect tab visibility. Administrators can grant or remove the Scouts role independently of the normal and admin roles.
+- Highlight the active application in the navigation rail and use a pale Scouts theme for the dashboard and activity pages.
 - Display meetings and events in descending date order, with detail pages, relevant Parent Portal links, approved attachments and shareable links with QR codes. Show whether a location is available without exposing its address.
 - Display downloadable files and recent posts from the configured feeds. See the [dashboard](project-structure/angular-client/ui-designs/dashboard.md), [meeting and event](project-structure/angular-client/ui-designs/main.md), [files](project-structure/angular-client/ui-designs/files.md) and [syndication](project-structure/angular-client/ui-designs/syndication.md) designs.
 - Show an accessible spinner for each pending ProgramX API request. Stop it on completion, failure, timeout or cancellation and show the appropriate result, empty state or error. For `429`, display a rate-limit message and respect `Retry-After` before allowing a retry; do not retry automatically.
