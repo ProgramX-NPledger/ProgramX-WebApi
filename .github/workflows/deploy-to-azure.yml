@@ -86,6 +86,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Restore projects
+        run: dotnet restore src-webapi/ProgramX.sln
       - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -150,6 +152,8 @@ jobs:
             --settings \
               WEBSITES_PORT=8080 \
               ASPNETCORE_ENVIRONMENT=Production \
+              APPLICATIONINSIGHTS_CONNECTION_STRING="${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}" \
+              Database__AutoMigrate=false \
               Frontend__Origins="${{ vars.FRONTEND_ORIGIN }}" \
               Jwt__Issuer="${{ vars.JWT_ISSUER }}" \
               Jwt__Audience="${{ vars.JWT_AUDIENCE }}" \
@@ -188,3 +192,98 @@ jobs:
           app_location: dist
           skip_app_build: true
           skip_api_build: true
+
+  log-cicd-to-application-insights:
+    name: Report CI/CD outcome to Application Insights
+    needs: [test-frontend, test-api, migrate-database, deploy-api, deploy-frontend]
+    if: always()
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
+      TEST_FRONTEND_RESULT: ${{ needs.test-frontend.result }}
+      TEST_API_RESULT: ${{ needs.test-api.result }}
+      MIGRATE_DATABASE_RESULT: ${{ needs.migrate-database.result }}
+      DEPLOY_API_RESULT: ${{ needs.deploy-api.result }}
+      DEPLOY_FRONTEND_RESULT: ${{ needs.deploy-frontend.result }}
+    steps:
+      - name: Send stage outcomes
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import urllib.request
+          from datetime import datetime, timezone
+
+          connection_string = os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING", "")
+          if not connection_string:
+              raise SystemExit("APPLICATIONINSIGHTS_CONNECTION_STRING is required")
+
+          settings = {
+              item.split("=", 1)[0]: item.split("=", 1)[1]
+              for item in connection_string.split(";")
+              if "=" in item
+          }
+          instrumentation_key = settings.get("InstrumentationKey")
+          ingestion_endpoint = settings.get("IngestionEndpoint", "https://dc.services.visualstudio.com/")
+          if not instrumentation_key:
+              raise SystemExit("InstrumentationKey is missing from APPLICATIONINSIGHTS_CONNECTION_STRING")
+
+          endpoint = ingestion_endpoint.rstrip("/") + "/v2/track"
+          timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+          results = {
+              "test-frontend": os.environ["TEST_FRONTEND_RESULT"],
+              "test-api": os.environ["TEST_API_RESULT"],
+              "migrate-database": os.environ["MIGRATE_DATABASE_RESULT"],
+              "deploy-api": os.environ["DEPLOY_API_RESULT"],
+              "deploy-frontend": os.environ["DEPLOY_FRONTEND_RESULT"],
+          }
+
+          for stage, result in results.items():
+              base_type = "EventData"
+              severity_level = "Information"
+              if result == "failure":
+                  severity_level = "Error"
+
+              payload = {
+                  "name": f"Microsoft.ApplicationInsights.{instrumentation_key}.Event",
+                  "time": timestamp,
+                  "iKey": instrumentation_key,
+                  "tags": {
+                      "ai.cloud.role": "GitHub Actions",
+                      "ai.operation.name": f"CI/CD {stage}",
+                  },
+                  "data": {
+                      "baseType": base_type,
+                      "baseData": {
+                          "ver": 2,
+                          "name": f"CICD.{stage}.{result}",
+                          "properties": {
+                              "stage": stage,
+                              "result": result,
+                              "severity": severity_level,
+                              "repository": os.environ.get("GITHUB_REPOSITORY", ""),
+                              "commit": os.environ.get("GITHUB_SHA", ""),
+                              "runId": os.environ.get("GITHUB_RUN_ID", ""),
+                              "runAttempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+                              "eventName": os.environ.get("GITHUB_EVENT_NAME", ""),
+                              "workflow": os.environ.get("GITHUB_WORKFLOW", ""),
+                          },
+                      },
+                  },
+              }
+
+              request = urllib.request.Request(
+                  endpoint,
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={"Content-Type": "application/x-ndjson"},
+                  method="POST",
+              )
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  if response.status not in (200, 202):
+                      raise SystemExit(
+                          f"Application Insights rejected {stage}: HTTP {response.status}")
+
+              print(f"Reported {stage} result '{result}' to Application Insights")
+          PY

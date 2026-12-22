@@ -3,15 +3,25 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.Logging.ApplicationInsights;
 using ProgramX.Contract;
 using ProgramX.Data;
 using ProgramX.Domain;
 using ProgramX.Model;
 using ProgramX.Api.Scouts;
+using ProgramX.Api.Logging;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddApplicationInsightsTelemetry();
+builder.Logging.AddFilter<ApplicationInsightsLoggerProvider>(
+    string.Empty,
+    LogLevel.Information);
+
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<ControllerActionLoggingFilter>();
+});
 builder.Services.AddOpenApi();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -94,6 +104,22 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+var startupLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ProgramX.Api.Startup");
+startupLogger.LogInformation(
+    "Web application starting. Environment: {EnvironmentName}",
+    app.Environment.EnvironmentName);
+
+if (app.Configuration.GetValue<bool>("Database:AutoMigrate"))
+{
+    await ApplyDatabaseMigrationsAsync(app, startupLogger);
+}
+
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    startupLogger.LogInformation(
+        "Web application startup completed. Environment: {EnvironmentName}",
+        app.Environment.EnvironmentName);
+});
 
 if (args.Length > 0 && args[0].Equals("bootstrap-admin", StringComparison.OrdinalIgnoreCase))
 {
@@ -141,6 +167,32 @@ static BootstrapOptions ParseBootstrapOptions(string[] args)
         values.GetValueOrDefault("username") ?? throw new ArgumentException("Missing --username."),
         values.GetValueOrDefault("email") ?? throw new ArgumentException("Missing --email."),
         values.GetValueOrDefault("password") ?? throw new ArgumentException("Missing --password."));
+}
+
+static async Task ApplyDatabaseMigrationsAsync(WebApplication app, ILogger startupLogger)
+{
+    if (string.Equals(app.Configuration["Database:Provider"], "InMemory", StringComparison.OrdinalIgnoreCase))
+    {
+        startupLogger.LogInformation(
+            "SQL migrations skipped because the in-memory database provider is configured.");
+        return;
+    }
+
+    startupLogger.LogInformation("SQL migrations execution starting.");
+
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<ProgramXDbContext>();
+
+    try
+    {
+        await db.Database.MigrateAsync();
+        startupLogger.LogInformation("SQL migrations execution succeeded.");
+    }
+    catch (Exception exception)
+    {
+        startupLogger.LogError(exception, "SQL migrations execution failed.");
+        throw;
+    }
 }
 
 static async Task BootstrapAdminAsync(WebApplication app, BootstrapOptions options)
