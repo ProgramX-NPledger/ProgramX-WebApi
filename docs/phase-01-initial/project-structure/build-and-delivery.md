@@ -8,8 +8,8 @@ Azure will be used to host the project deliverables.
 
 There are three project deliverables:
 
-1. Angular client application, hosted as an Azure Storage static website
-2. Web API container image, built from an Alpine-based .NET image, published to GitHub Container Registry, and deployed to Azure Container Apps
+1. Angular client application, hosted on Azure Static Web Apps
+2. Web API container image, built from an Alpine-based .NET image, published to GitHub Container Registry, and deployed to an Azure Web App for Containers
 3. Database: Azure SQL in production, outside the API container and accessed using SQL username/password credentials from secure runtime configuration (LocalDB is for native Windows development only)
 
 There will be a single GitHub Action, called "Deploy to Azure". This will:
@@ -24,12 +24,22 @@ There will be a single GitHub Action, called "Deploy to Azure". This will:
 
 3. Deploy
    1. Apply required Entity Framework Core migrations to Azure SQL
-   2. Deploy the Web API container image to Azure Container Apps
-   3. Publish the Angular static assets to Azure Storage
+   2. Deploy the Web API container image to the Azure Web App
+   3. Publish the Angular static assets to Azure Static Web Apps
 
 Step (3) "Deploy" must only be executed after successful completion of all steps in (1) and (2). The API image must not be deployed unless the migration step succeeds.
 
-GitHub Actions credentials for publishing to GitHub Container Registry, deploying Azure resources, and applying Azure SQL migrations must be stored as GitHub Actions secrets with least-privilege access. Use SQL username/password credentials from those secrets for migrations. Configure Azure Container Apps to pull the image from GitHub Container Registry securely. Supply the running API's SQL username/password credentials through secure runtime configuration. Do not expose credentials in logs or bake them into the container image.
+GitHub Actions credentials for publishing to GitHub Container Registry, deploying Azure resources, and applying Azure SQL migrations must be stored as GitHub Actions secrets with least-privilege access. Use SQL username/password credentials from those secrets for migrations. Configure the Azure Web App to pull the image from GitHub Container Registry securely. Supply the running API's SQL username/password credentials through secure runtime configuration. Do not expose credentials in logs or bake them into the container image.
 
 Before an administrator can use the protected administration API endpoints, an authorized operator must run the one-time CLI/console bootstrap operation. It must follow [BR-003](../business-rules/br-003-passwords-must-meet-strength-requirements.md), create no default credentials, and be unavailable after an administrator exists.
 
+
+## Deployment configuration
+
+Workflow: `.github/workflows/deploy-to-azure.yml`. Azure authentication uses OIDC (`azure/login`); no Azure password is stored.
+
+Secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_ADMIN_USER`, `AZURE_SQL_ADMIN_PASSWORD` (migrations), `AZURE_SQL_APP_USER`, `AZURE_SQL_APP_PASSWORD` (running API), `JWT_SIGNING_KEY`, `GHCR_PULL_USERNAME`, `GHCR_PULL_TOKEN` (`read:packages`), `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+
+Variables: `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVER_NAME`, `AZURE_SQL_DATABASE_NAME`, `AZURE_WEBAPP_NAME`, `API_BASE_URL` (for example `https://<app>.azurewebsites.net`), `FRONTEND_ORIGIN` (the Static Web App URL, used for CORS), `JWT_ISSUER`, `JWT_AUDIENCE`.
+
+The Angular client reads the API origin from `config.js`, which the workflow overwrites with `API_BASE_URL` before publishing. The Azure SQL server, Web App (Linux, container) and Static Web App must exist before the first run, and the app SQL user must have `db_datareader`, `db_datawriter` on the database. The migration job temporarily adds a firewall rule for the runner and removes it afterwards.
