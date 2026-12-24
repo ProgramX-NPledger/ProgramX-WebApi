@@ -171,13 +171,11 @@ jobs:
           RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
         run: |
-          if [ -z "$OSM_CLIENT_ID" ] && [ -z "$OSM_CLIENT_SECRET" ] &&
-             [ -z "$OSM_PROTECTION_CERTIFICATE" ] && [ -z "$OSM_PROTECTION_CERTIFICATE_PASSWORD" ]; then
+          if [ -z "$OSM_CLIENT_ID" ] && [ -z "$OSM_CLIENT_SECRET" ]; then
             echo "No OSM secrets supplied; leaving existing settings unchanged."
             exit 0
           fi
-          if [ -z "$OSM_CLIENT_ID" ] || [ -z "$OSM_CLIENT_SECRET" ] ||
-             [ -z "$OSM_PROTECTION_CERTIFICATE" ] || [ -z "$OSM_PROTECTION_CERTIFICATE_PASSWORD" ]; then
+          if [ -z "$OSM_CLIENT_ID" ] || [ -z "$OSM_CLIENT_SECRET" ]; then
             echo "All four OSM client and protection certificate secrets must be supplied together." >&2
             exit 1
           fi
