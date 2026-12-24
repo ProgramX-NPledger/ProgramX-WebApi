@@ -37,7 +37,7 @@ describe('App', () => {
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.brand-lockup')?.textContent).toContain('ProgramX');
+    expect(root.querySelector('.brand-lockup')?.textContent).toContain('Program.X platform');
     expect(root.querySelectorAll('.rail-link')).toHaveLength(1);
     expect(root.querySelector('.rail a[href="/"]')).not.toBeNull();
     expect(root.querySelector('.scouts-rail-link')).toBeNull();

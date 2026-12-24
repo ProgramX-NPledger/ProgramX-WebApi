@@ -11,9 +11,9 @@ import type { HealthResponse } from '../../core/api-contract';
   template: `
     <div class="auth-page">
       <header class="auth-header">
-        <a class="brand-lockup" routerLink="/" aria-label="ProgramX home">
-          <span class="brand-mark">PX</span>
-          <span>ProgramX</span>
+        <a class="brand-lockup" routerLink="/" aria-label="Program.X platform home">
+          <span class="brand-mark"><img src="programx-logo.png" alt="" aria-hidden="true"></span>
+          <span>Program.X platform</span>
         </a>
         <a class="btn btn-ghost btn-sm" routerLink="/">
           <svg lucideArrowLeft [size]="16" aria-hidden="true"></svg>

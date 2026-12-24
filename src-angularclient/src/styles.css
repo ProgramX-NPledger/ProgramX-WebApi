@@ -86,8 +86,9 @@ select {
   align-items: center;
   justify-content: space-between;
   padding: 0 28px;
-  background: var(--color-base-100);
-  border-bottom: 1px solid #d8dee9;
+  background: #00665f;
+  color: #fff;
+  border-bottom: 1px solid #00534d;
   box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
   position: sticky;
   top: 0;
@@ -113,20 +114,48 @@ select {
   letter-spacing: -0.02em;
 }
 
+.topbar .brand-lockup,
+.auth-header .brand-lockup {
+  color: #fff;
+}
+
+.brand-mark-slot {
+  width: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
 .brand-mark {
   width: 32px;
   height: 32px;
   display: grid;
   place-items: center;
   border-radius: 7px;
-  background: #3557a6;
   color: #fff;
   font-size: 12px;
   font-weight: 800;
 }
 
+.brand-mark img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+
 .topbar-actions {
   gap: 16px;
+}
+
+.topbar-actions > .btn,
+.topbar .profile-trigger,
+.auth-header > .btn {
+  color: #fff;
+}
+
+.topbar .dropdown-content {
+  color: var(--color-base-content);
 }
 
 .identity-context {
@@ -140,7 +169,7 @@ select {
 }
 
 .identity-context span {
-  color: #667085;
+  color: #fff;
   font-size: 11px;
 }
 
@@ -576,8 +605,13 @@ select {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   max-width: 1120px;
   margin: 0 auto;
+  padding: 12px 16px;
+  background: #00665f;
+  color: #fff;
 }
 
 .auth-content {
