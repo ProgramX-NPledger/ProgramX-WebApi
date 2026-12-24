@@ -12,6 +12,8 @@ There are three project deliverables:
 2. Web API container image, built from an Alpine-based .NET image, published to GitHub Container Registry, and deployed to an Azure Web App for Containers
 3. Database: Azure SQL in production, outside the API container and accessed using SQL username/password credentials from secure runtime configuration (LocalDB is for native Windows development only)
 
+The Alpine API image installs ICU and disables .NET globalization-invariant mode, which the SQL Server client does not support.
+
 There will be a single GitHub Action, called "Deploy to Azure". This will:
 
 1. Deploy the Angular application

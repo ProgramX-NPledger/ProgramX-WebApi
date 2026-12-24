@@ -1,0 +1,16 @@
+$kind: http-request
+description: ""
+url: https://{{base_url}}/api/admin/bootstrap
+method: POST
+headers:
+  X-Bootstrap-Secret: Z9ZPeduJ7UrCXHvWSPjy8d73bXMHQSWPnhLiG4pR6zp9uZBvupQLLyiMBqaeyJvw
+body:
+  type: json
+  content: "{\r
+
+    \  \"email\": \"nathan@programx.co.uk\",\r
+
+    \  \"password\": \"Passport-Glisten-Disregard3-Spiny\"\r
+
+    }"
+order: 1000
