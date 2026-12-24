@@ -154,6 +154,7 @@ jobs:
               ASPNETCORE_ENVIRONMENT=Production \
               APPLICATIONINSIGHTS_CONNECTION_STRING="${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}" \
               Database__AutoMigrate=false \
+              Bootstrap__Secret="${{ secrets.BOOTSTRAP_SECRET }}" \
               Frontend__Origins="${{ vars.FRONTEND_ORIGIN }}" \
               Jwt__Issuer="${{ vars.JWT_ISSUER }}" \
               Jwt__Audience="${{ vars.JWT_AUDIENCE }}" \

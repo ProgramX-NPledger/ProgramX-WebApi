@@ -32,7 +32,7 @@ $env:Jwt__SigningKey = [Convert]::ToBase64String($key)
 dotnet ef database update --project .\src-webapi\src\ProgramX.Data --startup-project .\src-webapi\src\ProgramX.Api
 ```
 
-**First time only**, create an administrator. The password must have at least 12 characters, including uppercase, lowercase, a digit, and a symbol:
+**First time only**, create an administrator using this command or the HTTP alternative below. The password must have at least 12 characters, including uppercase, lowercase, a digit, and a symbol:
 
 ```powershell
 $adminPassword = [System.Net.NetworkCredential]::new('', (Read-Host "Administrator password" -AsSecureString)).Password
@@ -47,6 +47,39 @@ Start the API:
 ```powershell
 dotnet run --project .\src-webapi\src\ProgramX.Api --launch-profile http
 ```
+
+#### Alternative: bootstrap through the API
+
+The endpoint creates the `admin` account only when no account exists. It requires the SQL database above and a separately configured bootstrap secret.
+
+- **Local:** Before starting the API, set `$env:Bootstrap__Secret` in the API terminal to a long, randomly generated secret. Restart the API if it is already running:
+
+  ```powershell
+  $env:Bootstrap__Secret = [System.Net.NetworkCredential]::new('', (Read-Host "Bootstrap secret" -AsSecureString)).Password
+  ```
+
+- **Azure:** Add a long, randomly generated `BOOTSTRAP_SECRET` to the GitHub Actions `production` environment and deploy the API. Use the Azure **API** URL, not the Static Web App URL, and use HTTPS.
+
+In another PowerShell terminal, call the endpoint, entering the configured secret and the new account credentials when prompted:
+
+```powershell
+$apiBaseUrl = "http://localhost:5202" # For Azure, replace with the HTTPS API URL.
+$bootstrapSecret = [System.Net.NetworkCredential]::new('', (Read-Host "Bootstrap secret" -AsSecureString)).Password
+$adminEmail = Read-Host "Administrator email"
+$adminPassword = [System.Net.NetworkCredential]::new('', (Read-Host "Administrator password" -AsSecureString)).Password
+
+try {
+    $body = @{ email = $adminEmail; password = $adminPassword } | ConvertTo-Json
+    Invoke-RestMethod -Method Post -Uri "$apiBaseUrl/api/admin/bootstrap" `
+        -Headers @{ "X-Bootstrap-Secret" = $bootstrapSecret } `
+        -ContentType "application/json" -Body $body
+}
+finally {
+    Remove-Variable bootstrapSecret, adminPassword, body -ErrorAction SilentlyContinue
+}
+```
+
+The endpoint logs attempt metadata and outcomes, not passwords or the secret. An incorrect secret returns `401`; an existing account returns `409`; invalid account details return `422`; and a missing secret or unsupported database returns `503`. After bootstrapping, remove the GitHub secret and redeploy to disable the Azure endpoint, or remove `Bootstrap__Secret` and restart the local API.
 
 ### 2. Start Angular
 

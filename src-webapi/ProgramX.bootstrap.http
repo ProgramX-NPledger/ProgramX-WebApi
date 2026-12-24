@@ -1,0 +1,12 @@
+@baseUrl = http://localhost:5202
+@bootstrapSecret = {{$dotenv BOOTSTRAP_SECRET}}
+
+### Create the first administrator (configure Bootstrap__Secret first).
+POST {{baseUrl}}/api/admin/bootstrap
+Content-Type: application/json
+X-Bootstrap-Secret: {{bootstrapSecret}}
+
+{
+  "email": "admin@example.test",
+  "password": "replace-with-a-strong-password"
+}

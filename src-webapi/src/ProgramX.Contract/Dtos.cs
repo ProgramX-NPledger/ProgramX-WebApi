@@ -1,5 +1,8 @@
 namespace ProgramX.Contract;
 
+/// <summary>Credentials for the first administrator account.</summary>
+public sealed record BootstrapAdminRequest(string? Email, string? Password);
+
 public sealed record SignInRequest(string Username, string Password);
 
 public sealed record SignInResponse(string AccessToken, string Username, string Email, string Role, bool HasScoutsRole);

@@ -31,14 +31,16 @@ Step (3) "Deploy" must only be executed after successful completion of all steps
 
 GitHub Actions credentials for publishing to GitHub Container Registry, deploying Azure resources, and applying Azure SQL migrations must be stored as GitHub Actions secrets with least-privilege access. Use SQL username/password credentials from those secrets for migrations. Configure the Azure Web App to pull the image from GitHub Container Registry securely. Supply the running API's SQL username/password credentials through secure runtime configuration. Do not expose credentials in logs or bake them into the container image.
 
-Before an administrator can use the protected administration API endpoints, an authorized operator must run the one-time CLI/console bootstrap operation. It must follow [BR-003](../business-rules/br-003-passwords-must-meet-strength-requirements.md), create no default credentials, and be unavailable after an administrator exists.
+Before an administrator can use the protected administration API endpoints, an authorized operator must use a one-time bootstrap operation. It must follow [BR-003](../business-rules/br-003-passwords-must-meet-strength-requirements.md), create no default credentials, and be unavailable after an account exists. The CLI/console operation remains available.
+
+Alternatively, an operator may create the first administrator through `POST /api/admin/bootstrap`. Configure a long, randomly generated `BOOTSTRAP_SECRET` in the GitHub Actions production environment and deploy; send it over HTTPS in the `X-Bootstrap-Secret` header with JSON containing `email` and `password`. The username is `admin`. Both bootstrap methods require a relational database with transaction support, not the development in-memory provider. The endpoint is disabled when the secret is absent, rejects requests once any account exists, and logs request metadata and outcomes without logging credentials. After use, remove the GitHub secret and redeploy to clear the app setting. Remote IP is the connection peer and may be a proxy address.
 
 
 ## Deployment configuration
 
 Workflow: `.github/workflows/deploy-to-azure.yml`. Azure authentication uses OIDC (`azure/login`); no Azure password is stored.
 
-Secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_ADMIN_USER`, `AZURE_SQL_ADMIN_PASSWORD` (migrations), `AZURE_SQL_APP_USER`, `AZURE_SQL_APP_PASSWORD` (running API), `JWT_SIGNING_KEY`, `GHCR_PULL_USERNAME`, `GHCR_PULL_TOKEN` (`read:packages`), `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+Secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_ADMIN_USER`, `AZURE_SQL_ADMIN_PASSWORD` (migrations), `AZURE_SQL_APP_USER`, `AZURE_SQL_APP_PASSWORD` (running API), `JWT_SIGNING_KEY`, `GHCR_PULL_USERNAME`, `GHCR_PULL_TOKEN` (`read:packages`), `AZURE_STATIC_WEB_APPS_API_TOKEN`, optional `BOOTSTRAP_SECRET` (first administrator only).
 
 Variables: `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVER_NAME`, `AZURE_SQL_DATABASE_NAME`, `AZURE_WEBAPP_NAME`, `API_BASE_URL` (for example `https://<app>.azurewebsites.net`), `FRONTEND_ORIGIN` (the Static Web App URL, used for CORS), `JWT_ISSUER`, `JWT_AUDIENCE`.
 

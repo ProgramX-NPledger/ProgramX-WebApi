@@ -10,6 +10,7 @@ using ProgramX.Domain;
 using ProgramX.Model;
 using ProgramX.Api.Scouts;
 using ProgramX.Api.Logging;
+using ProgramX.Api.Bootstrap;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -58,6 +59,7 @@ builder.Services
 
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 builder.Services.AddScoped<IServiceCatalogRepository, ServiceCatalogRepository>();
+builder.Services.AddScoped<IAdministratorBootstrapService, AdministratorBootstrapService>();
 builder.Services.AddSingleton<IScoutsOsmClient, FixtureScoutsOsmClient>();
 
 var signingKey = builder.Configuration["Jwt:SigningKey"];
@@ -148,8 +150,10 @@ app.UseExceptionHandler(errorApp =>
     });
 });
 
+app.UseRouting();
 app.UseCors();
 app.UseHttpsRedirection();
+app.UseMiddleware<BootstrapAccessMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
@@ -202,53 +206,20 @@ static async Task ApplyDatabaseMigrationsAsync(WebApplication app, ILogger start
 static async Task BootstrapAdminAsync(WebApplication app, BootstrapOptions options)
 {
     using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<ProgramXDbContext>();
-    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<Account>>();
-
-    if (await roleManager.FindByNameAsync(ProgramXConstants.AdminRole) is null)
-    {
-        await roleManager.CreateAsync(new IdentityRole<Guid>
-        {
-            Id = Guid.NewGuid(),
-            Name = ProgramXConstants.AdminRole,
-            NormalizedName = ProgramXConstants.AdminRole.ToUpperInvariant()
-        });
-    }
-    if (await roleManager.FindByNameAsync(ProgramXConstants.NormalRole) is null)
-    {
-        await roleManager.CreateAsync(new IdentityRole<Guid>
-        {
-            Id = Guid.NewGuid(),
-            Name = ProgramXConstants.NormalRole,
-            NormalizedName = ProgramXConstants.NormalRole.ToUpperInvariant()
-        });
-    }
-
-    if (await userManager.Users.AnyAsync())
+    var bootstrap = scope.ServiceProvider.GetRequiredService<IAdministratorBootstrapService>();
+    var result = await bootstrap.CreateAsync(options.Username, options.Email, options.Password, CancellationToken.None);
+    if (result == BootstrapResult.AlreadyExists)
     {
         throw new InvalidOperationException("The first-administrator bootstrap operation is unavailable because an account already exists.");
     }
-    if (!PasswordPolicy.IsValid(options.Password))
+    if (result == BootstrapResult.InvalidInput)
     {
-        throw new ArgumentException("The bootstrap password must meet the organization password requirements.");
+        throw new ArgumentException("The bootstrap account details are invalid or the password does not meet the organization requirements.");
     }
-
-    var account = new Account
+    if (result != BootstrapResult.Created)
     {
-        Id = Guid.NewGuid(),
-        UserName = options.Username,
-        Email = options.Email,
-        EmailConfirmed = true,
-        Status = ProgramXConstants.ActiveStatus
-    };
-    var created = await userManager.CreateAsync(account, options.Password);
-    if (!created.Succeeded)
-    {
-        throw new InvalidOperationException(string.Join("; ", created.Errors.Select(x => x.Description)));
+        throw new InvalidOperationException("The administrator bootstrap operation requires a relational database.");
     }
-    await userManager.AddToRoleAsync(account, ProgramXConstants.AdminRole);
-
     Console.WriteLine($"Created the first administrator account '{options.Username}'.");
 }
 
