@@ -1,3 +1,5 @@
+[![Deploy to Azure](https://github.com/ProgramX-NPledger/ProgramX-WebApi/actions/workflows/deploy-to-azure.yml/badge.svg)](https://github.com/ProgramX-NPledger/ProgramX-WebApi/actions/workflows/deploy-to-azure.yml)
+
 # ProgramX-WebApi
 A web API designed to service a client such as ProgramX-AngularClient
 
