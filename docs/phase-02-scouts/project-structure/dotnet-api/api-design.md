@@ -7,7 +7,7 @@
 
 ## Scouts API
 
-This is a **proposed design**, not an implemented API. ProgramX is the only client of OSM; the Angular client calls ProgramX, never OSM directly. The integration is read-only and limited to the configured Scout section and content approved for this audience. It does not expose OSM credentials or give the user an OSM or Parent Portal session.
+The Scouts content integration is a **proposed design** and currently uses fixtures. ProgramX is the only client of OSM; the Angular client calls ProgramX, never OSM directly. The intended integration is read-only and limited to the configured Scout section and content approved for this audience. It does not expose OSM credentials or give the user an OSM or Parent Portal session.
 
 ```mermaid
 flowchart LR
@@ -17,62 +17,17 @@ flowchart LR
 
 ### Authentication
 
-The following illustrates a typical OAuth 2.0 authorization-code flow. Confirm the flow and refresh-token support with OSM before implementation.
+The API supports the shared OAuth 2.0 client-credentials flow at `https://www.onlinescoutmanager.co.uk/oauth/token`, requesting `section:event:read section:programme:read`. The client ID and secret are supplied through secure runtime configuration. Tokens are obtained on demand, kept in memory only, and never sent to Angular or persisted. There is no browser callback or refresh token. The administrator-only `POST /api/admin/osm/verify` tests token acquisition without returning the token.
 
-#### Initial token generation
-
-This proposed flow obtains an authorization code from OSM, exchanges it for tokens, and stores them securely for later use.
-
-```mermaid
-sequenceDiagram
-    actor Operator as Authorised operator
-    participant Config as API configuration
-    participant API as ProgramX API (exchange)
-    participant DB as SQL database
-    participant Auth as OSM authorization server
-
-    Operator->>API: Initiate key exchange
-    API->>Config: Read clientId, scopes and callback URI
-    API-->>Operator: Return OSM authorization URL
-    Operator->>Auth: Open URL, sign in and grant access
-    Auth-->>Operator: Redirect to callback with authorization code
-    Operator->>API: Call exchange callback with code
-    API->>Config: Read clientId and callback URI
-    API->>DB: Read client secret
-    API->>Auth: Exchange code, clientId, client secret and callback URI
-    Auth-->>API: Access token and optional refresh token
-    API->>DB: Store access token and any refresh token securely
-    API-->>Operator: Report completion without tokens
-```
-
-Store `clientId` in API configuration. Store the client secret and tokens encrypted in SQL, with encryption keys managed separately from the database and access restricted to the API's identity. Keep access tokens server-side; never send OSM credentials or tokens to Angular or log them. Restrict initiation to authorised operators, validate OAuth `state` and use PKCE if supported by OSM.
-
-#### Token refresh
-
-```mermaid
-sequenceDiagram
-    participant Config as API configuration
-    participant API as ProgramX API
-    participant DB as SQL database
-    participant Auth as OSM authorization server
-
-    Note over API: Access token requires refresh
-    API->>Config: Read clientId
-    API->>DB: Read client secret and refresh token
-    API->>Auth: Request refreshed token
-    Auth-->>API: New access token and optional refresh token
-    API->>DB: Store access token and replace refresh token if rotated
-```
-
-Coordinate refresh across API instances, persist the access token and any rotated refresh token atomically, and require operator reauthorisation if no refresh token is issued, or if refresh is revoked or fails permanently.
+Client authentication defaults to HTTP Basic; OSM's accepted client authentication method still needs confirmation. If OSM requires form-body credentials instead, set `Osm__ClientAuthentication` to `form`. See the [setup instructions](../../../../README.md#osm-authentication).
 
 ### OSM integration boundary
 
 - An infrastructure adapter implements an application-layer interface for reading meetings, events and attachments. It uses a configured section and authorised OSM account; callers cannot supply an OSM section, URL, token or upstream request.
-- Obtain OSM's permission, developer credentials, applicable terms and least-privilege section access before implementation. The [community-maintained OSM API reference](https://github.com/newcastlescouts/osm-api-docs) describes OAuth 2.0 and possible programme, event and file operations, but is unofficial and subject to change. Confirm the supported authentication flow, scopes, endpoints, field meanings, publication flags and download permissions directly with OSM before relying on them.
+- Obtain OSM's permission, developer credentials, applicable terms and least-privilege section access before accessing content. The [community-maintained OSM API reference](https://github.com/newcastlescouts/osm-api-docs) is unofficial and subject to change. Confirm client authentication method, field meanings, publication flags and download permissions directly with OSM before relying on them.
 - Candidate operations for investigation, **not verified contracts**, include programme summaries and details (`GET /ext/programme/`), event listings (`GET /ext/events/summary/`), and meeting attachment manifests. See the community [programme](https://opensource.newcastlescouts.org.uk/llms/programme.md), [events](https://opensource.newcastlescouts.org.uk/llms/events.md), and [files](https://opensource.newcastlescouts.org.uk/llms/files.md) references. Do not call member, attendance, payment or rota-member endpoints to obtain individual records. Some upstream event responses include member data even when only event details are wanted; avoid such responses where possible and never forward or log them.
 - Use a managed server-side OAuth credential lifecycle, secure secret storage, TLS, bounded timeouts and concurrency. Relay an OSM `429` immediately rather than retrying it internally; for other retryable failures, retry only safe reads with bounded backoff. Treat upstream authentication failures as an operational error, not as evidence that the ProgramX user lacks access.
-- Fetch Scouts content from OSM on demand for each request. Do not persist or cache the content in ProgramX or the client; return `Cache-Control: no-store` for content responses. Transient processing in memory and user-initiated file downloads are permitted. OAuth credentials and tokens remain stored securely as described above.
+- Fetch Scouts content from OSM on demand for each request. Do not persist or cache the content in ProgramX or the client; return `Cache-Control: no-store` for content responses. Transient processing in memory and user-initiated file downloads are permitted. OAuth credentials and tokens are handled as described above.
 - Log every OSM request attempt and its response or failure using the privacy-safe metadata defined in [Logging and Observability](logging-and-observability.md#osm-requests-and-responses). Do not store PII or raw OSM request or response content.
 
 ### Access and session

@@ -1,0 +1,6 @@
+@baseUrl = http://localhost:5202
+@adminToken = replace-with-programx-administrator-token
+
+### Verify OSM credentials without returning the OSM token
+POST {{baseUrl}}/api/admin/osm/verify
+Authorization: Bearer {{adminToken}}

@@ -48,7 +48,7 @@ Activation deliverables:
 ### OSM integration and privacy
 
 - The Angular client calls the ProgramX API, which retrieves approved content from OSM on demand. Do not persist or cache dashboard content; user-initiated downloads are allowed.
-- The proposed OAuth design keeps the client ID in configuration and stores the client secret and tokens encrypted in SQL. Only the API uses the OSM access token. OSM must confirm the supported flow and refresh capabilities before implementation.
+- OAuth uses server-side client credentials supplied through secure runtime configuration. Tokens are obtained on demand and are not persisted or sent to the client. The OSM client authentication method still needs confirmation.
 - Return only content explicitly approved for public access. Do not store PII or expose member information or precise locations. Log every OSM request attempt and outcome using privacy-safe metadata, without request or response bodies or credentials. Stack traces may be stored if they contain no PII or secrets.
 - Relay OSM `429` responses to Angular, including `Retry-After` when supplied.
 

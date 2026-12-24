@@ -102,3 +102,15 @@ npm.cmd --prefix .\src-angularclient test -- --watch=false
 ```
 
 Press `Ctrl+C` in each application terminal to stop it. The SQL container is for local development; recreating it can remove its data.
+
+## OSM authentication
+
+The API can obtain an OSM client-credentials token on demand using the approved event and programme read scopes. It does not persist tokens or return them to the browser. The Scouts content currently still uses fixtures.
+
+For production, add `OSM_CLIENT_ID` and `OSM_CLIENT_SECRET` as GitHub Actions **production environment secrets**, then deploy. The workflow copies them to Azure Web App application settings; restrict access to both GitHub secrets and the Azure settings. If neither secret is supplied, existing Azure settings are left unchanged; remove those settings directly in Azure to disable previously configured credentials. Supplying only one secret fails deployment. Never commit credentials.
+
+OSM's client authentication method has not yet been confirmed. HTTP Basic is the default; if OSM confirms it requires credentials in the form body instead, set the GitHub Actions production environment variable `OSM_CLIENT_AUTHENTICATION` to `form` and redeploy. Set it to `basic` for HTTP Basic.
+
+For local development, set `Osm__ClientId` and `Osm__ClientSecret` in the API process environment or .NET user secrets; optionally set `Osm__ClientAuthentication` to `basic` or `form`. Restart the API after changing settings.
+
+An authenticated ProgramX administrator can send `POST /api/admin/osm/verify` to test the configuration. A `204` confirms token acquisition; failures return a generic error without credentials or tokens. This check calls OSM and may be rate limited. Confirm the client authentication method with OSM and validate against the live service before relying on it.

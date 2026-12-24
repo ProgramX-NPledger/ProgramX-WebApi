@@ -11,10 +11,12 @@ using ProgramX.Model;
 using ProgramX.Api.Scouts;
 using ProgramX.Api.Logging;
 using ProgramX.Api.Bootstrap;
+using ProgramX.Api.Osm;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplicationInsightsTelemetry();
+builder.Services.AddApplicationInsightsTelemetryProcessor<OsmDependencyTelemetryProcessor>();
 builder.Logging.AddFilter<ApplicationInsightsLoggerProvider>(
     string.Empty,
     LogLevel.Information);
@@ -61,6 +63,13 @@ builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 builder.Services.AddScoped<IServiceCatalogRepository, ServiceCatalogRepository>();
 builder.Services.AddScoped<IAdministratorBootstrapService, AdministratorBootstrapService>();
 builder.Services.AddSingleton<IScoutsOsmClient, FixtureScoutsOsmClient>();
+builder.Services.AddHttpClient<IOsmTokenClient, OsmTokenClient>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(15);
+        client.MaxResponseContentBufferSize = 64 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
 
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 var issuer = builder.Configuration["Jwt:Issuer"];

@@ -24,7 +24,7 @@ flowchart LR
 |---|---|---|---|---|
 | Angular client | Provides the dashboard, navigation and loading states; calls the ProgramX API. | Angular, Azure Storage static website | [Angular client overview](angular-client/README.md) | [`src-angularclient`](../../../src-angularclient) |
 | .NET Web API | Serves the client and coordinates the proposed OSM integration. | .NET, Docker (Alpine), GitHub Container Registry, Azure Container Apps | [.NET API architecture](dotnet-api/README.md#architecture) | [`src-webapi`](../../../src-webapi) |
-| Database | Stores application data and, as proposed, encrypted OSM credentials and tokens; hosted outside the API container. | SQL Server; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
+| Database | Stores application data; OSM tokens are not persisted. Hosted outside the API container. | SQL Server; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
 | OSM API | External source of approved Scouts content, accessed by the ProgramX API. | Online Scout Manager | [Scouts API design](dotnet-api/api-design.md#scouts-api) | |
 
 Scouts dashboard content is fetched on demand and is not persisted or cached. The .NET API manages its database through Entity Framework Core. LocalDB is a native Windows development option; containerized development uses a network-reachable SQL Server.
@@ -39,7 +39,7 @@ Scouts dashboard content is fetched on demand and is not persisted or cached. Th
 - [`src-webapi/src/ProgramX.Data`](../../../src-webapi/src/ProgramX.Data) implements persistence and contains EF Core migrations.
 - [`src-webapi/tests`](../../../src-webapi/tests) contains API tests.
 
-The Phase 2 [solution structure](dotnet-api/solution-structure.md) calls for OSM integration in assemblies prefixed `ProgramX.Platform.Osm`. These assemblies and the [Scouts API](dotnet-api/api-design.md#scouts-api) are proposed, not existing implementation.
+The [Scouts content integration](dotnet-api/api-design.md#scouts-api) is proposed and currently fixture-backed. The API contains a server-side OSM token client and administrator verification endpoint.
 
 ## Detailed documentation
 

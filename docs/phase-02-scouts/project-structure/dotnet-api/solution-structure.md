@@ -1,7 +1,7 @@
 # Solution Structure
 
 ## Responsibilities
-- OSM inegration to be confined to assemblies starting `ProgramX.Platform.Osm` followed by `Model`, `Tests`, etc.
+- OSM authentication currently resides in the API's `Osm` namespace. A separate `ProgramX.Platform.Osm` assembly may be considered if the integration grows.
 
 
 
