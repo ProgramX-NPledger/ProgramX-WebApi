@@ -7,7 +7,7 @@
 
 ## Scouts API
 
-The dashboard's upcoming list retrieves titles and dates from OSM for the configured Scout section. ProgramX is the only client of OSM; the Angular client calls ProgramX, never OSM directly. Older detail and attachment routes remain fixture-backed; the detailed design below remains proposed.
+The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. ProgramX is the only API client of OSM; the dashboard temporarily loads a supplied background image from OSM's CDN. Older detail and attachment routes remain fixture-backed; the detailed design below remains proposed.
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ An administrator initiates OAuth authorization-code flow with `section:event:rea
 
 ### Access and session
 
-Upcoming titles and dates are public to guests and signed-in users without an automatic restriction filter. The section owner must remove restricted and personal information before publication. The Scouts and Scout scores tabs are visible to users with the Scouts or admin role, or when the `app=scouting` parameter activates them for the session, including when OSM is unavailable. The parameter is a navigation context, not an authorization credential. The existing `service=1stmarown-scouts` parameter selects the Scouts dashboard but does not activate the tabs.
+Upcoming titles, dates, times and helper status are public to guests and signed-in users without an automatic restriction filter. The section owner must remove restricted and personal information before publication. The Scouts and Scout scores tabs are visible to users with the Scouts or admin role, or when the `app=scouting` parameter activates them for the session, including when OSM is unavailable. The parameter is a navigation context, not an authorization credential. The existing `service=1stmarown-scouts` parameter selects the Scouts dashboard but does not activate the tabs.
 
 Keep query-activated visibility of both links for the current browser tab session across reloads and ProgramX sign-in changes. Without either an eligible role or session activation, neither link appears. See the [activation examples](../../README.md#scouting-application-activation). Administrators can grant or remove the Scouts role independently of the user's normal or admin role. Parent Portal remains separate and requires the user's own OSM authentication. OAuth credentials and tokens must not appear in logs, analytics, error responses or referrer headers.
 
@@ -40,7 +40,7 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 
 | Method and route | Purpose | Success |
 |---|---|---|
-| `GET /api/scouts/upcoming` | Public live meeting and event titles and local calendar dates, ascending. | `200` with an array of `{ "id", "type", "title", "date" }` |
+| `GET /api/scouts/upcoming` | Public live meetings and events across available current and future terms, ascending by local date. | `200` with an array of `{ "id", "type", "title", "date", "startTime", "endTime", "needsHelpers" }`; time and helper fields can be null |
 | `GET /api/scouts/activities` | List accessible meetings and events, newest start first. | `200` with `{ "items": [...], "offset": 0, "limit": 20, "hasMore": false }` |
 | `GET /api/scouts/activities/{type}/{id}` | Get one accessible meeting or event. `type` is `meeting` or `event`. | `200` with one activity |
 | `GET /api/scouts/activities/{type}/{id}/attachments/{attachmentId}` | Download an approved attachment belonging to that activity. | `200` file stream |
@@ -69,7 +69,7 @@ The same representation is returned for list items and detail:
 
 Null means unavailable or not applicable; do not infer `false` or an empty attachment list when the upstream state is unknown. If mandatory fields or publication/access status cannot be established, fail closed instead of returning unverified content. Date-only or missing-time upstream records require an agreed representation before publication. Client-side truncation and deadline highlighting are presentation concerns.
 
-The live upcoming endpoint returns titles and dates without an automated publication flag. The section owner is responsible for ensuring those fields contain no restricted or personal information. The detailed representation and attachment publication checks above are proposed, not implemented.
+The live upcoming endpoint returns titles, dates, times and helper status without an automated publication flag. It retrieves meeting details when the summary has no start time, and returns helper status only when required and accepted counts are both available. The section owner is responsible for ensuring published content contains no restricted or personal information. The detailed representation and attachment publication checks above are proposed, not implemented.
 
 ### Errors and verification
 

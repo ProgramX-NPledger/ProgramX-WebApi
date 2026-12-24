@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { api } from './core/api';
+import { LiveApiClient } from './core/live-api';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -179,7 +180,7 @@ describe('App', () => {
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     const activities = Array.from({ length: 101 }, (_, index) => ({
       id: `${index}`, type: index % 2 === 0 ? 'meeting' as const : 'event' as const,
-      title: `Activity ${index}`, date: '2099-01-02'
+      title: `Activity ${index}`, date: '2099-01-02', startTime: null, endTime: null, needsHelpers: null
     }));
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue(activities);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
@@ -194,6 +195,93 @@ describe('App', () => {
     expect(cards).toHaveLength(101);
     expect(cards[0].textContent).toContain('Activity 0');
     expect(cards[100].textContent).toContain('Activity 100');
+  });
+
+  it('shows activity card dates, times, helper banners and placeholder details', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([
+      { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true },
+      { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null, endTime: null, needsHelpers: null }
+    ]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('.activity-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].querySelector('.activity-type')?.textContent?.trim()).toBe('meeting');
+    expect(cards[1].querySelector('.activity-type.event')).not.toBeNull();
+    expect(cards[0].querySelector('.activity-weekday')?.textContent).toBe('FRI');
+    expect(cards[0].querySelector('.activity-date strong')?.textContent).toBe('02');
+    expect(cards[0].querySelector('.activity-month')?.textContent).toBe('Jan');
+    expect(cards[0].textContent).toContain('18:30 – 20:00');
+    expect(cards[0].querySelectorAll('.activity-tags span')).toHaveLength(2);
+    expect(cards[0].querySelector('.activity-help')?.textContent).toContain('WE NEED YOUR HELP');
+    expect(cards[1].querySelector('.activity-help')).toBeNull();
+    expect(cards[1].textContent).toContain('Time to be confirmed');
+    expect(cards[0].querySelector('.activity-details')?.getAttribute('href')).toBe('/scouts/upcoming/meeting/10');
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('More details will be available here soon.');
+  });
+
+  it('shows the requested weekday abbreviations on activity cards', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    const labels = ['MON', 'TUES', 'WED', 'THUR', 'FRI', 'SAT', 'SUN'];
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue(labels.map((_, index) => ({
+      id: `${index}`, type: 'meeting' as const, title: 'Meeting',
+      date: `2099-01-${String(index + 5).padStart(2, '0')}`,
+      startTime: null, endTime: null, needsHelpers: null
+    })));
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.activity-weekday'),
+      element => element.textContent?.trim())).toEqual(labels);
+  });
+
+  it('routes local OSM authorization through the development proxy and rejects external URLs', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ url: `${window.location.protocol}//${window.location.hostname}:5202/api/admin/osm/launch?state=test` }), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect(await client.startOsmAuthorization()).toBe(`${window.location.origin}/api/admin/osm/launch?state=test`);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ url: 'https://example.test/api/admin/osm/launch?state=test' }), { status: 200 }));
+    await expect(client.startOsmAuthorization()).rejects.toThrow('Invalid OSM authorization URL.');
+  });
+
+  it('validates upcoming activity times and helper status from the API', async () => {
+    const activity = {
+      id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02',
+      startTime: '18:30', endTime: null, needsHelpers: true
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([activity]), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect(await client.listUpcomingScoutsActivities()).toEqual([activity]);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{
+      id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02'
+    }]), { status: 200 }));
+    expect(await client.listUpcomingScoutsActivities()).toEqual([{
+      ...activity, startTime: null, endTime: null, needsHelpers: null
+    }]);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, startTime: '25:00' }]), { status: 200 }));
+    await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity time.');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, needsHelpers: 'yes' }]), { status: 200 }));
+    await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity helper status.');
   });
 
   it('hides administration from a normal user', async () => {

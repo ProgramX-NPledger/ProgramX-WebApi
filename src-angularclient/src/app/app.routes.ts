@@ -5,6 +5,7 @@ import { SignInPageComponent } from './features/auth/sign-in-page';
 import { HomePageComponent } from './features/home/home-page';
 import { ScoutsDashboardComponent } from './features/scouts/scouts-dashboard.component';
 import { ActivityDetailComponent } from './features/scouts/activity-detail.component';
+import { UpcomingActivityDetailComponent } from './features/scouts/upcoming-activity-detail.component';
 import { ScoutScoresPageComponent } from './features/scout-scores/scout-scores-page';
 
 export const routes: Routes = [
@@ -12,6 +13,7 @@ export const routes: Routes = [
   { path: 'signin', component: SignInPageComponent, title: 'Sign in · ProgramX' },
   { path: 'administration', component: AdministrationPageComponent, canActivate: [administratorGuard], title: 'Administration · ProgramX' },
   { path: 'scouts/activities/:type/:id', component: ActivityDetailComponent, title: 'Scouts activity · ProgramX' },
+  { path: 'scouts/upcoming/:type/:id', component: UpcomingActivityDetailComponent, title: 'Scouts activity · ProgramX' },
   { path: 'scout-scores', component: ScoutScoresPageComponent, title: 'Scout scores · ProgramX' },
   { path: '**', redirectTo: '' }
 ];

@@ -105,7 +105,7 @@ Press `Ctrl+C` in each application terminal to stop it. The SQL container is for
 
 ## OSM authentication
 
-The Scouts dashboard requests upcoming meeting and event titles and dates from OSM for section `54338`. These are **public**, including for guests; there is no automatic restriction or review filter. The section owner must remove restricted or personal content from OSM before it appears. Dates are shown without a time, including today's activities; other activity details and files are not live yet. OSM's unofficial API and its future-term coverage require live verification.
+The Scouts dashboard requests upcoming meetings and events across available current and future terms from OSM for section `54338`, earliest date first. Titles, dates, times and helper status are **public**, including for guests; there is no automatic restriction or review filter. The section owner must remove restricted or personal content from OSM before it appears. Today's activities are included; unavailable times are marked as such. Meeting details are requested when the programme summary omits a start time. Cards temporarily use the supplied OSM image and example tags; their detail links lead to a placeholder. Other activity details and files are not live yet. OSM's unofficial API and its future-term coverage require live verification.
 
 To configure authorization:
 

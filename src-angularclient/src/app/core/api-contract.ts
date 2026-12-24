@@ -82,6 +82,9 @@ export interface UpcomingScoutsActivity {
   type: 'meeting' | 'event';
   title: string;
   date: string;
+  startTime: string | null;
+  endTime: string | null;
+  needsHelpers: boolean | null;
 }
 
 export interface ScoutsAttachment {

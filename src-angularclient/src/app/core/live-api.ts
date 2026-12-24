@@ -285,7 +285,11 @@ export class LiveApiClient implements ApiClient {
     const result = asRecord(await this.request('/admin/osm/authorize', { method: 'POST' }), 'OSM authorization');
     const url = new URL(asString(result['url'], 'OSM authorization URL'), window.location.origin);
     const apiOrigin = new URL(apiBaseUrl, window.location.origin).origin;
-    if (url.origin !== apiOrigin || url.pathname !== '/api/admin/osm/launch') {
+    if (!configuredApiOrigin && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname) &&
+        url.hostname === window.location.hostname && url.protocol === window.location.protocol) {
+      url.host = window.location.host;
+    }
+    if (url.origin !== apiOrigin || url.username || url.password || url.pathname !== '/api/admin/osm/launch') {
       throw new Error('Invalid OSM authorization URL.');
     }
     return url.toString();
@@ -300,7 +304,22 @@ export class LiveApiClient implements ApiClient {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
         throw new Error('Invalid Scouts activity date.');
       }
-      return { id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date };
+      const readTime = (time: unknown): string | null => {
+        // The previous API version omits these fields during deployment.
+        if (time === null || time === undefined) return null;
+        if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+          throw new Error('Invalid Scouts activity time.');
+        }
+        return time;
+      };
+      const needsHelpers = value['needsHelpers'] ?? null;
+      if (needsHelpers !== null && typeof needsHelpers !== 'boolean') {
+        throw new Error('Invalid Scouts activity helper status.');
+      }
+      return {
+        id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date,
+        startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers
+      };
     });
   }
 

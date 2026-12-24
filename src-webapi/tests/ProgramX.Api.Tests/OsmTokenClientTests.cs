@@ -123,24 +123,61 @@ public sealed class OsmTokenClientTests
     }
 
     [Test]
-    public async Task UpcomingMergesFutureTermsInDateOrderWithoutPublishingExtraFields()
+    public async Task UpcomingMergesFutureTermsAscendingWithTimesAndHelperStatus()
     {
         var handler = new StubHandler((request, _) =>
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/api.php")
-                return Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"},{"termid":"2","enddate":"2000-01-01"}]}""");
+                return Json("""{"54338":[{"termid":"1","enddate":"2099-06-30"},{"termid":"2","enddate":"2000-01-01"},{"termid":"3","enddate":"2099-12-31"}]}""");
+            var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
+            var term = query["termid"].ToString();
             if (path == "/ext/programme/")
-                return Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","leaders":"private"}]}""");
-            return Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01","location":"private"}]}""");
+            {
+                if (query["action"] == "getProgramme")
+                    return term == "1"
+                        ? Json("""{"items":[{"eveningid":"10","starttime":"18:30:00","endtime":"20:00:00","help":[{"scout":"private"}]}]}""")
+                        : Json("""{"items":[{"eveningid":"11","starttime":null,"endtime":null}]}""");
+                return term == "1"
+                    ? Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","parentsrequired":"2","parentsattendingcount":"1","leaders":"private"}]}""")
+                    : Json("""{"items":[{"eveningid":"11","title":"Later meeting","meetingdate":"2099-09-10"}]}""");
+            }
+            return term == "1"
+                ? Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01","starttime":"11:00:00","endtime":"14:00:00","rota_required":2,"rota_accepted":2,"location":"private"}]}""")
+                : Json("""{"items":[{"eventid":"30","name":"Later event","startdate_g":"2099-09-11","rota_required":null,"rota_accepted":0}]}""");
         });
         var token = Substitute.For<IOsmTokenClient>();
         token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
         var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
         var result = await client.GetUpcomingAsync(CancellationToken.None);
-        Assert.That(result.Select(x => x.Title), Is.EqualTo(new[] { "Event", "Meeting" }));
-        Assert.That(handler.Count, Is.EqualTo(3));
+        Assert.That(result.Select(x => x.Title), Is.EqualTo(new[] { "Event", "Meeting", "Later meeting", "Later event" }));
+        Assert.That(result[1].StartTime, Is.EqualTo("18:30"));
+        Assert.That(result[1].EndTime, Is.EqualTo("20:00"));
+        Assert.That(result[1].NeedsHelpers, Is.True);
+        Assert.That(result[0].StartTime, Is.EqualTo("11:00"));
+        Assert.That(result[0].NeedsHelpers, Is.False);
+        Assert.That(result[3].NeedsHelpers, Is.Null);
+        Assert.That(result[2].StartTime, Is.Null);
+        Assert.That(handler.Count, Is.EqualTo(7));
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("private"));
+    }
+
+    [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","starttime":"25:00"}""")]
+    [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","rota_required":-1,"rota_accepted":0}""")]
+    public async Task UpcomingRejectsInvalidTimeOrHelperCount(string item)
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            _ => Json("""{"items":[""" + item + "]}")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var error = await Assert.ThrowsAsync<OsmTokenException>(() => client.GetUpcomingAsync(CancellationToken.None));
+        Assert.That(error!.StatusCode, Is.EqualTo(502));
     }
 
     [Test]

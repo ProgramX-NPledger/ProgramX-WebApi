@@ -8,8 +8,9 @@ using ProgramX.Api.Osm;
 
 namespace ProgramX.Api.Scouts;
 
-/// <summary>One upcoming event or meeting, represented by its local calendar date.</summary>
-public sealed record UpcomingScoutsActivity(string Id, string Type, string Title, DateOnly Date);
+/// <summary>One upcoming event or meeting with local date, time and helper status.</summary>
+public sealed record UpcomingScoutsActivity(
+    string Id, string Type, string Title, DateOnly Date, string? StartTime, string? EndTime, bool? NeedsHelpers);
 
 public interface IOsmUpcomingClient
 {
@@ -56,12 +57,14 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                 {
                     ["action"] = "getProgrammeSummary", ["sectionid"] = section, ["termid"] = term
                 }, token, "meetings", cancellationToken);
-                AddItems(meetings, "meeting", "eveningid", "title", "meetingdate", today, results);
+                await AddItemsAsync(meetings, "meeting", "eveningid", "title", "meetingdate", section, term, token,
+                    today, results, cancellationToken);
                 using var events = await GetAsync("ext/events/summary/", new()
                 {
                     ["action"] = "get", ["sectionid"] = section, ["termid"] = term
                 }, token, "events", cancellationToken);
-                AddItems(events, "event", "eventid", "name", "startdate_g", today, results);
+                await AddItemsAsync(events, "event", "eventid", "name", "startdate_g", section, term, token,
+                    today, results, cancellationToken);
             }
             return results.Values.OrderBy(x => x.Date).ThenBy(x => x.Type, StringComparer.Ordinal)
                 .ThenBy(x => x.Id, StringComparer.Ordinal).ToArray();
@@ -126,8 +129,9 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
         }
     }
 
-    private static void AddItems(JsonDocument document, string type, string idField, string titleField, string dateField,
-        DateOnly today, Dictionary<(string Type, string Id), UpcomingScoutsActivity> results)
+    private async Task AddItemsAsync(JsonDocument document, string type, string idField, string titleField, string dateField,
+        string section, string term, string token, DateOnly today,
+        Dictionary<(string Type, string Id), UpcomingScoutsActivity> results, CancellationToken cancellationToken)
     {
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
@@ -139,9 +143,61 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             var date = Date(item, dateField);
             if (!id.All(char.IsAsciiDigit))
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
-            if (date >= today)
-                results[(type, id)] = new UpcomingScoutsActivity(id, type, title, date);
+            if (date < today)
+                continue;
+
+            var startTime = Time(item, "starttime");
+            var endTime = Time(item, "endtime");
+            if (type == "meeting" && startTime is null)
+            {
+                using var details = await GetAsync("ext/programme/", new()
+                {
+                    ["action"] = "getProgramme", ["sectionid"] = section, ["termid"] = term, ["eveningid"] = id
+                }, token, "meeting_details", cancellationToken);
+                if (details.RootElement.ValueKind != JsonValueKind.Object ||
+                    !details.RootElement.TryGetProperty("items", out var detailItems) ||
+                    detailItems.ValueKind != JsonValueKind.Array)
+                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                var matching = detailItems.EnumerateArray().Where(x => Required(x, "eveningid") == id).ToArray();
+                if (matching.Length != 1)
+                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                startTime = Time(matching[0], "starttime");
+                endTime = Time(matching[0], "endtime");
+            }
+
+            var required = Count(item, type == "meeting" ? "parentsrequired" : "rota_required");
+            var accepted = Count(item, type == "meeting" ? "parentsattendingcount" : "rota_accepted");
+            bool? needsHelpers = required.HasValue && accepted.HasValue ? accepted.Value < required.Value : null;
+            results[(type, id)] = new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers);
         }
+    }
+
+    private static string? Time(JsonElement item, string field)
+    {
+        if (!item.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null ||
+            (value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.GetString())))
+            return null;
+        if (value.ValueKind != JsonValueKind.String ||
+            !TimeOnly.TryParseExact(value.GetString(), ["HH:mm:ss", "HH:mm"], CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var time))
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        return time.ToString("HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    private static int? Count(JsonElement item, string field)
+    {
+        if (!item.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null ||
+            (value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.GetString())))
+            return null;
+        var text = value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number => value.GetRawText(),
+            _ => null
+        };
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count < 0)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        return count;
     }
 
     private static DateOnly Date(JsonElement item, string field)
