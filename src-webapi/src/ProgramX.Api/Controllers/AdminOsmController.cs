@@ -150,8 +150,7 @@ public sealed class AdminOsmController(
             (uri.Scheme == Uri.UriSchemeHttps || (uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttp)) &&
             uri.AbsolutePath == "/api/admin/osm/callback" && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
             !string.IsNullOrWhiteSpace(clientId) && !string.IsNullOrWhiteSpace(configuration["Osm:ClientSecret"]) &&
-            !string.IsNullOrWhiteSpace(configuration["Osm:ProtectionCertificate"]) &&
-            !string.IsNullOrWhiteSpace(configuration["Osm:ProtectionCertificatePassword"]) && db.Database.IsSqlServer();
+            db.Database.IsSqlServer();
         redirectUri = uri!;
         return valid;
     }

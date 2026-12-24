@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Security.Claims;
 using System.Net;
 using System.Text;
@@ -26,19 +24,14 @@ namespace ProgramX.Api.Tests;
 public sealed class OsmSqlStorageTests
 {
     [Test]
-    public async Task PersistsEncryptedKeysAndTokensAndSerializesRefreshes()
+    public async Task PersistsTokensWithoutCertificateAndSerializesRefreshes()
     {
         var source = Environment.GetEnvironmentVariable("OSM_TEST_SQL");
         if (string.IsNullOrWhiteSpace(source))
             Assert.Ignore("Set OSM_TEST_SQL to a SQL Server connection with permission to create a temporary database.");
         var connection = new SqlConnectionStringBuilder(source) { InitialCatalog = "ProgramXOsmTest_" + Guid.NewGuid().ToString("N") };
         var connectionString = connection.ConnectionString;
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=ProgramX Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using var generated = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
-        using var certificate = X509CertificateLoader.LoadPkcs12(generated.Export(X509ContentType.Pfx, "test-password"),
-            "test-password", X509KeyStorageFlags.EphemeralKeySet);
-        using var provider = CreateProvider(connectionString, certificate);
+        using var provider = CreateProvider(connectionString);
         try
         {
             using (var scope = provider.CreateScope())
@@ -53,7 +46,6 @@ public sealed class OsmSqlStorageTests
                 Assert.That(stored.ProtectedTokens, Does.Not.Contain("secret-access").And.Not.Contain("secret-refresh"));
                 var keys = await db.DataProtectionKeys.AsNoTracking().ToListAsync();
                 Assert.That(keys, Is.Not.Empty);
-                Assert.That(keys[0].Xml, Does.Contain("encryptedKey").IgnoreCase);
             }
 
             var refreshCount = 0;
@@ -73,7 +65,7 @@ public sealed class OsmSqlStorageTests
             await Task.WhenAll(Refresh(), Refresh());
             Assert.That(refreshCount, Is.EqualTo(1));
 
-            using var restarted = CreateProvider(connectionString, certificate);
+            using var restarted = CreateProvider(connectionString);
             using var restartedScope = restarted.CreateScope();
             var restartedStore = restartedScope.ServiceProvider.GetRequiredService<IOsmTokenStore>();
             var access = await restartedStore.ExecuteAsync(existing => Task.FromResult< (OsmTokens?, string)>(
@@ -88,14 +80,12 @@ public sealed class OsmSqlStorageTests
         }
     }
 
-    private static ServiceProvider CreateProvider(string connectionString, X509Certificate2 certificate)
+    private static ServiceProvider CreateProvider(string connectionString)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Osm:ProtectionCertificate"] = "configured",
-            ["Osm:ProtectionCertificatePassword"] = "configured",
             ["Osm:ClientId"] = "synthetic-client",
             ["Osm:ClientSecret"] = "synthetic-secret",
             ["Osm:RedirectUri"] = "https://example.test/api/admin/osm/callback"
@@ -103,7 +93,7 @@ public sealed class OsmSqlStorageTests
         services.AddDbContext<ProgramXDbContext>(options => options.UseSqlServer(connectionString));
         services.AddIdentityCore<Account>().AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<ProgramXDbContext>();
         services.AddDataProtection().SetApplicationName("ProgramX-Osm-Storage-Test")
-            .PersistKeysToDbContext<ProgramXDbContext>().ProtectKeysWithCertificate(certificate);
+            .PersistKeysToDbContext<ProgramXDbContext>();
         services.AddScoped<IOsmTokenStore, OsmTokenStore>();
         return services.BuildServiceProvider();
     }

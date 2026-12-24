@@ -1,5 +1,4 @@
 using System.Text;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
@@ -50,25 +49,11 @@ builder.Services.AddDbContext<ProgramXDbContext>(options =>
     }
 });
 
-var osmCertificate = builder.Configuration["Osm:ProtectionCertificate"];
-var osmCertificatePassword = builder.Configuration["Osm:ProtectionCertificatePassword"];
-if (!string.IsNullOrWhiteSpace(osmCertificate))
+if (!string.Equals(builder.Configuration["Database:Provider"], "InMemory", StringComparison.OrdinalIgnoreCase))
 {
-    if (string.IsNullOrEmpty(osmCertificatePassword))
-    {
-        throw new InvalidOperationException("Osm:ProtectionCertificatePassword is required when the OSM certificate is configured.");
-    }
-
-    var certificate = X509CertificateLoader.LoadPkcs12(
-        Convert.FromBase64String(osmCertificate), osmCertificatePassword, X509KeyStorageFlags.EphemeralKeySet);
-    if (!certificate.HasPrivateKey)
-    {
-        throw new InvalidOperationException("The OSM protection certificate must include its private key.");
-    }
     builder.Services.AddDataProtection()
         .SetApplicationName("ProgramX")
-        .PersistKeysToDbContext<ProgramXDbContext>()
-        .ProtectKeysWithCertificate(certificate);
+        .PersistKeysToDbContext<ProgramXDbContext>();
 }
 
 builder.Services

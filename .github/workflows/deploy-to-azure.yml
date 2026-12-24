@@ -165,8 +165,6 @@ jobs:
         env:
           OSM_CLIENT_ID: ${{ secrets.OSM_CLIENT_ID }}
           OSM_CLIENT_SECRET: ${{ secrets.OSM_CLIENT_SECRET }}
-          OSM_PROTECTION_CERTIFICATE: ${{ secrets.OSM_PROTECTION_CERTIFICATE }}
-          OSM_PROTECTION_CERTIFICATE_PASSWORD: ${{ secrets.OSM_PROTECTION_CERTIFICATE_PASSWORD }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
           RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
@@ -176,15 +174,14 @@ jobs:
             exit 0
           fi
           if [ -z "$OSM_CLIENT_ID" ] || [ -z "$OSM_CLIENT_SECRET" ]; then
-            echo "All four OSM client and protection certificate secrets must be supplied together." >&2
+            echo "Both OSM client secrets must be supplied together." >&2
             exit 1
           fi
           az webapp config appsettings set \
             --resource-group "$RESOURCE_GROUP" --name "$WEBAPP_NAME" \
             --settings "Osm__ClientId=$OSM_CLIENT_ID" "Osm__ClientSecret=$OSM_CLIENT_SECRET" \
               "Osm__RedirectUri=${API_BASE_URL%/}/api/admin/osm/callback" \
-              "Osm__ProtectionCertificate=$OSM_PROTECTION_CERTIFICATE" \
-              "Osm__ProtectionCertificatePassword=$OSM_PROTECTION_CERTIFICATE_PASSWORD" --output none
+            --output none
       - name: Restart and health check
         run: |
           az webapp restart --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" --name "${{ vars.AZURE_WEBAPP_NAME }}"

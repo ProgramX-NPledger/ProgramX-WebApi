@@ -48,7 +48,7 @@ Activation deliverables:
 ### OSM integration and privacy
 
 - The Angular client calls the ProgramX API, which retrieves upcoming titles and dates from OSM on demand. Dashboard content is not persisted or cached.
-- An administrator authorizes OSM through the authorization-code flow. Tokens are encrypted in SQL using certificate-protected data-protection keys and never sent to the client.
+- An administrator authorizes OSM through the authorization-code flow. Tokens are encrypted using data-protection keys stored alongside them in SQL and never sent to the client. Secure database access and backups because the keys have no separate encryption.
 - Titles and dates are public without an automatic restriction filter; the section owner must remove restricted or personal content in OSM before publication. Do not expose member information or precise locations. Log request metadata without bodies or credentials.
 - Relay OSM `429` responses to Angular, including `Retry-After` when supplied.
 

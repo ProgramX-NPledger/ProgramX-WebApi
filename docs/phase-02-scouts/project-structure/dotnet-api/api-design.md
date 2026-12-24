@@ -17,7 +17,7 @@ flowchart LR
 
 ### Authentication
 
-An administrator initiates OAuth authorization-code flow with `section:event:read section:programme:read`. The callback checks browser-bound, single-use state, exchanges the code and stores access and refresh tokens encrypted in SQL. Data-protection keys are stored in SQL encrypted with a separately configured certificate. Refresh is serialized across API instances; a failed refresh requires reauthorization. The admin-only verification endpoint never returns tokens. See the [setup instructions](../../../../README.md#osm-authentication).
+An administrator initiates OAuth authorization-code flow with `section:event:read section:programme:read`. The callback checks browser-bound, single-use state, exchanges the code and stores access and refresh tokens encrypted in SQL. Data-protection keys are stored in the same SQL database without separate key encryption, so database access and backups must be protected. Refresh is serialized across API instances; a failed refresh requires reauthorization. The admin-only verification endpoint never returns tokens. See the [setup instructions](../../../../README.md#osm-authentication).
 
 ### OSM integration boundary
 

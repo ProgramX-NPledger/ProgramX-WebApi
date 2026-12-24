@@ -24,7 +24,7 @@ flowchart LR
 |---|---|---|---|---|
 | Angular client | Provides the dashboard, navigation and loading states; calls the ProgramX API. | Angular, Azure Storage static website | [Angular client overview](angular-client/README.md) | [`src-angularclient`](../../../src-angularclient) |
 | .NET Web API | Serves the client and coordinates the proposed OSM integration. | .NET, Docker (Alpine), GitHub Container Registry, Azure Container Apps | [.NET API architecture](dotnet-api/README.md#architecture) | [`src-webapi`](../../../src-webapi) |
-| Database | Stores application data, encrypted OSM tokens, and certificate-protected data-protection keys. Hosted outside the API container. | SQL Server; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
+| Database | Stores application data, encrypted OSM tokens, and data-protection keys without separate key encryption. Hosted outside the API container. | SQL Server; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
 | OSM API | External source of approved Scouts content, accessed by the ProgramX API. | Online Scout Manager | [Scouts API design](dotnet-api/api-design.md#scouts-api) | |
 
 Scouts dashboard content is fetched on demand and is not persisted or cached. The .NET API manages its database through Entity Framework Core. LocalDB is a native Windows development option; containerized development uses a network-reachable SQL Server.

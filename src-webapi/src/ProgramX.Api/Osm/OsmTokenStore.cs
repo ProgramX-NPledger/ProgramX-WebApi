@@ -11,11 +11,11 @@ public interface IOsmTokenStore
     Task<T> ExecuteAsync<T>(Func<OsmTokens?, Task<(OsmTokens? Updated, T Result)>> action, CancellationToken cancellationToken);
 }
 
-public sealed class OsmTokenStore(ProgramXDbContext db, IDataProtectionProvider protection, IConfiguration configuration) : IOsmTokenStore
+public sealed class OsmTokenStore(ProgramXDbContext db, IDataProtectionProvider protection) : IOsmTokenStore
 {
     public async Task<T> ExecuteAsync<T>(Func<OsmTokens?, Task<(OsmTokens? Updated, T Result)>> action, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(configuration["Osm:ProtectionCertificate"]) || !db.Database.IsSqlServer())
+        if (!db.Database.IsSqlServer())
             throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
 
         var connection = db.Database.GetDbConnection();
