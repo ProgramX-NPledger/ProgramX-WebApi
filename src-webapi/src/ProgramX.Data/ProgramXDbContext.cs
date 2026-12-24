@@ -1,20 +1,35 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using ProgramX.Model;
 
 namespace ProgramX.Data;
 
-public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<Guid>, Guid>
+public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<Guid>, Guid>, IDataProtectionKeyContext
 {
     public ProgramXDbContext(DbContextOptions<ProgramXDbContext> options) : base(options) { }
 
     public DbSet<ServiceCatalogEntry> ServiceCatalogEntries => Set<ServiceCatalogEntry>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<OsmAuthorizationState> OsmAuthorizationStates => Set<OsmAuthorizationState>();
+    public DbSet<OsmCredential> OsmCredentials => Set<OsmCredential>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
 
+        builder.Entity<OsmAuthorizationState>(entity =>
+        {
+            entity.HasKey(x => x.StateHash);
+            entity.Property(x => x.StateHash).HasMaxLength(64);
+        });
+        builder.Entity<OsmCredential>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.ProtectedTokens).IsRequired();
+        });
         builder.Entity<Account>(entity =>
         {
             entity.ToTable("AspNetUsers", table =>

@@ -69,10 +69,19 @@ export interface ApiClient {
   updateAccountStatus(id: string, status: AccountStatus): Promise<Account>;
   listServices(): Promise<ServiceEntry[]>;
   updateService(id: string, update: Pick<ServiceEntry, 'name' | 'displayOrder' | 'audience'>): Promise<ServiceEntry>;
+  startOsmAuthorization(): Promise<string>;
+  listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]>;
   listScoutsActivities(from?: string, to?: string, offset?: number, limit?: number): Promise<ScoutsActivitiesResponse>;
   getScoutsActivity(type: 'meeting' | 'event', id: string): Promise<ScoutsActivity>;
   getScoutsAttachment(type: 'meeting' | 'event', id: string, attachmentId: string): Promise<Blob>;
   listScoutsRss(): Promise<ScoutsRssPost[]>;
+}
+
+export interface UpcomingScoutsActivity {
+  id: string;
+  type: 'meeting' | 'event';
+  title: string;
+  date: string;
 }
 
 export interface ScoutsAttachment {

@@ -1,19 +1,16 @@
 import { Component, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import {
-  LucideDownload,
-  LucideExternalLink,
-  LucideFileText
+  LucideExternalLink
 } from '@lucide/angular';
 import { api } from '../../core/api';
-import type { ScoutsActivity, ScoutsRssPost } from '../../core/api-contract';
+import type { UpcomingScoutsActivity, ScoutsRssPost } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
 @Component({
   selector: 'app-scouts-dashboard',
-  imports: [RouterLink, LucideDownload, LucideExternalLink, LucideFileText],
+  imports: [LucideExternalLink],
   template: `
     <div class="scouts-page">
       <header class="scouts-heading">
@@ -30,7 +27,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <span class="scouts-banner-dot"></span>
         <div>
           <strong>Programme notice</strong>
-          <p>Approved meetings and events are shown here. Personal and sensitive details remain in Parent Portal.</p>
+          <p>Upcoming meetings and events are shown here. More details are available in Parent Portal.</p>
         </div>
       </section>
 
@@ -45,23 +42,20 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
               @if (activitiesState() !== 'loading') { <button class="btn btn-sm" type="button" (click)="loadActivities()">Try again</button> }
             </div>
           } @else if (activities().length === 0) {
-            <div class="scouts-result"><strong>No approved activities</strong><p>There are no meetings or events to show right now.</p></div>
+            <div class="scouts-result"><strong>No upcoming activities</strong><p>There are no meetings or events to show right now.</p></div>
           } @else {
             <div class="activity-list">
-              @for (activity of activities(); track activity.id) {
+              @for (activity of activities(); track activity.type + ':' + activity.id) {
                 <article class="activity-card" [class.event-card]="activity.type === 'event'">
                   <div class="activity-date">
-                    <strong>{{ day(activity.start) }}</strong>
-                    <span>{{ month(activity.start) }}</span>
+                    <strong>{{ day(activity.date) }}</strong>
+                    <span>{{ month(activity.date) }}</span>
                   </div>
                   <div class="activity-copy">
-                    <span class="activity-badge" [class.event]="activity.type === 'event'">{{ activity.status }}</span>
+                    <span class="activity-badge" [class.event]="activity.type === 'event'">{{ activity.type === 'event' ? 'Event' : 'Meeting' }}</span>
                     <h3>{{ activity.title }}</h3>
-                    <p>{{ formattedDate(activity.start) }} · {{ activity.location }}</p>
+                    <p>{{ formattedDate(activity.date) }}</p>
                   </div>
-                  <a class="btn btn-ghost btn-sm" [routerLink]="['/scouts/activities', activity.type, activity.id]" [queryParams]="{ service: '1stmarown-scouts' }">
-                    Open <svg lucideExternalLink [size]="14" aria-hidden="true"></svg>
-                  </a>
                 </article>
               }
             </div>
@@ -89,21 +83,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
         <aside class="scouts-files" aria-labelledby="files-heading">
           <div class="scouts-section-heading"><h2 id="files-heading">Files</h2></div>
-          @if (filesState() === 'loading') {
-            <div class="scouts-loading" role="status" aria-label="Loading files"><span class="loading loading-spinner loading-sm"></span><span>Loading files…</span></div>
-          } @else if (filesState() === 'error') {
-            <div class="scouts-result alert alert-warning" role="alert"><strong>Files unavailable</strong><p>Files could not be loaded. Try again using the activities retry button.</p></div>
-          } @else if (files().length === 0) {
-            <div class="scouts-result"><strong>No approved files</strong></div>
-          } @else {
-            @for (file of files(); track file.id) {
-              <button class="file-row" type="button" (click)="download(file.activityType, file.activityId, file.id, file.name)">
-                <svg lucideFileText [size]="18" aria-hidden="true"></svg>
-                <span><strong>{{ file.name }}</strong><small>{{ file.type }} · {{ fileSize(file.sizeBytes) }}</small></span>
-                <svg lucideDownload [size]="15" aria-hidden="true"></svg>
-              </button>
-            }
-          }
+          <div class="scouts-result"><strong>Files unavailable</strong><p>Open Parent Portal to view files.</p></div>
         </aside>
       </div>
     </div>
@@ -134,12 +114,10 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
   `]
 })
 export class ScoutsDashboardComponent implements OnInit {
-  protected readonly activities = signal<ScoutsActivity[]>([]);
+  protected readonly activities = signal<UpcomingScoutsActivity[]>([]);
   protected readonly rssPosts = signal<ScoutsRssPost[]>([]);
-  protected readonly files = signal<(ScoutsActivity['attachments'][number] & { activityId: string; activityType: 'meeting' | 'event' })[]>([]);
   protected readonly activitiesState = signal<LoadState>('loading');
   protected readonly rssState = signal<LoadState>('loading');
-  protected readonly filesState = signal<LoadState>('loading');
   protected readonly activitiesError = signal('');
   protected readonly activitiesErrorTitle = signal('Activities unavailable');
   protected readonly rssError = signal('');
@@ -151,20 +129,14 @@ export class ScoutsDashboardComponent implements OnInit {
 
   protected async loadActivities(): Promise<void> {
     this.activitiesState.set('loading');
-    this.filesState.set('loading');
     this.activitiesError.set('');
     try {
-      const response = await api.listScoutsActivities(undefined, undefined, 0, 100);
-      this.activities.set(response.items);
-      this.files.set(response.items.flatMap((activity) =>
-        activity.attachments.map((attachment) => ({ ...attachment, activityId: activity.id, activityType: activity.type }))
-      ));
-      this.activitiesState.set(response.items.length === 0 ? 'empty' : 'data');
-      this.filesState.set(this.files().length === 0 ? 'empty' : 'data');
+      const activities = await api.listUpcomingScoutsActivities();
+      this.activities.set(activities);
+      this.activitiesState.set(activities.length === 0 ? 'empty' : 'data');
     } catch (error) {
       this.setRateLimitError(error);
       this.activitiesState.set('error');
-      this.filesState.set('error');
     }
   }
 
@@ -179,25 +151,10 @@ export class ScoutsDashboardComponent implements OnInit {
     }
   }
 
-  protected async download(type: 'meeting' | 'event', activityId: string, attachmentId: string, name: string): Promise<void> {
-    try {
-      const blob = await api.getScoutsAttachment(type, activityId, attachmentId);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${name}.pdf`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      this.activitiesError.set(error instanceof Error ? error.message : 'The attachment could not be downloaded.');
-    }
-  }
-
   protected day(value: string): string { return new Intl.DateTimeFormat('en-GB', { day: '2-digit', timeZone: 'UTC' }).format(new Date(value)); }
   protected month(value: string): string { return new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date(value)); }
-  protected formattedDate(value: string): string { return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)); }
+  protected formattedDate(value: string): string { return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)); }
   protected formattedPostDate(value: string): string { return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)); }
-  protected fileSize(bytes: number): string { return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`; }
 
   private setRateLimitError(error: unknown): void {
     if (error instanceof ApiRequestError && error.status === 429) {

@@ -8,6 +8,12 @@ public sealed class OsmDependencyTelemetryProcessor(ITelemetryProcessor next) : 
 {
     public void Process(ITelemetry item)
     {
+        if (item is RequestTelemetry request && request.Url is not null &&
+            (request.Url.AbsolutePath.Equals("/api/admin/osm/launch", StringComparison.OrdinalIgnoreCase) ||
+             request.Url.AbsolutePath.Equals("/api/admin/osm/callback", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
         if (item is DependencyTelemetry dependency &&
             (IsOsmHost(dependency.Target) || IsOsmUri(dependency.Data)))
         {

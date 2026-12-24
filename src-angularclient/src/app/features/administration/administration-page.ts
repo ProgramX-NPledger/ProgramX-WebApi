@@ -101,6 +101,17 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <button class="admin-tab" [class.active]="tab() === 'services'" type="button" role="tab" [attr.aria-selected]="tab() === 'services'" (click)="selectTab('services')">Services</button>
       </div>
 
+      <section class="card mb-5 border border-base-300 bg-base-100 shadow-sm" aria-labelledby="osm-heading">
+        <div class="card-body">
+          <h2 id="osm-heading">Online Scout Manager</h2>
+          <p>Authorize ProgramX to read the Scouts programme and events.</p>
+          <div><button class="btn btn-outline btn-sm" type="button" (click)="authorizeOsm()" [disabled]="osmAuthorizing()">
+            {{ osmAuthorizing() ? 'Connecting…' : 'Connect OSM' }}
+          </button></div>
+          @if (osmError()) { <p class="text-sm text-error" role="alert">{{ osmError() }}</p> }
+        </div>
+      </section>
+
       @if (state() === 'loading') {
         <div class="skeleton h-12 w-full mb-3"></div>
         <div class="skeleton h-64 w-full"></div>
@@ -214,12 +225,25 @@ export class AdministrationPageComponent implements OnInit {
   protected readonly saving = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly actionError = signal('');
+  protected readonly osmAuthorizing = signal(false);
+  protected readonly osmError = signal('');
   protected newUsername = '';
   protected newEmail = '';
   protected newPassword = '';
 
   ngOnInit(): void {
     void this.load();
+  }
+
+  protected async authorizeOsm(): Promise<void> {
+    this.osmError.set('');
+    this.osmAuthorizing.set(true);
+    try {
+      window.location.assign(await api.startOsmAuthorization());
+    } catch (error) {
+      this.osmError.set(error instanceof Error ? error.message : 'OSM authorization could not be started.');
+      this.osmAuthorizing.set(false);
+    }
   }
 
   protected async load(): Promise<void> {

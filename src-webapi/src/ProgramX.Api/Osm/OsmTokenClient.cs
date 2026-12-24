@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -13,47 +11,52 @@ public interface IOsmTokenClient
     Task<string> GetAccessTokenAsync(CancellationToken cancellationToken);
 }
 
-public sealed class OsmTokenException(int statusCode, string? retryAfter = null) : Exception("OSM token acquisition failed.")
+public sealed class OsmTokenException(int statusCode, string? retryAfter = null) : Exception("OSM authorization is unavailable.")
 {
     public int StatusCode { get; } = statusCode;
     public string? RetryAfter { get; } = retryAfter;
 }
 
-public sealed class OsmTokenClient(HttpClient httpClient, IConfiguration configuration, ILogger<OsmTokenClient> logger) : IOsmTokenClient
-{
-    private const string TokenEndpoint = "https://www.onlinescoutmanager.co.uk/oauth/token";
-    private const string Scopes = "section:event:read section:programme:read";
+public sealed record OsmTokens(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAt);
 
-    public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken)
+public sealed class OsmTokenEndpoint(HttpClient httpClient, IConfiguration configuration, ILogger<OsmTokenEndpoint> logger)
+{
+    public const string Scopes = "section:event:read section:programme:read";
+    private const string TokenEndpoint = "https://www.onlinescoutmanager.co.uk/oauth/token";
+
+    public async Task<OsmTokens> ExchangeAsync(string grant, string value, CancellationToken cancellationToken)
     {
         var clientId = configuration["Osm:ClientId"];
         var clientSecret = configuration["Osm:ClientSecret"];
-        var authentication = configuration["Osm:ClientAuthentication"] ?? "basic";
+        var redirectUri = configuration["Osm:RedirectUri"];
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret) ||
-            (authentication != "basic" && authentication != "form"))
+            string.IsNullOrWhiteSpace(redirectUri))
         {
-            logger.LogWarning("OSM token acquisition is not configured correctly.");
+            logger.LogWarning("OSM authorization is not configured.");
             throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, TokenEndpoint);
         var form = new Dictionary<string, string>
         {
-            ["grant_type"] = "client_credentials",
-            ["scope"] = Scopes
+            ["grant_type"] = grant,
+            ["client_id"] = clientId,
+            ["client_secret"] = clientSecret
         };
-        if (authentication == "basic")
+        if (grant == "authorization_code")
         {
-            var credentials = $"{WebUtility.UrlEncode(clientId)}:{WebUtility.UrlEncode(clientSecret)}";
-            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials)));
+            form["code"] = value;
+            form["redirect_uri"] = redirectUri;
+        }
+        else if (grant == "refresh_token")
+        {
+            form["refresh_token"] = value;
         }
         else
         {
-            form["client_id"] = clientId;
-            form["client_secret"] = clientSecret;
+            throw new ArgumentOutOfRangeException(nameof(grant));
         }
-        request.Content = new FormUrlEncodedContent(form);
 
+        using var request = new HttpRequestMessage(HttpMethod.Post, TokenEndpoint) { Content = new FormUrlEncodedContent(form) };
         var correlationId = Guid.NewGuid();
         var stopwatch = Stopwatch.StartNew();
         int? status = null;
@@ -66,23 +69,19 @@ public sealed class OsmTokenClient(HttpClient httpClient, IConfiguration configu
             status = (int)response.StatusCode;
             if (!response.IsSuccessStatusCode)
             {
-                retryAfter = response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? response.Headers.RetryAfter?.ToString()
-                    : null;
+                retryAfter = response.StatusCode == HttpStatusCode.TooManyRequests ? response.Headers.RetryAfter?.ToString() : null;
                 throw new OsmTokenException(response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? StatusCodes.Status429TooManyRequests
-                    : StatusCodes.Status502BadGateway, retryAfter);
+                    ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway, retryAfter);
             }
-
             var token = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken: cancellationToken);
             if (string.IsNullOrWhiteSpace(token?.AccessToken) ||
-                !string.Equals(token.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(token.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase) ||
+                token.ExpiresIn is null or <= 0 or > 31536000)
             {
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
             }
-
             outcome = "success";
-            return token.AccessToken;
+            return new OsmTokens(token.AccessToken, token.RefreshToken, DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn.Value));
         }
         catch (JsonException)
         {
@@ -106,13 +105,31 @@ public sealed class OsmTokenClient(HttpClient httpClient, IConfiguration configu
         }
         finally
         {
-            logger.LogInformation(
-                "OSM request completed: {CorrelationId} {Operation} {Method} {Attempt} {StatusCode} {Outcome} {RetryAfter} {DurationMs}",
+            logger.LogInformation("OSM request completed: {CorrelationId} {Operation} {Method} {Attempt} {StatusCode} {Outcome} {RetryAfter} {DurationMs}",
                 correlationId, "token", "POST", 1, status, outcome, retryAfter, stopwatch.ElapsedMilliseconds);
         }
     }
 
     private sealed record TokenResponse(
         [property: JsonPropertyName("access_token")] string? AccessToken,
-        [property: JsonPropertyName("token_type")] string? TokenType);
+        [property: JsonPropertyName("token_type")] string? TokenType,
+        [property: JsonPropertyName("refresh_token")] string? RefreshToken,
+        [property: JsonPropertyName("expires_in")] int? ExpiresIn);
+}
+
+public sealed class OsmTokenClient(IOsmTokenStore store, OsmTokenEndpoint endpoint) : IOsmTokenClient
+{
+    public Task<string> GetAccessTokenAsync(CancellationToken cancellationToken) =>
+        store.ExecuteAsync(async existing =>
+        {
+            if (existing is null)
+                throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+            if (existing.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
+                return (null, existing.AccessToken);
+            if (string.IsNullOrWhiteSpace(existing.RefreshToken))
+                throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+            var updated = await endpoint.ExchangeAsync("refresh_token", existing.RefreshToken, cancellationToken);
+            updated = updated with { RefreshToken = updated.RefreshToken ?? existing.RefreshToken };
+            return (updated, updated.AccessToken);
+        }, cancellationToken);
 }

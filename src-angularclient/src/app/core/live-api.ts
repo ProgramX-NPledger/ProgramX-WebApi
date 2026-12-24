@@ -13,7 +13,8 @@ import type {
   ScoutsAttachment,
   ScoutsRssPost,
   UserIdentity,
-  UserRole
+  UserRole,
+  UpcomingScoutsActivity
 } from './api-contract';
 
 // config.js (overwritten at deploy time) sets the absolute API origin; defaults to the dev proxy.
@@ -278,6 +279,29 @@ export class LiveApiClient implements ApiClient {
       })
     }), 'update service');
     return this.toService(parseService(result['service']));
+  }
+
+  async startOsmAuthorization(): Promise<string> {
+    const result = asRecord(await this.request('/admin/osm/authorize', { method: 'POST' }), 'OSM authorization');
+    const url = new URL(asString(result['url'], 'OSM authorization URL'), window.location.origin);
+    const apiOrigin = new URL(apiBaseUrl, window.location.origin).origin;
+    if (url.origin !== apiOrigin || url.pathname !== '/api/admin/osm/launch') {
+      throw new Error('Invalid OSM authorization URL.');
+    }
+    return url.toString();
+  }
+
+  async listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]> {
+    return asArray(await this.request('/scouts/upcoming'), 'upcoming Scouts activities').map((item) => {
+      const value = asRecord(item, 'upcoming Scouts activity');
+      const type = asString(value['type'], 'activity type');
+      if (type !== 'meeting' && type !== 'event') throw new Error('Invalid Scouts activity type.');
+      const date = asString(value['date'], 'activity date');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+        throw new Error('Invalid Scouts activity date.');
+      }
+      return { id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date };
+    });
   }
 
   async listScoutsActivities(from?: string, to?: string, offset = 0, limit = 20): Promise<ScoutsActivitiesResponse> {

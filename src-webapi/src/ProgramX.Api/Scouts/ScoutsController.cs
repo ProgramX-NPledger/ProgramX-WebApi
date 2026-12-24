@@ -1,13 +1,33 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ProgramX.Contract;
+using ProgramX.Api.Osm;
 
 namespace ProgramX.Api.Scouts;
 
 [ApiController]
 [Route("api/scouts")]
-public sealed class ScoutsController(IScoutsOsmClient osm) : ControllerBase
+public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient upcoming) : ControllerBase
 {
+    [HttpGet("upcoming")]
+    [EnableRateLimiting("scouts-upcoming")]
+    [ProducesResponseType(typeof(IReadOnlyList<UpcomingScoutsActivity>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetUpcoming(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            return Ok(await upcoming.GetUpcomingAsync(cancellationToken));
+        }
+        catch (OsmTokenException exception)
+        {
+            if (exception.RetryAfter is not null)
+                Response.Headers.RetryAfter = exception.RetryAfter;
+            return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Upcoming Scouts activities are unavailable.");
+        }
+    }
+
     [HttpGet("activities")]
     [ProducesResponseType(typeof(ScoutsActivitiesResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetActivities(

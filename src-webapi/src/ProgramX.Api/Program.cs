@@ -1,4 +1,8 @@
 using System.Text;
+using System.Security.Cryptography.X509Certificates;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +50,27 @@ builder.Services.AddDbContext<ProgramXDbContext>(options =>
     }
 });
 
+var osmCertificate = builder.Configuration["Osm:ProtectionCertificate"];
+var osmCertificatePassword = builder.Configuration["Osm:ProtectionCertificatePassword"];
+if (!string.IsNullOrWhiteSpace(osmCertificate))
+{
+    if (string.IsNullOrEmpty(osmCertificatePassword))
+    {
+        throw new InvalidOperationException("Osm:ProtectionCertificatePassword is required when the OSM certificate is configured.");
+    }
+
+    var certificate = X509CertificateLoader.LoadPkcs12(
+        Convert.FromBase64String(osmCertificate), osmCertificatePassword, X509KeyStorageFlags.EphemeralKeySet);
+    if (!certificate.HasPrivateKey)
+    {
+        throw new InvalidOperationException("The OSM protection certificate must include its private key.");
+    }
+    builder.Services.AddDataProtection()
+        .SetApplicationName("ProgramX")
+        .PersistKeysToDbContext<ProgramXDbContext>()
+        .ProtectKeysWithCertificate(certificate);
+}
+
 builder.Services
     .AddIdentity<Account, IdentityRole<Guid>>(options =>
     {
@@ -63,10 +88,19 @@ builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 builder.Services.AddScoped<IServiceCatalogRepository, ServiceCatalogRepository>();
 builder.Services.AddScoped<IAdministratorBootstrapService, AdministratorBootstrapService>();
 builder.Services.AddSingleton<IScoutsOsmClient, FixtureScoutsOsmClient>();
-builder.Services.AddHttpClient<IOsmTokenClient, OsmTokenClient>(client =>
+builder.Services.AddScoped<IOsmTokenStore, OsmTokenStore>();
+builder.Services.AddScoped<IOsmTokenClient, OsmTokenClient>();
+builder.Services.AddHttpClient<OsmTokenEndpoint>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(15);
         client.MaxResponseContentBufferSize = 64 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
+builder.Services.AddHttpClient<IOsmUpcomingClient, OsmUpcomingClient>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(15);
+        client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
     .RemoveAllLoggers();
@@ -108,6 +142,25 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("admin", policy => policy.RequireRole(ProgramXConstants.AdminRole));
 });
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter("scouts-upcoming", limiter =>
+    {
+        limiter.PermitLimit = 6;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+        limiter.AutoReplenishment = true;
+    });
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.Headers.CacheControl = "no-store";
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        await context.HttpContext.Response.WriteAsJsonAsync(new ErrorEnvelope(
+            new ErrorDetails(ProgramXConstants.ErrorCodes.ServiceUnavailable, "Too many requests. Please try again later.", null)), cancellationToken);
+    };
+});
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -115,7 +168,8 @@ builder.Services.AddCors(options =>
                 builder.Configuration["Frontend:Origins"]?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 ?? ["http://localhost:4200"])
             .AllowAnyHeader()
-            .AllowAnyMethod());
+            .AllowAnyMethod()
+            .WithExposedHeaders("Retry-After"));
 });
 
 var app = builder.Build();
@@ -161,6 +215,7 @@ app.UseExceptionHandler(errorApp =>
 
 app.UseRouting();
 app.UseCors();
+app.UseRateLimiter();
 app.UseHttpsRedirection();
 app.UseMiddleware<BootstrapAccessMiddleware>();
 app.UseAuthentication();

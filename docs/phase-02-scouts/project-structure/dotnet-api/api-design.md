@@ -7,7 +7,7 @@
 
 ## Scouts API
 
-The Scouts content integration is a **proposed design** and currently uses fixtures. ProgramX is the only client of OSM; the Angular client calls ProgramX, never OSM directly. The intended integration is read-only and limited to the configured Scout section and content approved for this audience. It does not expose OSM credentials or give the user an OSM or Parent Portal session.
+The dashboard's upcoming list retrieves titles and dates from OSM for the configured Scout section. ProgramX is the only client of OSM; the Angular client calls ProgramX, never OSM directly. Older detail and attachment routes remain fixture-backed; the detailed design below remains proposed.
 
 ```mermaid
 flowchart LR
@@ -17,9 +17,7 @@ flowchart LR
 
 ### Authentication
 
-The API supports the shared OAuth 2.0 client-credentials flow at `https://www.onlinescoutmanager.co.uk/oauth/token`, requesting `section:event:read section:programme:read`. The client ID and secret are supplied through secure runtime configuration. Tokens are obtained on demand, kept in memory only, and never sent to Angular or persisted. There is no browser callback or refresh token. The administrator-only `POST /api/admin/osm/verify` tests token acquisition without returning the token.
-
-Client authentication defaults to HTTP Basic; OSM's accepted client authentication method still needs confirmation. If OSM requires form-body credentials instead, set `Osm__ClientAuthentication` to `form`. See the [setup instructions](../../../../README.md#osm-authentication).
+An administrator initiates OAuth authorization-code flow with `section:event:read section:programme:read`. The callback checks browser-bound, single-use state, exchanges the code and stores access and refresh tokens encrypted in SQL. Data-protection keys are stored in SQL encrypted with a separately configured certificate. Refresh is serialized across API instances; a failed refresh requires reauthorization. The admin-only verification endpoint never returns tokens. See the [setup instructions](../../../../README.md#osm-authentication).
 
 ### OSM integration boundary
 
@@ -32,9 +30,9 @@ Client authentication defaults to HTTP Basic; OSM's accepted client authenticati
 
 ### Access and session
 
-Scouts data approved for public access is available to guests and signed-in users. The Scouts and Scout scores tabs are visible to users with the Scouts or admin role, or when the `app=scouting` parameter activates them for the session, including when OSM is unavailable. The parameter is a navigation context, not an authorization credential. The existing `service=1stmarown-scouts` parameter selects the Scouts dashboard but does not activate the tabs.
+Upcoming titles and dates are public to guests and signed-in users without an automatic restriction filter. The section owner must remove restricted and personal information before publication. The Scouts and Scout scores tabs are visible to users with the Scouts or admin role, or when the `app=scouting` parameter activates them for the session, including when OSM is unavailable. The parameter is a navigation context, not an authorization credential. The existing `service=1stmarown-scouts` parameter selects the Scouts dashboard but does not activate the tabs.
 
-Keep query-activated visibility of both links for the current browser tab session across reloads and ProgramX sign-in changes. Without either an eligible role or session activation, neither link appears. See the [activation examples](../../README.md#scouting-application-activation). Administrators can grant or remove the Scouts role independently of the user's normal or admin role. Apply publication checks to lists, details and downloads; knowing an ID does not make unpublished content accessible. Parent Portal remains separate and requires the user's own OSM authentication. OAuth credentials and tokens must not appear in logs, analytics, error responses or referrer headers.
+Keep query-activated visibility of both links for the current browser tab session across reloads and ProgramX sign-in changes. Without either an eligible role or session activation, neither link appears. See the [activation examples](../../README.md#scouting-application-activation). Administrators can grant or remove the Scouts role independently of the user's normal or admin role. Parent Portal remains separate and requires the user's own OSM authentication. OAuth credentials and tokens must not appear in logs, analytics, error responses or referrer headers.
 
 ### Endpoints
 
@@ -42,11 +40,12 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 
 | Method and route | Purpose | Success |
 |---|---|---|
+| `GET /api/scouts/upcoming` | Public live meeting and event titles and local calendar dates, ascending. | `200` with an array of `{ "id", "type", "title", "date" }` |
 | `GET /api/scouts/activities` | List accessible meetings and events, newest start first. | `200` with `{ "items": [...], "offset": 0, "limit": 20, "hasMore": false }` |
 | `GET /api/scouts/activities/{type}/{id}` | Get one accessible meeting or event. `type` is `meeting` or `event`. | `200` with one activity |
 | `GET /api/scouts/activities/{type}/{id}/attachments/{attachmentId}` | Download an approved attachment belonging to that activity. | `200` file stream |
 
-`GET /activities` accepts optional ISO 8601 `from` and `to` timestamps, inclusive at `from` and exclusive at `to`, plus `offset` (default 0, minimum 0) and `limit` (default 20, range 1–100). Default a missing `from` to 90 days before the request and a missing `to` to 365 days after the request, in the configured section's time zone; reject inverted ranges or ranges longer than two years. Merge all publicly approved meetings and events in the requested interval before sorting and paging. Sort by start time descending, then type and ID ascending for ties. Offset pagination reflects live upstream data, so changes between requests may cause duplicates or omissions. An empty result is a successful `200` with `items: []`, not an upstream-error fallback.
+The following is a proposed design for the fixture-backed `GET /activities`, not the live upcoming endpoint. It accepts optional ISO 8601 `from` and `to` timestamps, inclusive at `from` and exclusive at `to`, plus `offset` (default 0, minimum 0) and `limit` (default 20, range 1–100). Default a missing `from` to 90 days before the request and a missing `to` to 365 days after the request, in the configured section's time zone; reject inverted ranges or ranges longer than two years. Merge all publicly approved meetings and events in the requested interval before sorting and paging. Sort by start time descending, then type and ID ascending for ties. Offset pagination reflects live upstream data, so changes between requests may cause duplicates or omissions. An empty result is a successful `200` with `items: []`, not an upstream-error fallback.
 
 Attachment IDs are opaque to the client and resolved against the publicly approved activity and configured section. Stream only explicitly approved, parent-visible files; verify ownership, content type and size, send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and do not redirect to arbitrary upstream URLs. Reject unknown or unapproved files. Configure a maximum download size and enforce it while streaming.
 
@@ -70,7 +69,7 @@ The same representation is returned for list items and detail:
 
 Null means unavailable or not applicable; do not infer `false` or an empty attachment list when the upstream state is unknown. If mandatory fields or publication/access status cannot be established, fail closed instead of returning unverified content. Date-only or missing-time upstream records require an agreed representation before publication. Client-side truncation and deadline highlighting are presentation concerns.
 
-Only content explicitly approved for public access may be returned. Parent-visible status alone is not proof that free text or attachments contain no personal information: titles, descriptions, filenames and file contents require a documented publication review or equivalent approved control. Never expose names, member identifiers, attendance lists, contact, medical, payment or precise location data. If a safe publication decision cannot be established, withhold that content.
+The live upcoming endpoint returns titles and dates without an automated publication flag. The section owner is responsible for ensuring those fields contain no restricted or personal information. The detailed representation and attachment publication checks above are proposed, not implemented.
 
 ### Errors and verification
 

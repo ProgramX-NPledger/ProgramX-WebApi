@@ -1,0 +1,4 @@
+$kind: http-request
+url: https://{{base_url}}/api/admin/osm/verify
+method: POST
+order: 1000

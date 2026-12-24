@@ -49,7 +49,7 @@ describe('App', () => {
   it('activates both applications for the session from app=scouting even when activities fail', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
-    vi.spyOn(api, 'listScoutsActivities').mockRejectedValue(new Error('OSM unavailable'));
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockRejectedValue(new Error('OSM unavailable'));
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
     vi.spyOn(api, 'getScoutsActivity').mockRejectedValue(new Error('Activity unavailable'));
     const router = TestBed.inject(Router);
@@ -159,7 +159,7 @@ describe('App', () => {
   it('does not activate applications for other query parameters', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
-    vi.spyOn(api, 'listScoutsActivities').mockResolvedValue({ items: [], offset: 0, limit: 20, hasMore: false });
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
@@ -172,6 +172,28 @@ describe('App', () => {
     expect(root.querySelector('.scouts-rail-link')).toBeNull();
     expect(root.querySelector('.scout-scores-rail-link')).toBeNull();
     expect(window.sessionStorage.getItem('programx.scoutingActivated')).toBeNull();
+  });
+
+  it('renders every upcoming meeting and event returned by the API', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    const activities = Array.from({ length: 101 }, (_, index) => ({
+      id: `${index}`, type: index % 2 === 0 ? 'meeting' as const : 'event' as const,
+      title: `Activity ${index}`, date: '2099-01-02'
+    }));
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue(activities);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('.activity-card');
+    expect(cards).toHaveLength(101);
+    expect(cards[0].textContent).toContain('Activity 0');
+    expect(cards[100].textContent).toContain('Activity 100');
   });
 
   it('hides administration from a normal user', async () => {
