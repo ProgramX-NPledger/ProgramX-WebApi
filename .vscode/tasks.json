@@ -1,0 +1,21 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "sqlproj: Build programx",
+			"type": "process",
+			"command": "dotnet",
+			"args": [
+				"build",
+				"c:/dev/github/ProgramX-NPledger/ProgramX-WebApi/programx/programx.sqlproj"
+			],
+			"problemMatcher": "$sqlproj-problem-matcher",
+			"isBackground": true,
+			"group": {
+				"kind": "build",
+				"isDefault": false
+			},
+			"detail": "Builds the programx SQL project"
+		}
+	]
+}
