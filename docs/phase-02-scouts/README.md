@@ -13,11 +13,37 @@ This is a Service that has the following attributes:
 
 ### Access and dashboard
 
-- The Scouts tab is visible to users with the additional Scouts role or when `service=1stmarown-scouts` activates it for the session, including for guests. OSM availability does not affect tab visibility. Administrators can grant or remove the Scouts role independently of the normal and admin roles.
 - Highlight the active application in the navigation rail and use a pale Scouts theme for the dashboard and activity pages.
+- Use a green theme for the Scout scores navigation tab and workspace.
 - Display meetings and events in descending date order, with detail pages, relevant Parent Portal links, approved attachments and shareable links with QR codes. Show whether a location is available without exposing its address.
 - Display downloadable files and recent posts from the configured feeds. See the [dashboard](project-structure/angular-client/ui-designs/dashboard.md), [meeting and event](project-structure/angular-client/ui-designs/main.md), [files](project-structure/angular-client/ui-designs/files.md) and [syndication](project-structure/angular-client/ui-designs/syndication.md) designs.
 - Show an accessible spinner for each pending ProgramX API request. Stop it on completion, failure, timeout or cancellation and show the appropriate result, empty state or error. For `429`, display a rate-limit message and respect `Retry-After` before allowing a retry; do not retry automatically.
+
+### Scouting application activation
+
+The left-hand rail contains two Scouting applications: **Scouts**, selected by `/?service=1stmarown-scouts`, and **Scout scores**, at `/scout-scores` (currently a placeholder).
+
+Both links are enabled together when either condition is met:
+
+1. The signed-in user has the Scouting role (stored as `scouts`) or the `admin` role. Administrators can grant or remove the Scouts role independently of the normal and admin roles.
+2. The current URL, or an earlier navigation in the same browser tab session, contains the exact query parameter `app=scouting`. This also works for guests and is remembered through reloads and sign-in or sign-out using browser session storage. The parameter need not remain in later URLs.
+
+If neither condition is met, neither link appears in the rail. OSM availability does not affect their visibility. For example:
+
+| URL | Result |
+|---|---|
+| `/?app=scouting` | Activates both links for the session and displays Home. |
+| `/?app=scouting&service=1stmarown-scouts` | Activates both links and displays the Scouts dashboard. |
+| `/scout-scores?app=scouting` | Activates both links and displays Scout scores. |
+| `/?service=1stmarown-scouts` | Selects the Scouts dashboard but does not itself activate either link. |
+
+`app=scouting` controls navigation visibility, not API authorization or publication checks. It is not a credential, and hiding a navigation link does not itself protect a route or API.
+
+Activation deliverables:
+
+- [x] Show both links for users with the Scouts or admin role.
+- [x] Remember `app=scouting` for the browser tab session, including across sign-in changes.
+- [x] Keep dashboard selection separate from activation and OSM availability.
 
 ### OSM integration and privacy
 

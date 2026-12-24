@@ -60,10 +60,14 @@
           <svg lucideHouse [size]="19" aria-hidden="true"></svg>
           <span>Home</span>
         </a>
-        @if (scoutsActivated() || currentUser()?.hasScoutsRole) {
+        @if (scoutingActivated() || currentUser()?.hasScoutsRole || currentUser()?.role === 'admin') {
           <a class="rail-link scouts-rail-link" [routerLink]="['/']" [queryParams]="{ service: '1stmarown-scouts' }" [class.active]="activeService() === 'scouts'" [attr.aria-current]="activeService() === 'scouts' ? 'page' : null" aria-label="1st Marown Scouts">
-            <img class="scouts-logo" src="scouts-logo.png" alt="" aria-hidden="true">
+            <span class="scouts-logo" aria-hidden="true"></span>
             <span>Scouts</span>
+          </a>
+          <a class="rail-link scout-scores-rail-link" routerLink="/scout-scores" [class.active]="activeService() === 'scout-scores'" [attr.aria-current]="activeService() === 'scout-scores' ? 'page' : null">
+            <svg lucideAward [size]="19" aria-hidden="true"></svg>
+            <span>Scout scores</span>
           </a>
         }
         @if (currentUser()?.role === 'admin') {
@@ -73,7 +77,7 @@
           </a>
         }
       </nav>
-      <main class="workspace" [class.scouts-workspace]="activeService() === 'scouts'">
+      <main class="workspace" [class.scouts-workspace]="activeService() === 'scouts'" [class.scout-scores-workspace]="activeService() === 'scout-scores'">
         <router-outlet />
       </main>
     </div>

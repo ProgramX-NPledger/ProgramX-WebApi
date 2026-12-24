@@ -1,7 +1,8 @@
 import { Component, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideChevronDown,
+  LucideAward,
   LucideHouse,
   LucideLogIn,
   LucideLogOut,
@@ -23,6 +24,7 @@ import type { UserIdentity } from './core/api-contract';
     LucideLogIn,
     LucideLogOut,
     LucideChevronDown,
+    LucideAward,
     LucideSun,
     LucideMoon
   ],
@@ -34,14 +36,17 @@ export class App {
   protected readonly currentUser = signal<UserIdentity | null>(null);
   protected readonly isDark = signal(false);
   protected readonly signOutError = signal('');
-  protected readonly scoutsActivated = signal(window.sessionStorage.getItem('programx.scoutsActivated') === 'true');
-  protected readonly activeService = signal<'home' | 'scouts' | 'other'>('other');
+  protected readonly scoutingActivated = signal(window.sessionStorage.getItem('programx.scoutingActivated') === 'true');
+  protected readonly activeService = signal<'home' | 'scouts' | 'scout-scores' | 'other'>('other');
 
   constructor(private readonly router: Router) {
     this.applySavedTheme();
     this.updateNavigation(window.location.pathname + window.location.search);
     void this.refreshIdentity();
     this.router.events.subscribe((event) => {
+      if (event instanceof NavigationStart) {
+        this.activateScoutingFromUrl(event.url);
+      }
       if (event instanceof NavigationEnd) {
         this.isAuthPage.set(this.authRouteFromPath());
         this.signOutError.set('');
@@ -82,16 +87,20 @@ export class App {
   }
 
   private updateNavigation(url: string): void {
+    this.activateScoutingFromUrl(url);
     const parsed = this.router.parseUrl(url);
     const path = parsed.root.children['primary']?.segments.map((segment) => segment.path).join('/') ?? '';
     const scoutsSelected = parsed.queryParams['service'] === '1stmarown-scouts';
-    if (scoutsSelected) {
-      window.sessionStorage.setItem('programx.scoutsActivated', 'true');
-      this.scoutsActivated.set(true);
-    }
     this.activeService.set(path.startsWith('scouts/') || (path === '' && scoutsSelected)
       ? 'scouts'
-      : path === '' ? 'home' : 'other');
+      : path === 'scout-scores' ? 'scout-scores' : path === '' ? 'home' : 'other');
+  }
+
+  private activateScoutingFromUrl(url: string): void {
+    if (this.router.parseUrl(url).queryParams['app'] === 'scouting') {
+      window.sessionStorage.setItem('programx.scoutingActivated', 'true');
+      this.scoutingActivated.set(true);
+    }
   }
 
   private async refreshIdentity(): Promise<void> {

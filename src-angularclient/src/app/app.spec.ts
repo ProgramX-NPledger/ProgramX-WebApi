@@ -6,7 +6,7 @@ import { api } from './core/api';
 
 describe('App', () => {
   beforeEach(async () => {
-    window.sessionStorage.removeItem('programx.scoutsActivated');
+    window.sessionStorage.removeItem('programx.scoutingActivated');
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       value: (query: string): MediaQueryList => ({
@@ -41,11 +41,12 @@ describe('App', () => {
     expect(root.querySelectorAll('.rail-link')).toHaveLength(1);
     expect(root.querySelector('.rail a[href="/"]')).not.toBeNull();
     expect(root.querySelector('.scouts-rail-link')).toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).toBeNull();
     expect(root.querySelector('.rail a[href="/administration"]')).toBeNull();
     expect(root.querySelector('.rail a[href="/signin"]')).toBeNull();
   });
 
-  it('activates the Scouts tab from the query string even when activities fail', async () => {
+  it('activates both applications for the session from app=scouting even when activities fail', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listScoutsActivities').mockRejectedValue(new Error('OSM unavailable'));
@@ -63,6 +64,12 @@ describe('App', () => {
     expect(root.textContent).not.toContain('Programme dashboard');
     expect(root.querySelector('.rail a[href="/"]')?.getAttribute('aria-current')).toBe('page');
 
+    await router.navigateByUrl('/?app=scouting');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.scouts-rail-link')).not.toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).not.toBeNull();
+
     await router.navigateByUrl('/?service=1stmarown-scouts');
     await fixture.whenStable();
     fixture.detectChanges();
@@ -70,10 +77,11 @@ describe('App', () => {
     expect(root.textContent).toContain('OSM unavailable');
     expect(root.textContent).toContain('Files unavailable');
     expect(root.querySelector('.scouts-rail-link')).not.toBeNull();
-    expect(root.querySelector('.scouts-rail-link img')?.getAttribute('src')).toBe('scouts-logo.png');
+    expect(root.querySelector('.scouts-rail-link .scouts-logo')?.getAttribute('aria-hidden')).toBe('true');
     expect(root.querySelector('.scouts-rail-link')?.getAttribute('aria-current')).toBe('page');
     expect(root.querySelector('.rail a[href="/"]')?.getAttribute('aria-current')).toBeNull();
     expect(root.querySelector('.workspace.scouts-workspace')).not.toBeNull();
+    expect(root.querySelector('.workspace.scout-scores-workspace')).toBeNull();
 
     await router.navigateByUrl('/scouts/activities/meeting/example?service=1stmarown-scouts');
     await fixture.whenStable();
@@ -89,9 +97,20 @@ describe('App', () => {
     expect(root.querySelector('.scouts-rail-link')?.getAttribute('aria-current')).toBeNull();
     expect(root.querySelector('.rail a[href="/"]')?.getAttribute('aria-current')).toBe('page');
     expect(root.querySelector('.workspace.scouts-workspace')).toBeNull();
+
+    await router.navigateByUrl('/scout-scores');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('app-scout-scores-page h1')?.textContent).toContain('Scout scores');
+    expect(root.querySelector('.scout-scores-rail-link')?.getAttribute('href')).toBe('/scout-scores');
+    expect(root.querySelector('.scout-scores-rail-link')?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelector('.scouts-rail-link')?.getAttribute('aria-current')).toBeNull();
+    expect(root.querySelector('.workspace.scout-scores-workspace')).not.toBeNull();
+    expect(root.querySelector('.workspace.scouts-workspace')).toBeNull();
+    expect(window.sessionStorage.getItem('programx.scoutingActivated')).toBe('true');
   });
 
-  it('shows the Scouts tab for an account with the Scouts role', async () => {
+  it('shows both applications for an account with the Scouts role', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
       username: 'scout',
       email: 'scout@example.test',
@@ -103,6 +122,56 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.scouts-rail-link')).not.toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.scout-scores-rail-link')).not.toBeNull();
+  });
+
+  it('restores both applications from the session', async () => {
+    window.sessionStorage.setItem('programx.scoutingActivated', 'true');
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.scouts-rail-link')).not.toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).not.toBeNull();
+  });
+
+  it('remembers activation when a navigation redirects and drops the query parameter', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    await router.navigateByUrl('/administration?app=scouting');
+    expect(router.url).toContain('/signin');
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.scouts-rail-link')).not.toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).not.toBeNull();
+  });
+
+  it('does not activate applications for other query parameters', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    vi.spyOn(api, 'listScoutsActivities').mockResolvedValue({ items: [], offset: 0, limit: 20, hasMore: false });
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?app=other&service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.scouts-rail-link')).toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).toBeNull();
+    expect(window.sessionStorage.getItem('programx.scoutingActivated')).toBeNull();
   });
 
   it('hides administration from a normal user', async () => {
@@ -121,6 +190,7 @@ describe('App', () => {
     expect(root.querySelector('.rail a[href="/"]')).not.toBeNull();
     expect(root.querySelector('.rail a[href="/administration"]')).toBeNull();
     expect(root.querySelector('.scouts-rail-link')).toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).toBeNull();
   });
 
   it('offers sign in to a guest without signing out', async () => {
@@ -160,6 +230,8 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     const button = root.querySelector<HTMLButtonElement>('.dropdown-content button');
     expect(root.querySelector('.rail a[href="/administration"]')).not.toBeNull();
+    expect(root.querySelector('.scouts-rail-link')).not.toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).not.toBeNull();
     expect(button?.textContent).toContain('Sign out');
     expect(root.querySelector('.profile-trigger')?.getAttribute('aria-label')).toBe('Profile and sign out');
 

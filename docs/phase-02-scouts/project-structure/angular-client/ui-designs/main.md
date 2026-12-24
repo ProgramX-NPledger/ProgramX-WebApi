@@ -34,6 +34,6 @@ This is a different page and will contain the following information:
 * If Location is available, display "Location is available, log in to Parent Portal to find it" with a link to Parent Portal: `https://www.scouts.org.uk/news/`
 * If the Parents required > Parents that have signed up, include a banner "This meeting needs more helpers. Let us know if you can help on WhatsApp or by Parent Portal with a link to Parent Portal at https://www.onlinescoutmanager.co.uk/main.php". The banner will be white on orange and will appear at the bottom-edge of the card.
 * If the meeting has "Programmes at Home" include a banner running along the bottom-edge of the card say "Participate at Home using Parent Portal" with a link to Parent Portal: `https://www.onlinescoutmanager.co.uk/main.php`
-* A "perma-link" may be shared via WhatsApp and includes the `service=1stmarown-scouts` navigation parameter.
+* A "perma-link" may be shared via WhatsApp and includes the `service=1stmarown-scouts` navigation parameter. That parameter does not activate the application links; include `app=scouting` when a shared URL should also activate them in the recipient's session.
 * A QR Code is provided which is the same as the perma-link.
 

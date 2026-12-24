@@ -3,9 +3,10 @@
 **ID:** `BR-2.002` 
 **Category:** Security
 
-## The Scouts tab is available independently of the OSM connection
+## Scouting application activation
 
-The tab is visible to users with the Scouts role or when the query string parameter `service=1stmarown-scouts` activates it for the session. OSM availability does not affect visibility.
+The Scouts and Scout scores links are enabled together for a signed-in user with the Scouts or admin role, or after `app=scouting` is encountered in the current browser tab session, including for guests. Without either condition, neither link appears. OSM availability does not affect visibility.
 
+The query parameter controls navigation visibility only; it is not authorization. `service=1stmarown-scouts` selects the Scouts dashboard but does not activate the links. See the [activation examples](../README.md#scouting-application-activation).
 
 

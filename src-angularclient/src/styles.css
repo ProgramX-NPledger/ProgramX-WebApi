@@ -11,6 +11,7 @@
   text-rendering: optimizeLegibility;
   --programx-theme: #3557a6;
   --scouts-theme: #4d2177;
+  --scout-scores-theme: #166534;
   --color-primary: #3557a6;
   --color-primary-content: #fff;
   --color-secondary: #1f9d8a;
@@ -179,8 +180,8 @@ select {
 }
 
 .rail {
-  width: 70px;
-  flex: 0 0 70px;
+  width: 82px;
+  flex: 0 0 82px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -191,7 +192,7 @@ select {
 
 .rail-link {
   --tab-theme: var(--programx-theme);
-  width: 62px;
+  width: 74px;
   min-height: 60px;
   margin-left: 8px;
   display: flex;
@@ -222,7 +223,7 @@ select {
   --workspace-theme: var(--programx-theme);
   --workspace-muted: #4f5c72;
   --workspace-accent-text: #4d2177;
-  width: calc(100% - 70px);
+  width: calc(100% - 82px);
   min-width: 0;
   padding: 28px;
   background: color-mix(in srgb, var(--workspace-theme) 10%, white);
@@ -660,10 +661,6 @@ select {
   color: #fff;
 }
 
-[data-theme="dark"] .rail .scouts-logo {
-  filter: brightness(0) invert(1);
-}
-
 @keyframes page-enter {
   from {
     opacity: 0;
@@ -686,17 +683,17 @@ select {
   }
 
   .workspace {
-    width: calc(100% - 58px);
+    width: calc(100% - 70px);
     padding: 18px 14px 80px;
   }
 
   .rail {
-    width: 58px;
-    flex-basis: 58px;
+    width: 70px;
+    flex-basis: 70px;
   }
 
   .rail-link {
-    width: 50px;
+    width: 62px;
     margin-left: 8px;
   }
 

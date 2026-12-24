@@ -25,10 +25,15 @@
   --tab-theme: var(--scouts-theme);
 }
 
+.scout-scores-rail-link {
+  --tab-theme: var(--scout-scores-theme);
+}
+
 .scouts-logo {
   width: 23px;
   height: 23px;
-  object-fit: contain;
+  background-color: currentColor;
+  mask: url('/scouts-logo.png') center / contain no-repeat;
 }
 
 .scouts-rail-link.active,
@@ -38,6 +43,17 @@
   border-left-color: var(--scouts-theme);
 }
 
+.scout-scores-rail-link.active,
+.scout-scores-rail-link:hover {
+  color: var(--scout-scores-theme);
+  background: color-mix(in srgb, var(--scout-scores-theme) 10%, var(--color-base-100));
+  border-left-color: var(--scout-scores-theme);
+}
+
 .workspace.scouts-workspace {
   --workspace-theme: var(--scouts-theme);
+}
+
+.workspace.scout-scores-workspace {
+  --workspace-theme: var(--scout-scores-theme);
 }
