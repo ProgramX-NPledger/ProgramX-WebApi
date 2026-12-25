@@ -1,16 +1,16 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LucideExternalLink } from '@lucide/angular';
+import { LucideExternalLink, LucideFileText } from '@lucide/angular';
 import qrcode from 'qrcode-generator';
 import { api } from '../../core/api';
-import type { UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
+import type { ScoutsSectionFile, UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
 import { apiBaseUrl, ApiRequestError } from '../../core/live-api';
 import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 
 @Component({
   selector: 'app-upcoming-activity-detail',
-  imports: [RouterLink, ScoutsActivityCardComponent, LucideExternalLink],
+  imports: [RouterLink, ScoutsActivityCardComponent, LucideExternalLink, LucideFileText],
   template: `
     <div class="detail-page">
       <header class="detail-heading">
@@ -75,6 +75,27 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
               }
             </section>
           }
+          @if (filesState() === 'loading' || filesState() === 'error' || files().length > 0) {
+            <section class="files-card" aria-labelledby="activity-files-heading">
+              <h2 id="activity-files-heading">Files</h2>
+              @if (filesState() === 'loading') {
+                <p role="status">Loading files…</p>
+              } @else if (filesState() === 'error') {
+                <p role="alert">Files are unavailable. Please try again or use Parent Portal.</p>
+                <button class="btn btn-sm" type="button" (click)="loadFiles()">Try again</button>
+              } @else {
+                @if (fileError()) { <p role="alert">{{ fileError() }}</p> }
+                <ul>
+                  @for (file of files(); track file.id) {
+                    <li><button type="button" class="file-download" [disabled]="downloadingFile() !== null" (click)="downloadFile(file)">
+                      <svg lucideFileText [size]="18" aria-hidden="true"></svg>
+                      <span>{{ file.name }} @if (downloadingFile() === file.id) { (Downloading…) }</span>
+                    </button></li>
+                  }
+                </ul>
+              }
+            </section>
+          }
           <aside class="share-card" aria-labelledby="share-heading">
             <h2 id="share-heading">Share</h2>
             <p>You can share this link with anyone. Anyone with the link can view this activity.</p>
@@ -120,8 +141,15 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
     .back-link { color:var(--workspace-accent-text); text-decoration:underline; }
     .detail-grid { display:grid; grid-template-columns:minmax(0,70fr) minmax(0,30fr); gap:16px; align-items:start; }
     .detail-main,.detail-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
-    .share-card,.kit-card,.booking-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
-    .share-card h2,.kit-card h2,.booking-card h2 { margin:0; font-size:17px; }
+    .share-card,.kit-card,.booking-card,.files-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
+    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2 { margin:0; font-size:17px; }
+    .files-card p { margin:10px 0; font-size:13px; }
+    .files-card ul { margin:10px 0 0; padding:0; list-style:none; }
+    .files-card li + li { margin-top:8px; }
+    .file-download { display:flex; align-items:flex-start; gap:8px; max-width:100%; color:#315ca8; text-align:left; text-decoration:underline; overflow-wrap:anywhere; cursor:pointer; }
+    .file-download svg { flex:none; }
+    .file-download span { min-width:0; }
+    .file-download:disabled { opacity:.6; cursor:wait; }
     .booking-card dl { margin:12px 0 0; font-size:13px; }
     .booking-card dt { font-weight:700; margin-top:10px; }
     .booking-card dt:first-child { margin-top:0; }
@@ -154,6 +182,10 @@ export class UpcomingActivityDetailComponent implements OnInit {
     return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
   }
   protected readonly activity = signal<UpcomingScoutsActivityDetail | null>(null);
+  protected readonly files = signal<ScoutsSectionFile[]>([]);
+  protected readonly filesState = signal<'idle' | 'loading' | 'error' | 'data'>('idle');
+  protected readonly fileError = signal('');
+  protected readonly downloadingFile = signal<string | null>(null);
   protected readonly shareUrl = computed(() => {
     const item = this.activity()?.activity;
     if (!item) return '';
@@ -246,6 +278,10 @@ export class UpcomingActivityDetailComponent implements OnInit {
     const requestId = ++this.requestId;
     this.state.set('loading');
     this.activity.set(null);
+    this.files.set([]);
+    this.filesState.set('idle');
+    this.fileError.set('');
+    this.downloadingFile.set(null);
     if (!this.type || !/^\d{1,20}$/.test(this.id)) {
       this.error.set('The activity link is invalid.');
       this.state.set('error');
@@ -256,6 +292,7 @@ export class UpcomingActivityDetailComponent implements OnInit {
       if (requestId !== this.requestId || this.destroyRef.destroyed) return;
       this.activity.set(result);
       this.state.set('data');
+      void this.loadFiles();
     } catch (error) {
       if (requestId !== this.requestId || this.destroyRef.destroyed) return;
       if (error instanceof ApiRequestError && error.status === 429) {
@@ -269,6 +306,50 @@ export class UpcomingActivityDetailComponent implements OnInit {
         this.error.set(error instanceof Error ? error.message : 'The activity could not be loaded.');
       }
       this.state.set('error');
+    }
+  }
+
+  protected async loadFiles(): Promise<void> {
+    const item = this.activity()?.activity;
+    if (!item) return;
+    const requestId = this.requestId;
+    this.filesState.set('loading');
+    this.fileError.set('');
+    try {
+      const files = await api.listUpcomingScoutsFiles(item.type, item.id);
+      if (requestId !== this.requestId || this.destroyRef.destroyed) return;
+      this.files.set(files);
+      this.filesState.set('data');
+    } catch {
+      if (requestId !== this.requestId || this.destroyRef.destroyed) return;
+      this.files.set([]);
+      this.filesState.set('error');
+    }
+  }
+
+  protected async downloadFile(file: ScoutsSectionFile): Promise<void> {
+    const item = this.activity()?.activity;
+    if (!item || this.downloadingFile() !== null) return;
+    const requestId = this.requestId;
+    this.fileError.set('');
+    this.downloadingFile.set(file.id);
+    try {
+      const blob = await api.getUpcomingScoutsFile(item.type, item.id, file.id);
+      if (requestId !== this.requestId || this.destroyRef.destroyed) return;
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name;
+        link.click();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch {
+      if (requestId === this.requestId && !this.destroyRef.destroyed)
+        this.fileError.set('The file could not be downloaded. Please try again or use Parent Portal.');
+    } finally {
+      if (requestId === this.requestId && !this.destroyRef.destroyed) this.downloadingFile.set(null);
     }
   }
 

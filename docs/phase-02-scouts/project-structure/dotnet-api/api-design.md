@@ -50,6 +50,8 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 |---|---|---|
 | `GET /api/scouts/upcoming` | Public live meetings and events across available current and future terms, ascending by local date. | `200` with an array of `{ "id", "type", "title", "date", "startTime", "endTime", "needsHelpers" }`; time and helper fields can be null |
 | `GET /api/scouts/upcoming/{type}/{id}` | Public detail for an activity in the current upcoming list. | `200` with `{ "activity": {...}, "description": "...", "kitList": {...} }`; description and kit list may be null; `404` if not upcoming |
+| `GET /api/scouts/upcoming/{type}/{id}/files` | Public file metadata from the upcoming activity's attachment manifest. | `200` array of `{ "id", "name", "sizeBytes" }`; `404` if not upcoming |
+| `GET /api/scouts/upcoming/{type}/{id}/files/{fileId}` | Download a file currently in that upcoming activity's manifest. | `200` attachment; `404` if not found |
 | `GET /api/scouts/rss` | Recent posts and Manx events, newest date first, limited to 10. | `200` with `{ "items": [...], "unavailableSources": [...] }`; `503` if all sources fail |
 | `GET /api/scouts/activities` | List accessible meetings and events, newest start first. | `200` with `{ "items": [...], "offset": 0, "limit": 20, "hasMore": false }` |
 | `GET /api/scouts/activities/{type}/{id}` | Get one accessible meeting or event. `type` is `meeting` or `event`. | `200` with one activity |
@@ -61,7 +63,11 @@ Recent post items contain `source`, `title`, `published`, `url` and `dateKind` (
 
 The following is a proposed design for the fixture-backed `GET /activities`, not the live upcoming endpoint. It accepts optional ISO 8601 `from` and `to` timestamps, inclusive at `from` and exclusive at `to`, plus `offset` (default 0, minimum 0) and `limit` (default 20, range 1–100). Default a missing `from` to 90 days before the request and a missing `to` to 365 days after the request, in the configured section's time zone; reject inverted ranges or ranges longer than two years. Merge all publicly approved meetings and events in the requested interval before sorting and paging. Sort by start time descending, then type and ID ascending for ties. Offset pagination reflects live upstream data, so changes between requests may cause duplicates or omissions. An empty result is a successful `200` with `items: []`, not an upstream-error fallback.
 
-Attachment IDs are opaque to the client and resolved against the publicly approved activity and configured section. Stream only explicitly approved, parent-visible files; verify ownership, content type and size, send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and do not redirect to arbitrary upstream URLs. Reject unknown or unapproved files. Configure a maximum download size and enforce it while streaming.
+The live upcoming file routes use OSM's programme attachment manifest for meetings and its `public` attachment manifest for events. The section owner approved making all files returned by these sources public, without a parent-visibility check, and is responsible for ensuring they contain no restricted or personal information. Other event attachment modes may exist; their coverage is unverified. Live OSM permissions and downloads have not yet been verified.
+
+Each request checks that the activity is currently upcoming, and each download re-reads its manifest to establish file ownership. The API returns only file ID, name and size, and serves downloads as `application/octet-stream` attachments with `no-store` and `nosniff`. OSM hosts and actions are fixed, redirects are disabled, manifests are limited to 2 MiB, and downloads to 25 MiB with a verified length. An empty manifest is distinct from an unavailable or invalid manifest.
+
+The following remains proposed for the separate fixture-backed `/activities` routes: resolve approved attachment IDs against the activity and configured section, publish only explicitly approved parent-visible files, and verify type and size before download.
 
 ### Activity representation
 
@@ -83,7 +89,7 @@ The same representation is returned for list items and detail:
 
 Null means unavailable or not applicable; do not infer `false` or an empty attachment list when the upstream state is unknown. If mandatory fields or publication/access status cannot be established, fail closed instead of returning unverified content. Date-only or missing-time upstream records require an agreed representation before publication. Client-side truncation and deadline highlighting are presentation concerns.
 
-The live upcoming endpoint returns titles, dates, times and helper status without an automated publication flag. It retrieves meeting details when the summary has no start time, and returns helper status only when required and accepted counts are both available. The section owner is responsible for ensuring published content contains no restricted or personal information. The detailed representation and attachment publication checks above are proposed, not implemented.
+The live upcoming endpoint returns titles, dates, times and helper status without an automated publication flag. It retrieves meeting details when the summary has no start time, and returns helper status only when required and accepted counts are both available. The section owner is responsible for ensuring published content contains no restricted or personal information. The detailed fixture-backed representation and proposed attachment publication checks above are not implemented.
 
 ### Errors and verification
 

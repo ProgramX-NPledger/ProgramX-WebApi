@@ -29,6 +29,15 @@ GET {{baseUrl}}/api/scouts/files
 ### Download a file ID returned by the section files endpoint
 GET {{baseUrl}}/api/scouts/files/42
 
+### List files for an upcoming meeting (replace ID with one from the upcoming endpoint)
+GET {{baseUrl}}/api/scouts/upcoming/meeting/10/files
+
+### Download a file ID returned by that meeting's files endpoint
+GET {{baseUrl}}/api/scouts/upcoming/meeting/10/files/42
+
+### List files for an upcoming event
+GET {{baseUrl}}/api/scouts/upcoming/event/20/files
+
 ### Retrieve recent posts and source availability
 GET {{baseUrl}}/api/scouts/rss
 

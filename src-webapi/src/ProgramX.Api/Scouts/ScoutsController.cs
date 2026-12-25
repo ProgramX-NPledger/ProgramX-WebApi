@@ -98,6 +98,56 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
         }
     }
 
+    [HttpGet("upcoming/{type}/{id}/files")]
+    [EnableRateLimiting("scouts-files")]
+    [ProducesResponseType(typeof(IReadOnlyList<ScoutsSectionFile>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetUpcomingFiles(string type, string id, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!IsValidUpcoming(type, id))
+            return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid activity type or ID.");
+        try
+        {
+            if (!(await upcoming.GetUpcomingAsync(cancellationToken)).Any(x => x.Type == type && x.Id == id))
+                return Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming activity was not found.");
+            return Ok(await files.GetActivityFilesAsync(type, id, cancellationToken));
+        }
+        catch (OsmTokenException exception)
+        {
+            return FilesError(exception);
+        }
+    }
+
+    [HttpGet("upcoming/{type}/{id}/files/{fileId}")]
+    [EnableRateLimiting("scouts-files")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetUpcomingFile(string type, string id, string fileId, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        if (!IsValidUpcoming(type, id) || !long.TryParse(fileId, out var number) || number <= 0 ||
+            fileId != number.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid activity or file ID.");
+        try
+        {
+            if (!(await upcoming.GetUpcomingAsync(cancellationToken)).Any(x => x.Type == type && x.Id == id))
+                return Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming activity was not found.");
+            var file = await files.GetActivityFileAsync(type, id, fileId, cancellationToken);
+            return file is null
+                ? Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The file was not found.")
+                : File(file.Content, "application/octet-stream", file.Name);
+        }
+        catch (OsmTokenException exception)
+        {
+            return FilesError(exception);
+        }
+    }
+
+    private static bool IsValidUpcoming(string type, string id) =>
+        (type == "meeting" || type == "event") && !string.IsNullOrEmpty(id) && id.Length <= 20 && id.All(char.IsAsciiDigit);
+
     [HttpGet("activities")]
     [ProducesResponseType(typeof(ScoutsActivitiesResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetActivities(

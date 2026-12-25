@@ -17,6 +17,8 @@ public interface IOsmSectionFilesClient
 {
     Task<IReadOnlyList<ScoutsSectionFile>> GetFilesAsync(CancellationToken cancellationToken);
     Task<ScoutsSectionDownload?> GetFileAsync(string id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ScoutsSectionFile>> GetActivityFilesAsync(string type, string id, CancellationToken cancellationToken);
+    Task<ScoutsSectionDownload?> GetActivityFileAsync(string type, string id, string fileId, CancellationToken cancellationToken);
 }
 
 public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient tokens, IConfiguration configuration,
@@ -30,34 +32,51 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
     public async Task<IReadOnlyList<ScoutsSectionFile>> GetFilesAsync(CancellationToken cancellationToken)
     {
         return await ExecuteAsync(async (section, token, ct) =>
-            (await ManifestAsync(section, token, ct)).Select(x => x.File).ToArray(), cancellationToken);
+            (await ManifestAsync(SectionSource(section), token, ct)).Select(x => x.File).ToArray(), cancellationToken);
     }
 
     public async Task<ScoutsSectionDownload?> GetFileAsync(string id, CancellationToken cancellationToken)
     {
-        if (!long.TryParse(id, out var fileId) || fileId <= 0 || id != fileId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        if (!IsValidFileId(id))
             return null;
+        return await ExecuteAsync((section, token, ct) => DownloadAsync(SectionSource(section), id, token, ct), cancellationToken);
+    }
 
-        return await ExecuteAsync(async (section, token, ct) =>
+    public async Task<IReadOnlyList<ScoutsSectionFile>> GetActivityFilesAsync(string type, string id, CancellationToken cancellationToken) =>
+        await ExecuteAsync(async (section, token, ct) =>
+            (await ManifestAsync(ActivitySource(section, type, id), token, ct)).Select(x => x.File).ToArray(), cancellationToken);
+
+    public async Task<ScoutsSectionDownload?> GetActivityFileAsync(string type, string id, string fileId, CancellationToken cancellationToken)
+    {
+        if (!IsValidFileId(fileId))
+            return null;
+        return await ExecuteAsync((section, token, ct) => DownloadAsync(ActivitySource(section, type, id), fileId, token, ct), cancellationToken);
+    }
+
+    private async Task<ScoutsSectionDownload?> DownloadAsync(FileSource source, string id, string token, CancellationToken cancellationToken)
+    {
+        var file = (await ManifestAsync(source, token, cancellationToken)).SingleOrDefault(x => x.File.Id == id);
+        if (file is null)
+            return null;
+        if (file.File.SizeBytes > MaxDownloadBytes)
+            throw new OsmTokenException(StatusCodes.Status413PayloadTooLarge);
+
+        var query = new Dictionary<string, string?>(source.Query)
         {
-            var file = (await ManifestAsync(section, token, ct)).SingleOrDefault(x => x.File.Id == id);
-            if (file is null)
-                return null;
-            if (file.File.SizeBytes > MaxDownloadBytes)
-                throw new OsmTokenException(StatusCodes.Status413PayloadTooLarge);
-
-            var query = CommonQuery(section);
-            query["action"] = "get";
-            query["file_b64"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(file.Path));
-            query["_bypass_service_worker"] = "1";
-            var bytes = await RequestAsync(query, token, "section_file_download", MaxDownloadBytes, ct);
-            if (bytes.LongLength != file.File.SizeBytes)
-            {
-                logger.LogWarning("OSM section file length did not match its manifest.");
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
-            }
-            return new ScoutsSectionDownload(file.File.Name, bytes);
-        }, cancellationToken);
+            ["action"] = source.GetAction,
+            ["file_b64"] = source.UrlSafePath
+                ? WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(file.Path))
+                : Convert.ToBase64String(Encoding.UTF8.GetBytes(file.Path)),
+            ["_bypass_service_worker"] = "1"
+        };
+        var bytes = await RequestAsync(source.Endpoint, query, token,
+            source.UrlSafePath ? "activity_file_download" : "section_file_download", MaxDownloadBytes, true, cancellationToken);
+        if (bytes.LongLength != file.File.SizeBytes)
+        {
+            logger.LogWarning("OSM file length did not match its manifest.");
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        }
+        return new ScoutsSectionDownload(file.File.Name, bytes);
     }
 
     private async Task<T> ExecuteAsync<T>(Func<string, string, CancellationToken, Task<T>> action, CancellationToken cancellationToken)
@@ -78,12 +97,10 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
         }
     }
 
-    private async Task<IReadOnlyList<ManifestFile>> ManifestAsync(string section, string token, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ManifestFile>> ManifestAsync(FileSource source, string token, CancellationToken cancellationToken)
     {
-        var query = CommonQuery(section);
-        query["action"] = "manifest";
-        query["path_b64"] = "Lw";
-        var bytes = await RequestAsync(query, token, "section_files_manifest", MaxManifestBytes, cancellationToken);
+        var query = new Dictionary<string, string?>(source.Query) { ["action"] = source.ManifestAction, ["path_b64"] = "Lw" };
+        var bytes = await RequestAsync(source.Endpoint, query, token, source.Operation + "_manifest", MaxManifestBytes, false, cancellationToken);
         try
         {
             using var document = JsonDocument.Parse(bytes);
@@ -120,20 +137,20 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
         }
         catch (OsmTokenException)
         {
-            logger.LogWarning("OSM section files manifest was invalid or access was denied.");
+            logger.LogWarning("OSM files manifest was invalid or access was denied.");
             throw;
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
-            logger.LogWarning("OSM section files manifest was invalid.");
+            logger.LogWarning("OSM files manifest was invalid.");
             throw new OsmTokenException(StatusCodes.Status502BadGateway);
         }
     }
 
-    private async Task<byte[]> RequestAsync(Dictionary<string, string?> query, string token, string operation, int maximum,
+    private async Task<byte[]> RequestAsync(string endpoint, Dictionary<string, string?> query, string token, string operation, int maximum, bool isDownload,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, QueryHelpers.AddQueryString(Endpoint, query));
+        using var request = new HttpRequestMessage(HttpMethod.Get, QueryHelpers.AddQueryString(endpoint, query));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -165,7 +182,7 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
                     throw new OsmTokenException(StatusCodes.Status502BadGateway);
                 await output.WriteAsync(buffer.AsMemory(0, count), timeout.Token);
             }
-            if (operation == "section_file_download" &&
+            if (isDownload &&
                 string.Equals(response.Content.Headers.ContentType?.MediaType, "application/json", StringComparison.OrdinalIgnoreCase))
             {
                 try
@@ -210,10 +227,28 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
         }
     }
 
-    private static Dictionary<string, string?> CommonQuery(string section) => new()
+    private static FileSource SectionSource(string section) => new(Endpoint,
+        new() { ["id"] = "section", ["section_id"] = section, ["temp"] = "false" },
+        "manifest", "get", "section_files", false);
+
+    private static FileSource ActivitySource(string section, string type, string id)
     {
-        ["id"] = "section", ["section_id"] = section, ["temp"] = "false"
-    };
+        if ((type != "meeting" && type != "event") || string.IsNullOrEmpty(id) || id.Length > 20 || !id.All(char.IsAsciiDigit))
+            throw new ArgumentException("Invalid activity type or ID.");
+        var meeting = type == "meeting";
+        return new FileSource(
+            meeting ? "https://www.onlinescoutmanager.co.uk/ext/programme/" : "https://www.onlinescoutmanager.co.uk/ext/events/event/",
+            new() { ["id"] = id, ["section_id"] = section, ["temp"] = "false",
+                [meeting ? "evening_id" : "event_id"] = id, ["upload_mode"] = meeting ? "programme" : "public" },
+            meeting ? "programmeAttachmentsManifest" : "eventAttachmentsManifest",
+            meeting ? "programmeAttachmentsGet" : "eventAttachmentsGet", "activity_files", true);
+    }
+
+    private static bool IsValidFileId(string id) =>
+        long.TryParse(id, out var number) && number > 0 &&
+        id == number.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private sealed record ManifestFile(ScoutsSectionFile File, string Path);
+    private sealed record FileSource(string Endpoint, Dictionary<string, string?> Query, string ManifestAction, string GetAction,
+        string Operation, bool UrlSafePath);
 }

@@ -72,6 +72,8 @@ export interface ApiClient {
   startOsmAuthorization(): Promise<string>;
   listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]>;
   getUpcomingScoutsActivity(type: 'meeting' | 'event', id: string): Promise<UpcomingScoutsActivityDetail>;
+  listUpcomingScoutsFiles(type: 'meeting' | 'event', id: string): Promise<ScoutsSectionFile[]>;
+  getUpcomingScoutsFile(type: 'meeting' | 'event', id: string, fileId: string): Promise<Blob>;
   listScoutsFiles(): Promise<ScoutsSectionFile[]>;
   getScoutsFile(id: string): Promise<Blob>;
   listScoutsActivities(from?: string, to?: string, offset?: number, limit?: number): Promise<ScoutsActivitiesResponse>;

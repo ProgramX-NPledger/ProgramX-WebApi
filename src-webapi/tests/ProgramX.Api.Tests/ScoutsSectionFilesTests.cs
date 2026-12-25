@@ -130,6 +130,93 @@ public sealed class ScoutsSectionFilesTests
         Assert.That(controller.Response.Headers.XContentTypeOptions.ToString(), Is.EqualTo("nosniff"));
     }
 
+    [TestCase("meeting", "/ext/programme/", "programme", "evening_id", "programmeAttachmentsManifest", "programmeAttachmentsGet")]
+    [TestCase("event", "/ext/events/event/", "public", "event_id", "eventAttachmentsManifest", "eventAttachmentsGet")]
+    public async Task ActivityFilesUseSelectedManifestAndRecheckBeforeDownload(
+        string type, string path, string mode, string idField, string manifestAction, string getAction)
+    {
+        var actions = new List<string>();
+        var client = CreateClient(request =>
+        {
+            Assert.That(request.RequestUri!.Host, Is.EqualTo("www.onlinescoutmanager.co.uk"));
+            Assert.That(request.RequestUri.AbsolutePath, Is.EqualTo(path));
+            Assert.That(request.Headers.Authorization!.ToString(), Is.EqualTo("Bearer synthetic-token"));
+            var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
+            Assert.That(query["id"].ToString(), Is.EqualTo("20"));
+            Assert.That(query[idField].ToString(), Is.EqualTo("20"));
+            Assert.That(query["section_id"].ToString(), Is.EqualTo("123"));
+            Assert.That(query["upload_mode"].ToString(), Is.EqualTo(mode));
+            Assert.That(query["temp"].ToString(), Is.EqualTo("false"));
+            actions.Add(query["action"].ToString());
+            if (query["action"] == manifestAction)
+            {
+                Assert.That(query["path_b64"].ToString(), Is.EqualTo("Lw"));
+                return Json(Manifest);
+            }
+            Assert.That(query["action"].ToString(), Is.EqualTo(getAction));
+            Assert.That(query["file_b64"].ToString(), Is.EqualTo(WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes("/Guide.pdf"))));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
+        });
+
+        Assert.That(await client.GetActivityFilesAsync(type, "20", CancellationToken.None),
+            Is.EqualTo(new[] { new ScoutsSectionFile("42", "Guide.pdf", 3) }));
+        var download = await client.GetActivityFileAsync(type, "20", "42", CancellationToken.None);
+        Assert.That(download!.Content, Is.EqualTo(new byte[] { 1, 2, 3 }));
+        Assert.That(await client.GetActivityFileAsync(type, "20", "43", CancellationToken.None), Is.Null);
+        Assert.That(actions, Is.EqualTo(new[] { manifestAction, manifestAction, getAction, manifestAction }));
+    }
+
+    [Test]
+    public async Task ActivityFileControllerChecksUpcomingActivityBeforeListingOrDownloading()
+    {
+        var files = Substitute.For<IOsmSectionFilesClient>();
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetUpcomingAsync(Arg.Any<CancellationToken>()).Returns(
+            [new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 1), null, null, null, null, null)]);
+        files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>()).Returns([new ScoutsSectionFile("42", "Guide.pdf", 3)]);
+        files.GetActivityFileAsync("event", "20", "42", Arg.Any<CancellationToken>()).Returns(new ScoutsSectionDownload("Guide.pdf", [1, 2, 3]));
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
+            Substitute.For<IScoutsPostsClient>(), files)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        Assert.That(((ObjectResult)await controller.GetUpcomingFiles("meeting", "20", CancellationToken.None)).StatusCode, Is.EqualTo(404));
+        Assert.That(((ObjectResult)await controller.GetUpcomingFile("event", "21", "42", CancellationToken.None)).StatusCode, Is.EqualTo(404));
+        Assert.That(((ObjectResult)await controller.GetUpcomingFile("event", "20", "../42", CancellationToken.None)).StatusCode, Is.EqualTo(400));
+        await files.DidNotReceive().GetActivityFileAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        Assert.That(((OkObjectResult)await controller.GetUpcomingFiles("event", "20", CancellationToken.None)).Value,
+            Is.EqualTo(new[] { new ScoutsSectionFile("42", "Guide.pdf", 3) }));
+        var download = (FileContentResult)await controller.GetUpcomingFile("event", "20", "42", CancellationToken.None);
+        Assert.That(download.FileDownloadName, Is.EqualTo("Guide.pdf"));
+        Assert.That(download.ContentType, Is.EqualTo("application/octet-stream"));
+        Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+        Assert.That(controller.Response.Headers.XContentTypeOptions.ToString(), Is.EqualTo("nosniff"));
+    }
+
+    [Test]
+    public async Task ActivityFileControllerRelaysFailuresAndRejectsFileNotInManifest()
+    {
+        var files = Substitute.For<IOsmSectionFilesClient>();
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetUpcomingAsync(Arg.Any<CancellationToken>()).Returns(
+            [new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 1), null, null, null, null, null)]);
+        files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>())
+            .Returns<Task<IReadOnlyList<ScoutsSectionFile>>>(_ => throw new OsmTokenException(429, "30"));
+        files.GetActivityFileAsync("event", "20", "43", Arg.Any<CancellationToken>())
+            .Returns((ScoutsSectionDownload?)null);
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
+            Substitute.For<IScoutsPostsClient>(), files)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        var error = (ObjectResult)await controller.GetUpcomingFiles("event", "20", CancellationToken.None);
+        Assert.That(error.StatusCode, Is.EqualTo(429));
+        Assert.That(controller.Response.Headers.RetryAfter.ToString(), Is.EqualTo("30"));
+        var missing = (ObjectResult)await controller.GetUpcomingFile("event", "20", "43", CancellationToken.None);
+        Assert.That(missing.StatusCode, Is.EqualTo(404));
+    }
+
     private static OsmSectionFilesClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> respond)
     {
         var tokens = Substitute.For<IOsmTokenClient>();

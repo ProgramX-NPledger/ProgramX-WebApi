@@ -9,6 +9,7 @@ import jsQR from 'jsqr';
 describe('App', () => {
   beforeEach(async () => {
     vi.spyOn(api, 'listScoutsFiles').mockRejectedValue(new Error('Files unavailable'));
+    vi.spyOn(api, 'listUpcomingScoutsFiles').mockResolvedValue([]);
     window.sessionStorage.removeItem('programx.scoutingActivated');
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
@@ -435,6 +436,117 @@ describe('App', () => {
     expect(root.querySelector('.kit-card')).toBeNull();
   });
 
+  it('keeps activity details visible when files fail, retries, and downloads the selected file', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '20', type: 'event', title: 'Camp', date: '2099-01-01', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: 2 },
+      description: 'Camp details', kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    });
+    vi.mocked(api.listUpcomingScoutsFiles).mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce([{ id: '42', name: 'Guide.pdf', sizeBytes: 3 }]);
+    const download = vi.spyOn(api, 'getUpcomingScoutsFile').mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce(new Blob(['abc']));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/event/20');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.activity-description')?.textContent).toContain('Camp details');
+    expect(root.querySelector('.files-card [role="alert"]')?.textContent).toContain('Files are unavailable');
+    root.querySelector<HTMLButtonElement>('.files-card button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.listUpcomingScoutsFiles).toHaveBeenLastCalledWith('event', '20');
+    expect(root.querySelector('.file-download')?.textContent).toContain('Guide.pdf');
+    expect(root.querySelector('.detail-side .files-card')).not.toBeNull();
+    expect(root.querySelector('.detail-main .files-card')).toBeNull();
+    expect(root.querySelector('.file-download svg[aria-hidden="true"]')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.file-download')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.files-card [role="alert"]')?.textContent).toContain('could not be downloaded');
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:synthetic');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('Guide.pdf');
+    });
+    try {
+      root.querySelector<HTMLButtonElement>('.file-download')!.click();
+      await fixture.whenStable();
+      expect(download).toHaveBeenLastCalledWith('event', '20', '42');
+      expect(click).toHaveBeenCalledOnce();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:synthetic');
+    } finally {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    }
+  });
+
+  it('hides the files card when an activity has no files', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-01', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.listUpcomingScoutsFiles).toHaveBeenCalledWith('meeting', '10');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.files-card')).toBeNull();
+  });
+
+  it('ignores a file list that finishes after navigation to another activity', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockImplementation(async (type, id) => ({
+      activity: { id, type, title: id === '10' ? 'Meeting' : 'Event', date: '2099-01-01', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    }));
+    let finishMeeting!: (files: { id: string; name: string; sizeBytes: number }[]) => void;
+    vi.mocked(api.listUpcomingScoutsFiles).mockImplementation((type) =>
+      type === 'meeting'
+        ? new Promise((resolve) => { finishMeeting = resolve; })
+        : Promise.resolve([{ id: '43', name: 'Event.pdf', sizeBytes: 2 }]));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await fixture.whenStable();
+    await router.navigateByUrl('/scouts/upcoming/event/20');
+    await fixture.whenStable();
+    finishMeeting([{ id: '42', name: 'Meeting.pdf', sizeBytes: 3 }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.files-card')?.textContent).toContain('Event.pdf');
+    expect(root.querySelector('.files-card')?.textContent).not.toContain('Meeting.pdf');
+
+    let finishDownload!: (blob: Blob) => void;
+    vi.spyOn(api, 'getUpcomingScoutsFile').mockImplementation(() =>
+      new Promise((resolve) => { finishDownload = resolve; }));
+    const originalCreate = URL.createObjectURL;
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:synthetic');
+    try {
+      root.querySelector<HTMLButtonElement>('.file-download')!.click();
+      await router.navigateByUrl('/scouts/upcoming/meeting/10');
+      await fixture.whenStable();
+      finishDownload(new Blob(['ab']));
+      await fixture.whenStable();
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+    } finally {
+      URL.createObjectURL = originalCreate;
+    }
+  });
+
   it('shows an event kit list grouped by heading with quantities and instructions', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
@@ -696,6 +808,21 @@ describe('App', () => {
     await expect(client.listScoutsFiles()).rejects.toThrow('Invalid Scouts file.');
     fetchMock.mockResolvedValue(new Response(null, { status: 502 }));
     await expect(client.getScoutsFile('42')).rejects.toThrow('File download failed (502).');
+  });
+
+  it('validates activity file responses and reports an older API as unavailable', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([{ id: '42', name: 'Guide.pdf', sizeBytes: 3 }]), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect(await client.listUpcomingScoutsFiles('meeting', '10')).toEqual([{ id: '42', name: 'Guide.pdf', sizeBytes: 3 }]);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/scouts/upcoming/meeting/10/files');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ id: '../42', name: 'Guide.pdf', sizeBytes: 3 }]), { status: 200 }));
+    await expect(client.listUpcomingScoutsFiles('event', '20')).rejects.toThrow('Invalid Scouts file.');
+    fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
+    await expect(client.listUpcomingScoutsFiles('event', '20')).rejects.toThrow();
+    await expect(client.getUpcomingScoutsFile('event', '20', '42')).rejects.toThrow('File download failed (404).');
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('/scouts/upcoming/event/20/files/42');
   });
 
   it('validates event kit-list data from the detail API', async () => {
