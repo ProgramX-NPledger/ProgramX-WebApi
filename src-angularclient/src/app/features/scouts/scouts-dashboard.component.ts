@@ -68,7 +68,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
                     </div>
                     <a class="activity-details" [routerLink]="['/scouts/upcoming', activity.type, activity.id]">More details <span aria-hidden="true">→</span></a>
                   </div>
-                  @if (activity.needsHelpers === true) { <div class="activity-help">WE NEED YOUR HELP</div> }
+                  @if (activity.needsHelpers === true) { <div class="activity-help">HELP US RUN THIS SESSION <span>SHOW YOU CAN SUPPORT OUR MEMBERS IN PARENT PORTAL</span></div> }
                 </article>
               }
             </div>
@@ -153,6 +153,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
     .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }
+    .activity-help span { font-weight:400; }
     .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { display:inline-block; border-radius:999px; padding:3px 8px; background:#5b21b6; color:#fff; font-size:10px; font-weight:700; }.rss-source.bbc { background:#b91c1c; }.rss-source.overseas { background:#166534; }.rss-source.yt { background:#1d4ed8; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time,.rss-warning { color:var(--workspace-muted); font-size:11px; }.rss-warning { overflow-wrap:anywhere; }
     .file-row { width:100%; display:grid; grid-template-columns:25px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; overflow-wrap:anywhere; }.file-row small { color:#667085; font-size:9px; }
     .scouts-loading,.scouts-result { min-height:72px; display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d8dee9; border-radius:10px; background:white; color:#172033; padding:12px; }.scouts-result { flex-direction:column; }.scouts-result p { margin:3px 0 0; color:#667085; font-size:12px; }

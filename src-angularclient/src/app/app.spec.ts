@@ -377,7 +377,8 @@ describe('App', () => {
     expect(cards[1].querySelector('.activity-duration')?.previousElementSibling?.classList.contains('activity-date')).toBe(true);
     expect(cards[0].querySelector('.activity-duration')).toBeNull();
     expect(cards[0].querySelectorAll('.activity-tags span')).toHaveLength(2);
-    expect(cards[0].querySelector('.activity-help')?.textContent).toContain('WE NEED YOUR HELP');
+    expect(cards[0].querySelector('.activity-help')?.textContent).toContain('HELP US RUN THIS SESSION');
+    expect(cards[0].querySelector('.activity-help span')?.textContent).toBe('SHOW YOU CAN SUPPORT OUR MEMBERS IN PARENT PORTAL');
     expect(cards[1].querySelector('.activity-help')).toBeNull();
     expect(cards[1].textContent).toContain('Time to be confirmed');
     expect(cards[0].querySelector('.activity-details')?.getAttribute('href')).toBe('/scouts/upcoming/meeting/10');
