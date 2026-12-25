@@ -107,6 +107,8 @@ Press `Ctrl+C` in each application terminal to stop it. The SQL container is for
 
 The Scouts dashboard requests upcoming meetings and events across available current and future terms from OSM for section `54338`, earliest date first. Titles, dates, times, helper status, parent-facing descriptions and assigned event kit lists are **public**, including for guests; there is no automatic restriction or review filter. The section owner must remove restricted or personal content from OSM before it appears. Today's activities are included; unavailable times are marked as such. Meeting details are requested when the programme summary omits a start time. Cards use example tags; their detail pages show the parent-facing description as text. Event detail responses from OSM may contain member information, which is not returned or logged. OSM's unofficial API and its future-term coverage require live verification.
 
+The API container includes Alpine's `tzdata` package so the dashboard can determine today's date in `Europe/London`, including daylight saving time. Rebuild and redeploy the API image after changing its time-zone data.
+
 Event details show a maximum attendee count when OSM sets a limit. If the limit includes leaders, confirmed adult and Young Leaders are deducted; this count can change as their attendance changes. When the limit or required leader counts are unavailable, the page directs users to Parent Portal instead of guessing.
 
 Event detail pages also show OSM's booking confirmation deadline and whether parents may change their response before that deadline. Missing settings are shown as unavailable.

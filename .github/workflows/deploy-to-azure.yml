@@ -64,11 +64,19 @@ jobs:
         with:
           context: .
           push: ${{ github.event_name != 'pull_request' }}
+          load: true
           tags: |
             ${{ steps.image.outputs.name }}:${{ github.sha }}
             ${{ steps.image.outputs.name }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Verify London time zone in API image
+        run: |
+          docker run --rm --entrypoint /bin/sh "${{ steps.image.outputs.name }}:${{ github.sha }}" -c '
+            test -r /usr/share/zoneinfo/Europe/London &&
+            test "$(TZ=Europe/London date -d "2026-01-01 12:00:00" +%z)" = "+0000" &&
+            test "$(TZ=Europe/London date -d "2026-07-01 12:00:00" +%z)" = "+0100"
+          '
     outputs:
       image: ${{ steps.image.outputs.name }}
 

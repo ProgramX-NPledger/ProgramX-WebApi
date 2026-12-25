@@ -6,7 +6,7 @@ RUN dotnet restore src-webapi/ProgramX.sln
 RUN dotnet publish src-webapi/src/ProgramX.Api/ProgramX.Api.csproj -c Release -o /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS final
-RUN apk add --no-cache icu-libs icu-data-full
+RUN apk add --no-cache icu-libs icu-data-full tzdata
 WORKDIR /app
 COPY --from=build /app/publish .
 EXPOSE 8080
