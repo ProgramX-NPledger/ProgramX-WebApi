@@ -4,6 +4,7 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { api } from './core/api';
 import { ApiRequestError, LiveApiClient } from './core/live-api';
+import jsQR from 'jsqr';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -462,6 +463,71 @@ describe('App', () => {
     expect(kit.querySelectorAll('li')).toHaveLength(3);
     expect(kit.querySelector('li')?.textContent).toContain('Coat (2)');
     expect(kit.querySelector('script')).toBeNull();
+  });
+
+  it('shares a clean activity link and generates a scannable QR code', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockImplementation(async (type, id) => ({
+      activity: { id, type, title: 'Camp', date: '2099-01-01', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null
+    }));
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const router = TestBed.inject(Router);
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await router.navigateByUrl('/scouts/upcoming/event/20?extra=private#fragment');
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      const input = root.querySelector<HTMLInputElement>('#activity-share-link')!;
+      const url = `${window.location.origin}/scouts/upcoming/event/20?service=1stmarown-scouts`;
+      expect(root.querySelector('.share-card')?.textContent).toContain('share this link with anyone');
+      expect(input.readOnly).toBe(true);
+      expect(input.value).toBe(url);
+      const svg = root.querySelector<SVGElement>('.share-qr svg')!;
+      const size = Number(svg.getAttribute('viewBox')!.split(' ')[2]);
+      const scale = 4;
+      const width = size * scale;
+      const pixels = new Uint8ClampedArray(width * width * 4).fill(255);
+      const path = svg.querySelector('path')!.getAttribute('d')!;
+      for (const match of path.matchAll(/M(\d+) (\d+)h1v1h-1z/g)) {
+        const x = Number(match[1]) * scale;
+        const y = Number(match[2]) * scale;
+        for (let dy = 0; dy < scale; dy++) {
+          for (let dx = 0; dx < scale; dx++) {
+            const offset = ((y + dy) * width + x + dx) * 4;
+            pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 0;
+          }
+        }
+      }
+      expect(jsQR(pixels, width, width)?.data).toBe(url);
+
+      const button = root.querySelector<HTMLButtonElement>('.share-link button')!;
+      button.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(writeText).toHaveBeenCalledWith(url);
+      expect(root.querySelector('.share-card [role="status"]')?.textContent).toContain('Link copied');
+      button.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(root.querySelector('.share-card [role="alert"]')?.textContent).toContain('copy it manually');
+
+      await router.navigateByUrl('/scouts/upcoming/meeting/21');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(root.querySelector<HTMLInputElement>('#activity-share-link')?.value)
+        .toBe(`${window.location.origin}/scouts/upcoming/meeting/21?service=1stmarown-scouts`);
+      expect(root.querySelector('.share-card [role="alert"]')).toBeNull();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('prevents retrying a rate-limited activity before Retry-After', async () => {

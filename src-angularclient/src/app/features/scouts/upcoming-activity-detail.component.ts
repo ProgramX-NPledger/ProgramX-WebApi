@@ -57,7 +57,7 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
           </div>
           <aside class="share-card" aria-labelledby="share-heading">
             <h2 id="share-heading">Share</h2>
-            <p>Anyone with this link can view this activity.</p>
+            <p>You can share this link with anyone. Anyone with the link can view this activity.</p>
             <label for="activity-share-link">Activity link</label>
             <div class="share-link">
               <input #shareLink id="activity-share-link" type="text" readonly [value]="shareUrl()" (focus)="shareLink.select()">
