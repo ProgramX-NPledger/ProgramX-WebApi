@@ -13,11 +13,7 @@ Show a labelled loading spinner for each pending ProgramX API request, including
 
 For a `429` response, stop the spinner and show a rate-limit message. Respect `Retry-After` when provided before allowing a retry; otherwise ask the user to try again later. Do not retry automatically.
 
-There is a banner with the themed colour background running along the top of the Dashboard with a link to Parent Portal (link is: `https://www.onlinescoutmanager.co.uk/main.php`). The text should be a randomly selected sentence from the list below:
-* Get all this and more by logging in to Parent Portal
-* Tell us when you can help by logging in to Parent Portal
-* Inbox full? Find our latest communication in Parent Portal
-* Chat amongst fellow prents and members in Parent Portal
+The dashboard header links to Parent Portal.
 
 The Dashboard is horizontally formatted thusly:
 

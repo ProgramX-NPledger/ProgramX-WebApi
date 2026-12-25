@@ -8,7 +8,7 @@ namespace ProgramX.Api.Scouts;
 
 [ApiController]
 [Route("api/scouts")]
-public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient upcoming) : ControllerBase
+public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient upcoming, IScoutsPostsClient posts) : ControllerBase
 {
     [HttpGet("upcoming")]
     [EnableRateLimiting("scouts-upcoming")]
@@ -102,17 +102,15 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
     }
 
     [HttpGet("rss")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public IActionResult GetRss()
+    [ProducesResponseType(typeof(ScoutsRssResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> GetRss(CancellationToken cancellationToken)
     {
-        IReadOnlyCollection<ScoutsRssPostDto> posts =
-        [
-            new ScoutsRssPostDto("1st Marown Scouts", "Winter badges workshop", new DateTimeOffset(2026, 12, 20, 14, 10, 0, TimeSpan.Zero)),
-            new ScoutsRssPostDto("Manx Scouts Events", "Island parade information", new DateTimeOffset(2026, 12, 18, 9, 30, 0, TimeSpan.Zero)),
-            new ScoutsRssPostDto("Scouts UK", "First aid resources for groups", new DateTimeOffset(2026, 12, 17, 11, 0, 0, TimeSpan.Zero))
-        ];
         Response.Headers.CacheControl = "no-store";
-        return Ok(new { items = posts });
+        var result = await posts.GetRecentAsync(cancellationToken);
+        if (result.UnavailableSources.Count == 3)
+            return Error(StatusCodes.Status503ServiceUnavailable, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Recent posts are unavailable.");
+        return Ok(result);
     }
 
     private static bool IsActivityType(string type) =>

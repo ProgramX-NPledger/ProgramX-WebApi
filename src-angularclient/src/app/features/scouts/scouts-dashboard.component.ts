@@ -24,14 +24,6 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         </a>
       </header>
 
-      <section class="scouts-banner" aria-label="Scouts programme notice">
-        <span class="scouts-banner-dot"></span>
-        <div>
-          <strong>Programme notice</strong>
-          <p>Upcoming meetings and events are shown here. More details are available in Parent Portal.</p>
-        </div>
-      </section>
-
       <div class="scouts-grid">
         <section aria-labelledby="activities-heading">
           <div class="scouts-section-heading"><h2 id="activities-heading">Activities</h2></div>
@@ -73,6 +65,9 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
         <aside class="scouts-rss" aria-labelledby="rss-heading">
           <div class="scouts-section-heading"><h2 id="rss-heading">Recent posts</h2></div>
+          @if (rssUnavailableSources().length > 0) {
+            <p class="rss-warning" role="status">Some sources are unavailable: {{ rssUnavailableSources().join(', ') }}.</p>
+          }
           @if (rssState() === 'loading') {
             <div class="scouts-loading" role="status" aria-label="Loading RSS posts"><span class="loading loading-spinner loading-sm"></span><span>Loading posts…</span></div>
           } @else if (rssState() === 'error') {
@@ -80,11 +75,12 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           } @else if (rssPosts().length === 0) {
             <div class="scouts-result"><strong>No recent posts</strong></div>
           } @else {
-            @for (post of rssPosts(); track post.title) {
+            @for (post of rssPosts(); track post.source + post.title + post.published) {
               <article class="rss-post">
-                <span>{{ post.source }}</span>
-                <h3>{{ post.title }}</h3>
-                <time [attr.datetime]="post.published">{{ formattedPostDate(post.published) }}</time>
+                <span class="rss-source" [class.manx]="post.source === 'Manx Scouts'"
+                      [class.association]="post.source === 'The Scouts Association'">{{ post.source }}</span>
+                <h3><a [href]="post.url" target="_blank" rel="noopener noreferrer">{{ post.title }}</a></h3>
+                <time [attr.datetime]="post.published">{{ post.dateKind === 'event' ? 'Event: ' : '' }}{{ formattedPostDate(post.published, post.dateKind) }}</time>
               </article>
             }
           }
@@ -102,9 +98,6 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .scouts-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; }
     .scouts-heading h1 { margin:2px 0 0; font-size:30px; letter-spacing:-.03em; }
     .scouts-kicker { margin:0; color:var(--workspace-accent-text); font-weight:800; text-transform:uppercase; letter-spacing:.08em; font-size:11px; }
-    .scouts-banner { display:flex; gap:12px; align-items:flex-start; border-radius:10px; background:#fff4dc; border:1px solid #f4d9a0; padding:14px 16px; color:#63491c; margin-bottom:18px; }
-    .scouts-banner-dot { width:10px; height:10px; border-radius:50%; background:#e9a23b; margin-top:5px; flex:none; }
-    .scouts-banner p { margin:3px 0 0; }
     .scouts-grid { display:grid; grid-template-columns:minmax(0,70fr) 20fr 10fr; gap:16px; align-items:start; }
     .scouts-section-heading h2 { font-size:17px; margin:0 0 10px; }
     .activity-list { display:flex; flex-direction:column; gap:10px; }
@@ -120,7 +113,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
     .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }
-    .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-post span { color:var(--workspace-muted); font-size:10px; }.rss-post h3 { margin:4px 0; font-size:13px; }.rss-post time { color:var(--workspace-muted); font-size:11px; }
+    .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { display:inline-block; border-radius:999px; padding:3px 8px; background:#5b21b6; color:#fff; font-size:10px; font-weight:700; }.rss-source.manx { background:#b91c1c; }.rss-source.association { background:#166534; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time { color:var(--workspace-muted); font-size:11px; }.rss-warning { font-size:11px; color:var(--workspace-muted); overflow-wrap:anywhere; }
     .file-row { width:100%; display:grid; grid-template-columns:18px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; }.file-row small { color:#667085; font-size:9px; }
     .scouts-loading,.scouts-result { min-height:72px; display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d8dee9; border-radius:10px; background:white; color:#172033; padding:12px; }.scouts-result { flex-direction:column; }.scouts-result p { margin:3px 0 0; color:#667085; font-size:12px; }
     @media(max-width:1100px){ .scouts-grid{grid-template-columns:minmax(0,70fr) 30fr;} .scouts-files{grid-column:1/-1;} }
@@ -130,6 +123,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
 export class ScoutsDashboardComponent implements OnInit {
   protected readonly activities = signal<UpcomingScoutsActivity[]>([]);
   protected readonly rssPosts = signal<ScoutsRssPost[]>([]);
+  protected readonly rssUnavailableSources = signal<string[]>([]);
   protected readonly activitiesState = signal<LoadState>('loading');
   protected readonly rssState = signal<LoadState>('loading');
   protected readonly activitiesError = signal('');
@@ -156,8 +150,11 @@ export class ScoutsDashboardComponent implements OnInit {
 
   protected async loadRss(): Promise<void> {
     this.rssState.set('loading');
+    this.rssUnavailableSources.set([]);
     try {
-      this.rssPosts.set(await api.listScoutsRss());
+      const result = await api.listScoutsRss();
+      this.rssPosts.set(result.items);
+      this.rssUnavailableSources.set(result.unavailableSources);
       this.rssState.set(this.rssPosts().length === 0 ? 'empty' : 'data');
     } catch (error) {
       this.rssError.set(error instanceof Error ? error.message : 'Posts could not be loaded.');
@@ -172,7 +169,11 @@ export class ScoutsDashboardComponent implements OnInit {
   protected formattedTime(start: string | null, end: string | null): string {
     return start ? (end ? `${start} – ${end}` : start) : 'Time to be confirmed';
   }
-  protected formattedPostDate(value: string): string { return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)); }
+  protected formattedPostDate(value: string, kind: ScoutsRssPost['dateKind']): string {
+    return new Intl.DateTimeFormat('en-GB', kind === 'event'
+      ? { dateStyle: 'medium', timeZone: 'UTC' }
+      : { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value));
+  }
 
   private setRateLimitError(error: unknown): void {
     if (error instanceof ApiRequestError && error.status === 429) {

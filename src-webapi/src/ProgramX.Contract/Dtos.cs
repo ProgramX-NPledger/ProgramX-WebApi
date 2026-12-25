@@ -49,4 +49,8 @@ public sealed record ScoutsActivitiesResponse(
     int Limit,
     bool HasMore);
 
-public sealed record ScoutsRssPostDto(string Source, string Title, DateTimeOffset Published);
+/// <summary>A post or event from one of the Scouts sources.</summary>
+public sealed record ScoutsRssPostDto(string Source, string Title, DateTimeOffset Published, string Url, string DateKind);
+
+/// <summary>Recent items and the sources that could not be loaded.</summary>
+public sealed record ScoutsRssResponse(IReadOnlyList<ScoutsRssPostDto> Items, IReadOnlyList<string> UnavailableSources);

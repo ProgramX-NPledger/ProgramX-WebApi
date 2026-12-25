@@ -74,7 +74,7 @@ export interface ApiClient {
   listScoutsActivities(from?: string, to?: string, offset?: number, limit?: number): Promise<ScoutsActivitiesResponse>;
   getScoutsActivity(type: 'meeting' | 'event', id: string): Promise<ScoutsActivity>;
   getScoutsAttachment(type: 'meeting' | 'event', id: string, attachmentId: string): Promise<Blob>;
-  listScoutsRss(): Promise<ScoutsRssPost[]>;
+  listScoutsRss(): Promise<ScoutsRssResponse>;
 }
 
 export interface UpcomingScoutsActivity {
@@ -116,4 +116,11 @@ export interface ScoutsRssPost {
   source: string;
   title: string;
   published: string;
+  url: string;
+  dateKind: 'published' | 'event';
+}
+
+export interface ScoutsRssResponse {
+  items: ScoutsRssPost[];
+  unavailableSources: string[];
 }

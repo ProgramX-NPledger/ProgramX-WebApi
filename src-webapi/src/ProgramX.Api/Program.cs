@@ -73,6 +73,13 @@ builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 builder.Services.AddScoped<IServiceCatalogRepository, ServiceCatalogRepository>();
 builder.Services.AddScoped<IAdministratorBootstrapService, AdministratorBootstrapService>();
 builder.Services.AddSingleton<IScoutsOsmClient, FixtureScoutsOsmClient>();
+builder.Services.AddSingleton<IScoutsPostsClient, ScoutsPostsClient>();
+builder.Services.AddHttpClient("scouts-posts", client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(15);
+        client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<IOsmTokenStore, OsmTokenStore>();
 builder.Services.AddScoped<IOsmTokenClient, OsmTokenClient>();
 builder.Services.AddHttpClient<OsmTokenEndpoint>(client =>

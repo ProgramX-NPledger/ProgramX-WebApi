@@ -51,7 +51,7 @@ describe('App', () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockRejectedValue(new Error('OSM unavailable'));
-    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     vi.spyOn(api, 'getScoutsActivity').mockRejectedValue(new Error('Activity unavailable'));
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
@@ -75,6 +75,8 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).toContain('Programme dashboard');
+    expect(root.textContent).not.toContain('Programme notice');
+    expect(root.querySelector('a[href="https://www.onlinescoutmanager.co.uk/"]')).not.toBeNull();
     expect(root.textContent).toContain('OSM unavailable');
     expect(root.textContent).toContain('Files unavailable');
     expect(root.querySelector('.scouts-rail-link')).not.toBeNull();
@@ -161,7 +163,7 @@ describe('App', () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
-    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -183,7 +185,7 @@ describe('App', () => {
       title: `Activity ${index}`, date: '2099-01-02', startTime: null, endTime: null, needsHelpers: null
     }));
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue(activities);
-    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -197,6 +199,52 @@ describe('App', () => {
     expect(cards[100].textContent).toContain('Activity 100');
   });
 
+  it('shows linked recent posts with source colours and event dates', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({
+      items: [
+        { source: '1st Marown Scouts', title: 'Local post', published: '2026-01-03T12:00:00Z', url: 'https://example.test/local', dateKind: 'published' },
+        { source: 'Manx Scouts', title: 'Island event', published: '2026-01-02T00:00:00Z', url: 'https://scouts.im/events', dateKind: 'event' },
+        { source: 'The Scouts Association', title: 'National news', published: '2026-01-01T10:00:00Z', url: 'https://www.scouts.org.uk/news', dateKind: 'published' }
+      ],
+      unavailableSources: []
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const posts = (fixture.nativeElement as HTMLElement).querySelectorAll('.rss-post');
+    expect(posts).toHaveLength(3);
+    expect(posts[0].querySelector('.rss-source')).not.toBeNull();
+    expect(posts[1].querySelector('.rss-source.manx')).not.toBeNull();
+    expect(posts[2].querySelector('.rss-source.association')).not.toBeNull();
+    expect(posts[1].querySelector('time')?.textContent).toContain('Event: 2 Jan 2026');
+    expect(posts[1].querySelector('time')?.textContent).not.toContain('00:00');
+    expect(posts[1].querySelector('a')?.getAttribute('href')).toBe('https://scouts.im/events');
+    expect(posts[1].querySelector('a')?.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('warns when recent post sources are unavailable', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: ['The Scouts Association'] });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('.rss-warning')?.textContent)
+      .toContain('The Scouts Association');
+  });
+
   it('shows activity card dates, times, helper banners and placeholder details', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
@@ -204,7 +252,7 @@ describe('App', () => {
       { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true },
       { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null, endTime: null, needsHelpers: null }
     ]);
-    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -240,7 +288,7 @@ describe('App', () => {
       date: `2099-01-${String(index + 5).padStart(2, '0')}`,
       startTime: null, endTime: null, needsHelpers: null
     })));
-    vi.spyOn(api, 'listScoutsRss').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();

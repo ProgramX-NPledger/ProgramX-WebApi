@@ -11,7 +11,7 @@ import type {
   ScoutsActivitiesResponse,
   ScoutsActivity,
   ScoutsAttachment,
-  ScoutsRssPost,
+  ScoutsRssResponse,
   UserIdentity,
   UserRole,
   UpcomingScoutsActivity
@@ -358,16 +358,28 @@ export class LiveApiClient implements ApiClient {
     return await response.blob();
   }
 
-  async listScoutsRss(): Promise<ScoutsRssPost[]> {
+  async listScoutsRss(): Promise<ScoutsRssResponse> {
     const value = asRecord(await this.request('/scouts/rss'), 'Scouts RSS');
-    return asArray(value['items'], 'Scouts RSS items').map((item) => {
+    const items = asArray(value['items'], 'Scouts RSS items').map((item): ScoutsRssResponse['items'][number] => {
       const post = asRecord(item, 'Scouts RSS post');
+      const url = new URL(asString(post['url'], 'RSS URL'));
+      const published = asString(post['published'], 'RSS published');
+      const dateKind = asString(post['dateKind'], 'RSS date kind');
+      if (url.protocol !== 'https:' || url.username || url.password || Number.isNaN(Date.parse(published)) ||
+          (dateKind !== 'published' && dateKind !== 'event')) {
+        throw new Error('Invalid Scouts RSS post.');
+      }
       return {
         source: asString(post['source'], 'RSS source'),
         title: asString(post['title'], 'RSS title'),
-        published: asString(post['published'], 'RSS published')
+        published,
+        url: url.toString(),
+        dateKind
       };
     });
+    const unavailableSources = asArray(value['unavailableSources'], 'unavailable RSS sources')
+      .map((source) => asString(source, 'unavailable RSS source'));
+    return { items, unavailableSources };
   }
 
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {

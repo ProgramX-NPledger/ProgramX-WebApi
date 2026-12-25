@@ -107,6 +107,8 @@ Press `Ctrl+C` in each application terminal to stop it. The SQL container is for
 
 The Scouts dashboard requests upcoming meetings and events across available current and future terms from OSM for section `54338`, earliest date first. Titles, dates, times and helper status are **public**, including for guests; there is no automatic restriction or review filter. The section owner must remove restricted or personal content from OSM before it appears. Today's activities are included; unavailable times are marked as such. Meeting details are requested when the programme summary omits a start time. Cards temporarily use the supplied OSM image and example tags; their detail links lead to a placeholder. Other activity details and files are not live yet. OSM's unofficial API and its future-term coverage require live verification.
 
+Recent posts combine up to 10 items from the 1st Marown RSS feed, Manx Scouts events and the Scouts Association news page. Source failures are logged and shown on the dashboard. The Manx adapter depends on the site's current JavaScript format; the Scouts Association source requires accessible structured article metadata and currently returns HTTP 403 from this environment.
+
 To configure authorization:
 
 1. Register `https://programx-f0e5gdf5cqd4hkbe.westus2-01.azurewebsites.net/api/admin/osm/callback` as the OSM application's redirect URI. For another deployment use its API origin and the same path.
