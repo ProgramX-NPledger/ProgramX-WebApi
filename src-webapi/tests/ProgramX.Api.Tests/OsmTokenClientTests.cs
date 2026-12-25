@@ -257,7 +257,7 @@ public sealed class OsmTokenClientTests
                 Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00"}]}"""),
             "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","prenotes":"PRIVATE_LEADER","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
             "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
-            "/v3/events/event/20/summary" => Json("""{"status":true,"data":{"members":[{"full_name":"PRIVATE_MEMBER"}]},"meta":{"event":{"eventid":20,"publicnotes":"<p>Parent event notes</p>","notes":"PRIVATE_LEADER","members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
+            "/v3/events/event/20/summary" => Json("""{"status":true,"data":{"members":[{"full_name":"PRIVATE_MEMBER"}]},"meta":{"event":{"eventid":20,"publicnotes":"<p>Parent event notes</p>","kit_list_collection_id":0,"notes":"PRIVATE_LEADER","members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
             _ => throw new AssertionException("Unexpected request")
         });
         var token = Substitute.For<IOsmTokenClient>();
@@ -267,9 +267,65 @@ public sealed class OsmTokenClientTests
         var result = await client.GetDetailAsync(type, id, CancellationToken.None);
         Assert.That(result!.Activity.Id, Is.EqualTo(id));
         Assert.That(result.Description, Is.EqualTo(expected));
+        Assert.That(result.KitList, Is.Null);
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE_"));
         Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("PRIVATE_").And.Not.Contain(expected));
         Assert.That(await client.GetDetailAsync(type, "999", CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task DetailReturnsOnlyKitItemsBelongingToTheSelectedEvent()
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
+            "/v3/events/event/20/summary" => Json("""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"Bring your kit","kit_list_collection_id":42,"members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
+            "/v3/kit/54338/event" => Json("""
+                {"status":true,"data":[
+                  {"id":1,"associated_type":"event","section_id":0,"heading":"Clothing","name":"Coat","description":"Warm","collection_items":[{"collection_id":42,"item_id":1,"quantity":2},{"collection_id":43,"item_id":1,"quantity":1}]},
+                  {"id":2,"associated_type":"event","section_id":54338,"heading":"Clothing","name":"Hat","description":"","collection_items":[{"collection_id":42,"item_id":2,"quantity":1}]},
+                  {"id":3,"associated_type":"event","section_id":54338,"heading":"Other","name":"OTHER_LIST_ONLY","description":"","collection_items":[{"collection_id":43,"item_id":3,"quantity":1}]}
+                ],"meta":{"collections":[
+                  {"id":42,"associated_type":"event","section_id":54338,"name":"Camp kit","instructions":"Label everything"},
+                  {"id":43,"associated_type":"event","section_id":54338,"name":"OTHER_LIST_ONLY","instructions":""}
+                ]}}
+                """),
+            _ => throw new AssertionException("Unexpected request")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var detail = await client.GetDetailAsync("event", "20", CancellationToken.None);
+        Assert.That(detail!.KitList!.Name, Is.EqualTo("Camp kit"));
+        Assert.That(detail.KitList.Instructions, Is.EqualTo("Label everything"));
+        Assert.That(detail.KitList.Items, Is.EqualTo(new[]
+        {
+            new UpcomingScoutsKitItem("Clothing", "Coat", "Warm", 2),
+            new UpcomingScoutsKitItem("Clothing", "Hat", null, 1)
+        }));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(detail), Does.Not.Contain("OTHER_LIST_ONLY").And.Not.Contain("PRIVATE_BIRTHDATE"));
+    }
+
+    [Test]
+    public async Task DetailRejectsKitItemsWithMismatchedMembership()
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
+            "/v3/events/event/20/summary" => Json("""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"","kit_list_collection_id":42}}}"""),
+            _ => Json("""{"status":true,"data":[{"id":1,"associated_type":"event","section_id":0,"collection_items":[{"collection_id":42,"item_id":2,"quantity":1}]}],"meta":{"collections":[{"id":42,"section_id":54338,"associated_type":"event","name":"Kit","instructions":""}]}}""")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var error = await Assert.ThrowsAsync<OsmTokenException>(() => client.GetDetailAsync("event", "20", CancellationToken.None));
+        Assert.That(error!.StatusCode, Is.EqualTo(502));
     }
 
     [Test]

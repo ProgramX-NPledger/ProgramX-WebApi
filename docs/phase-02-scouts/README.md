@@ -49,7 +49,7 @@ Activation deliverables:
 
 - The Angular client calls the ProgramX API, which retrieves upcoming titles, dates, times and helper status from OSM on demand. Dashboard content is not persisted or cached.
 - An administrator authorizes OSM through the authorization-code flow. Tokens are encrypted using data-protection keys stored alongside them in SQL and never sent to the client. Secure database access and backups because the keys have no separate encryption.
-- Titles, dates, times, helper status and parent-facing descriptions are public without an automatic restriction filter; the section owner must remove restricted or personal content in OSM before publication. Do not expose member information or precise locations. The OSM event detail response may include member records, which are discarded without logging or returning them. Log request metadata without bodies or credentials.
+- Titles, dates, times, helper status, parent-facing descriptions and assigned event kit lists are public without an automatic restriction filter; the section owner must remove restricted or personal content in OSM before publication. Do not expose member information or precise locations. The OSM event detail response may include member records, which are discarded without logging or returning them. Log request metadata without bodies or credentials.
 - Relay OSM `429` responses to Angular, including `Retry-After` when supplied.
 
 See the [API design](project-structure/dotnet-api/api-design.md) and [logging requirements](project-structure/dotnet-api/logging-and-observability.md) for details.

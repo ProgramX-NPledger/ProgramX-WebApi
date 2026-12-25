@@ -101,6 +101,21 @@ export interface UpcomingScoutsActivity {
 export interface UpcomingScoutsActivityDetail {
   activity: UpcomingScoutsActivity;
   description: string | null;
+  kitList: UpcomingScoutsKitList | null;
+  kitListUnavailable?: boolean;
+}
+
+export interface UpcomingScoutsKitItem {
+  heading: string;
+  name: string;
+  description: string | null;
+  quantity: number;
+}
+
+export interface UpcomingScoutsKitList {
+  name: string;
+  instructions: string | null;
+  items: UpcomingScoutsKitItem[];
 }
 
 export interface UpcomingScoutsBadge {

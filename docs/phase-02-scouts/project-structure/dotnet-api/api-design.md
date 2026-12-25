@@ -7,7 +7,7 @@
 
 ## Scouts API
 
-The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. Upcoming detail pages also retrieve the parent-facing meeting or event description. The OSM event summary can contain member records, which are processed transiently and never returned or logged. The Files panel reads the section attachment manifest and downloads files on demand. ProgramX is the only API client of OSM. Older activity and attachment routes remain fixture-backed; the detailed design below remains proposed.
+The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. Upcoming detail pages also retrieve the parent-facing meeting or event description and any event kit list. Kit items are restricted to the event's assigned collection; other collections are not returned. The OSM event summary can contain member records, which are processed transiently and never returned or logged. The Files panel reads the section attachment manifest and downloads files on demand. ProgramX is the only API client of OSM. Older activity and attachment routes remain fixture-backed; the detailed design below remains proposed.
 
 The section owner has approved publishing all files returned by the configured section's root manifest, including any not visible to a parent. OSM does not provide a visibility flag in the observed response: the section owner must keep this file area suitable for public access. Folder traversal is not supported; an unrecognized manifest entry is reported as unavailable rather than silently omitted. OAuth access to this endpoint and its required scopes have not yet been verified; authorization failures are reported as unavailable, not as an empty list. Downloads recheck the current manifest, are limited to 25 MiB, and are served as attachments with `nosniff`. ProgramX does not persist the files.
 
@@ -32,7 +32,7 @@ An administrator initiates OAuth authorization-code flow with configurable `Osm:
 
 ### Access and session
 
-Upcoming titles, dates, times, helper status and parent-facing descriptions are public to guests and signed-in users without an automatic restriction filter. The section owner must remove restricted and personal information before publication. The Scouts and Scout scores tabs are visible to users with the Scouts or admin role, or when the `app=scouting` parameter activates them for the session, including when OSM is unavailable. The parameter is a navigation context, not an authorization credential. The existing `service=1stmarown-scouts` parameter selects the Scouts dashboard but does not activate the tabs.
+Upcoming titles, dates, times, helper status, parent-facing descriptions and assigned event kit lists are public to guests and signed-in users without an automatic restriction filter. The section owner must remove restricted and personal information before publication. The Scouts and Scout scores tabs are visible to users with the Scouts or admin role, or when the `app=scouting` parameter activates them for the session, including when OSM is unavailable. The parameter is a navigation context, not an authorization credential. The existing `service=1stmarown-scouts` parameter selects the Scouts dashboard but does not activate the tabs.
 
 Keep query-activated visibility of both links for the current browser tab session across reloads and ProgramX sign-in changes. Without either an eligible role or session activation, neither link appears. See the [activation examples](../../README.md#scouting-application-activation). Administrators can grant or remove the Scouts role independently of the user's normal or admin role. Parent Portal remains separate and requires the user's own OSM authentication. OAuth credentials and tokens must not appear in logs, analytics, error responses or referrer headers.
 
@@ -43,7 +43,7 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | Method and route | Purpose | Success |
 |---|---|---|
 | `GET /api/scouts/upcoming` | Public live meetings and events across available current and future terms, ascending by local date. | `200` with an array of `{ "id", "type", "title", "date", "startTime", "endTime", "needsHelpers" }`; time and helper fields can be null |
-| `GET /api/scouts/upcoming/{type}/{id}` | Public detail for an activity in the current upcoming list. | `200` with `{ "activity": {...}, "description": "..." }`; description may be null; `404` if not upcoming |
+| `GET /api/scouts/upcoming/{type}/{id}` | Public detail for an activity in the current upcoming list. | `200` with `{ "activity": {...}, "description": "...", "kitList": {...} }`; description and kit list may be null; `404` if not upcoming |
 | `GET /api/scouts/rss` | Recent posts and Manx events, newest date first, limited to 10. | `200` with `{ "items": [...], "unavailableSources": [...] }`; `503` if all sources fail |
 | `GET /api/scouts/activities` | List accessible meetings and events, newest start first. | `200` with `{ "items": [...], "offset": 0, "limit": 20, "hasMore": false }` |
 | `GET /api/scouts/activities/{type}/{id}` | Get one accessible meeting or event. `type` is `meeting` or `event`. | `200` with one activity |

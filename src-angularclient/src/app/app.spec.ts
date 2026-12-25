@@ -356,7 +356,8 @@ describe('App', () => {
     const getDetail = vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
       activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true,
         badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }], durationDays: null },
-      description: '<p>Bring a coat.</p><p>Meet at 6.<br>Be ready.</p><script>unsafe()</script><img src="https://invalid.example/tracker">'
+      description: '<p>Bring a coat.</p><p>Meet at 6.<br>Be ready.</p><script>unsafe()</script><img src="https://invalid.example/tracker">',
+      kitList: null
     });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
@@ -396,8 +397,14 @@ describe('App', () => {
     expect(detail.querySelector('.activity-description')?.textContent).not.toContain('unsafe()');
     expect(detail.querySelector('.activity-description img')).toBeNull();
     expect(detail.querySelector('.activity-help')).not.toBeNull();
+    expect(detail.querySelector('.kit-card')).toBeNull();
     expect(detail.querySelector('.share-card h2')?.textContent).toBe('Share');
     expect(detail.querySelector('.back-link')?.getAttribute('href')).toBe('/?service=1stmarown-scouts');
+    const portal = detail.querySelector('.detail-heading a.btn');
+    expect(portal?.textContent).toContain('Parent Portal');
+    expect(portal?.getAttribute('href')).toBe('https://www.onlinescoutmanager.co.uk/');
+    expect(portal?.getAttribute('target')).toBe('_blank');
+    expect(portal?.getAttribute('rel')).toContain('noreferrer');
   });
 
   it('shows a retryable error for unavailable upcoming activity details', async () => {
@@ -406,7 +413,7 @@ describe('App', () => {
       .mockResolvedValueOnce({
         activity: { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null,
           endTime: null, needsHelpers: false, badges: null, durationDays: 2 },
-        description: null
+        description: null, kitList: null
       });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
@@ -416,12 +423,45 @@ describe('App', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Details unavailable');
+    expect(root.querySelector('.detail-heading a.btn')?.textContent).toContain('Parent Portal');
     root.querySelector<HTMLButtonElement>('.detail-error button')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(getDetail).toHaveBeenCalledTimes(2);
     expect(root.querySelector('.activity-type.event')).not.toBeNull();
     expect(root.querySelector('.activity-description')?.textContent).toContain('No description available');
+    expect(root.querySelector('.kit-card')).toBeNull();
+  });
+
+  it('shows an event kit list grouped by heading with quantities and instructions', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '20', type: 'event', title: 'Camp', date: '2099-01-01', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: 2 },
+      description: 'Camp details',
+      kitList: {
+        name: 'Camp kit', instructions: 'Label everything.\nWear sturdy shoes.',
+        items: [
+          { heading: 'Clothing', name: 'Coat', description: 'Warm', quantity: 2 },
+          { heading: 'Clothing', name: 'Hat', description: null, quantity: 1 },
+          { heading: 'Equipment', name: 'Torch', description: '<script>unsafe</script>', quantity: 1 }
+        ]
+      }
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/event/20');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const kit = (fixture.nativeElement as HTMLElement).querySelector('.kit-card')!;
+    expect(kit.querySelector('h2')?.textContent).toBe('Kit list');
+    expect(kit.querySelector('.kit-name')?.textContent).toBe('Camp kit');
+    expect(kit.querySelector('.kit-instructions')?.textContent).toContain('Label everything.\nWear sturdy shoes.');
+    expect(Array.from(kit.querySelectorAll('h3'), heading => heading.textContent)).toEqual(['Clothing', 'Equipment']);
+    expect(kit.querySelectorAll('li')).toHaveLength(3);
+    expect(kit.querySelector('li')?.textContent).toContain('Coat (2)');
+    expect(kit.querySelector('script')).toBeNull();
   });
 
   it('prevents retrying a rate-limited activity before Retry-After', async () => {
@@ -507,6 +547,26 @@ describe('App', () => {
     await expect(client.listScoutsFiles()).rejects.toThrow('Invalid Scouts file.');
     fetchMock.mockResolvedValue(new Response(null, { status: 502 }));
     await expect(client.getScoutsFile('42')).rejects.toThrow('File download failed (502).');
+  });
+
+  it('validates event kit-list data from the detail API', async () => {
+    const activity = {
+      id: '20', type: 'event', title: 'Camp', date: '2099-01-02',
+      startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
+    };
+    const kitList = { name: 'Camp kit', instructions: null,
+      items: [{ heading: 'Clothing', name: 'Coat', description: null, quantity: 2 }] };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ activity, description: null, kitList }), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect((await client.getUpcomingScoutsActivity('event', '20')).kitList).toEqual(kitList);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ activity, description: null }), { status: 200 }));
+    expect((await client.getUpcomingScoutsActivity('event', '20')).kitListUnavailable).toBe(true);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      activity, description: null, kitList: { ...kitList, items: [{ ...kitList.items[0], quantity: 0 }] }
+    }), { status: 200 }));
+    await expect(client.getUpcomingScoutsActivity('event', '20')).rejects.toThrow('Invalid Scouts kit item.');
   });
 
   it('validates upcoming activity times and helper status from the API', async () => {

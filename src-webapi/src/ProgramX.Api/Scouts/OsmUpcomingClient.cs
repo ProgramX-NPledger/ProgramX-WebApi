@@ -16,8 +16,15 @@ public sealed record UpcomingScoutsActivity(
     string Id, string Type, string Title, DateOnly Date, string? StartTime, string? EndTime, bool? NeedsHelpers,
     IReadOnlyList<UpcomingScoutsBadge>? Badges, int? DurationDays);
 
-/// <summary>An upcoming activity and its parent-facing OSM description.</summary>
-public sealed record UpcomingScoutsActivityDetail(UpcomingScoutsActivity Activity, string? Description);
+/// <summary>An item in the kit list for an upcoming event.</summary>
+public sealed record UpcomingScoutsKitItem(string Heading, string Name, string? Description, int Quantity);
+
+/// <summary>The kit list assigned to an upcoming event.</summary>
+public sealed record UpcomingScoutsKitList(string Name, string? Instructions, IReadOnlyList<UpcomingScoutsKitItem> Items);
+
+/// <summary>An upcoming activity, its parent-facing description and event kit list.</summary>
+public sealed record UpcomingScoutsActivityDetail(
+    UpcomingScoutsActivity Activity, string? Description, UpcomingScoutsKitList? KitList);
 
 public interface IOsmUpcomingClient
 {
@@ -85,8 +92,9 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             if (selectedType is not null && selectedId is not null &&
                 results.TryGetValue((selectedType, selectedId), out var selected))
             {
-                var description = await GetDescriptionAsync(selectedType, selectedId, section, selected.Term, token, cancellationToken);
-                detail = new UpcomingScoutsActivityDetail(selected.Activity, description);
+                var (description, kitListId) = await GetDetailFieldsAsync(selectedType, selectedId, section, selected.Term, token, cancellationToken);
+                var kitList = kitListId is null ? null : await GetKitListAsync(section, kitListId, token, cancellationToken);
+                detail = new UpcomingScoutsActivityDetail(selected.Activity, description, kitList);
             }
             return (results.Values.Select(x => x.Activity).OrderBy(x => x.Date).ThenBy(x => x.Type, StringComparer.Ordinal)
                 .ThenBy(x => x.Id, StringComparer.Ordinal).ToArray(), detail);
@@ -199,7 +207,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
         }
     }
 
-    private async Task<string?> GetDescriptionAsync(string type, string id, string section, string term, string token,
+    private async Task<(string? Description, string? KitListId)> GetDetailFieldsAsync(string type, string id, string section, string term, string token,
         CancellationToken cancellationToken)
     {
         JsonElement record;
@@ -229,15 +237,73 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
         }
 
-        var field = type == "meeting" ? "notesforparents" : "publicnotes";
+        var description = OptionalText(record, type == "meeting" ? "notesforparents" : "publicnotes", 100_000);
+        string? kitListId = null;
+        if (type == "event")
+        {
+            if (!record.TryGetProperty("kit_list_collection_id", out var value))
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            if (value.ValueKind != JsonValueKind.Null)
+            {
+                var idText = Required(record, "kit_list_collection_id");
+                if (idText.Length > 20 || !idText.All(char.IsAsciiDigit))
+                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                if (idText.Any(c => c != '0'))
+                    kitListId = idText;
+            }
+        }
+        return (description, kitListId);
+    }
+
+    private async Task<UpcomingScoutsKitList> GetKitListAsync(string section, string kitListId, string token,
+        CancellationToken cancellationToken)
+    {
+        using var document = await GetAsync($"v3/kit/{section}/event", new(), token, "event_kit_list", cancellationToken);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
+            status.ValueKind != JsonValueKind.True || !root.TryGetProperty("data", out var items) ||
+            items.ValueKind != JsonValueKind.Array || !root.TryGetProperty("meta", out var meta) ||
+            meta.ValueKind != JsonValueKind.Object || !meta.TryGetProperty("collections", out var collections) ||
+            collections.ValueKind != JsonValueKind.Array)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        var matches = collections.EnumerateArray().Where(x => Required(x, "id") == kitListId).ToArray();
+        if (matches.Length != 1 || Required(matches[0], "section_id") != section ||
+            Required(matches[0], "associated_type") != "event")
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        var name = Required(matches[0], "name");
+        var instructions = OptionalText(matches[0], "instructions", 100_000);
+        var result = new List<UpcomingScoutsKitItem>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("collection_items", out var memberships) ||
+                memberships.ValueKind != JsonValueKind.Array)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            var selected = memberships.EnumerateArray().Where(x => Required(x, "collection_id") == kitListId).ToArray();
+            if (selected.Length == 0)
+                continue;
+            if (selected.Length != 1 || Required(selected[0], "item_id") != Required(item, "id") ||
+                Required(item, "associated_type") != "event" ||
+                (Required(item, "section_id") != "0" && Required(item, "section_id") != section))
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            var quantity = Count(selected[0], "quantity");
+            if (!quantity.HasValue || quantity.Value < 1)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            result.Add(new UpcomingScoutsKitItem(Required(item, "heading"), Required(item, "name"),
+                OptionalText(item, "description", 10_000), quantity.Value));
+        }
+        return new UpcomingScoutsKitList(name, instructions, result);
+    }
+
+    private static string? OptionalText(JsonElement record, string field, int maxLength)
+    {
         if (!record.TryGetProperty(field, out var value))
             throw new OsmTokenException(StatusCodes.Status502BadGateway);
         if (value.ValueKind == JsonValueKind.Null)
             return null;
-        if (value.ValueKind != JsonValueKind.String || value.GetString()!.Length > 100_000)
+        if (value.ValueKind != JsonValueKind.String || value.GetString()!.Length > maxLength)
             throw new OsmTokenException(StatusCodes.Status502BadGateway);
-        var description = value.GetString();
-        return string.IsNullOrWhiteSpace(description) ? null : description;
+        var text = value.GetString();
+        return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
     private static DateOnly? EventEndDate(JsonElement item)

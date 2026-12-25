@@ -349,7 +349,31 @@ export class LiveApiClient implements ApiClient {
     if (activity.type !== type || activity.id !== id) throw new Error('Invalid Scouts activity detail.');
     const description = value['description'];
     if (description !== null && typeof description !== 'string') throw new Error('Invalid Scouts activity description.');
-    return { activity, description };
+    const rawKitList = value['kitList'];
+    let kitList: UpcomingScoutsActivityDetail['kitList'] = null;
+    if (rawKitList !== null && rawKitList !== undefined) {
+      if (activity.type !== 'event') throw new Error('Invalid Scouts activity kit list.');
+      const kit = asRecord(rawKitList, 'Scouts kit list');
+      const name = asString(kit['name'], 'kit list name');
+      const instructions = kit['instructions'];
+      if (!name.trim() || (instructions !== null && typeof instructions !== 'string')) {
+        throw new Error('Invalid Scouts kit list.');
+      }
+      const items = asArray(kit['items'], 'Scouts kit list items').map((entry) => {
+        const item = asRecord(entry, 'Scouts kit item');
+        const heading = asString(item['heading'], 'kit item heading');
+        const itemName = asString(item['name'], 'kit item name');
+        const itemDescription = item['description'];
+        const quantity = asNumber(item['quantity'], 'kit item quantity');
+        if (!heading.trim() || !itemName.trim() || (itemDescription !== null && typeof itemDescription !== 'string') ||
+            !Number.isSafeInteger(quantity) || quantity < 1) {
+          throw new Error('Invalid Scouts kit item.');
+        }
+        return { heading, name: itemName, description: itemDescription, quantity };
+      });
+      kitList = { name, instructions, items };
+    }
+    return { activity, description, kitList, kitListUnavailable: activity.type === 'event' && rawKitList === undefined };
   }
 
   async listScoutsFiles(): Promise<ScoutsSectionFile[]> {
