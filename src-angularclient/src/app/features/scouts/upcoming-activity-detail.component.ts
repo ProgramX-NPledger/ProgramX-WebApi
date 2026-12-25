@@ -1,7 +1,8 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideExternalLink } from '@lucide/angular';
+import qrcode from 'qrcode-generator';
 import { api } from '../../core/api';
 import type { UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
@@ -54,7 +55,34 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
               </section>
             }
           </div>
-          <aside class="share-card" aria-labelledby="share-heading"><h2 id="share-heading">Share</h2></aside>
+          <aside class="share-card" aria-labelledby="share-heading">
+            <h2 id="share-heading">Share</h2>
+            <p>Anyone with this link can view this activity.</p>
+            <label for="activity-share-link">Activity link</label>
+            <div class="share-link">
+              <input #shareLink id="activity-share-link" type="text" readonly [value]="shareUrl()" (focus)="shareLink.select()">
+              <button class="btn btn-primary btn-sm" type="button" (click)="copyLink()">Copy</button>
+            </div>
+            @if (copyState() === 'copied') {
+              <p class="share-feedback" role="status">Link copied.</p>
+            } @else if (copyState() === 'error') {
+              <p class="share-feedback" role="alert">Could not copy the link. Select it and copy it manually.</p>
+            }
+            @if (isLocalHost) {
+              <p class="share-feedback">A localhost link only works on this device. Share from the deployed site for others to access.</p>
+            }
+            @if (qrCode(); as qr) {
+              <div class="share-qr">
+                <svg role="img" aria-label="QR code for the activity link" [attr.viewBox]="'0 0 ' + qr.size + ' ' + qr.size" shape-rendering="crispEdges">
+                  <rect [attr.width]="qr.size" [attr.height]="qr.size" fill="#fff"></rect>
+                  <path [attr.d]="qr.path" fill="#000"></path>
+                </svg>
+                <p>Open your phone's camera, point it at the QR code, then tap the link.</p>
+              </div>
+            } @else {
+              <p class="share-feedback" role="alert">The QR code could not be generated. Use the activity link instead.</p>
+            }
+          </aside>
         </div>
       }
     </div>
@@ -67,6 +95,15 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
     .detail-main { display:flex; flex-direction:column; gap:16px; min-width:0; }
     .share-card,.kit-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
     .share-card h2,.kit-card h2 { margin:0; font-size:17px; }
+    .share-card p { margin:10px 0; font-size:13px; line-height:1.45; }
+    .share-card label { display:block; font-size:12px; font-weight:700; margin-bottom:5px; }
+    .share-link { display:flex; gap:6px; min-width:0; }
+    .share-link input { min-width:0; width:100%; border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; background:#f8fafc; color:#172033; font-size:12px; }
+    .share-link button { flex-shrink:0; }
+    .share-card .share-feedback { font-size:12px; }
+    .share-qr { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:16px; }
+    .share-qr svg { display:block; width:128px; height:128px; flex:none; }
+    .share-qr p { flex:1 1 100px; margin:0; }
     .kit-name { margin:6px 0 0; font-weight:700; }
     .kit-instructions,.kit-description { white-space:pre-wrap; overflow-wrap:anywhere; }
     .kit-instructions { margin:10px 0 0; }
@@ -81,6 +118,34 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 })
 export class UpcomingActivityDetailComponent implements OnInit {
   protected readonly activity = signal<UpcomingScoutsActivityDetail | null>(null);
+  protected readonly shareUrl = computed(() => {
+    const item = this.activity()?.activity;
+    if (!item) return '';
+    const path = this.router.serializeUrl(this.router.createUrlTree(
+      ['/scouts/upcoming', item.type, item.id], { queryParams: { service: '1stmarown-scouts' } }));
+    return new URL(path, window.location.origin).href;
+  });
+  protected readonly qrCode = computed(() => {
+    const url = this.shareUrl();
+    if (!url) return null;
+    try {
+      const code = qrcode(0, 'M');
+      code.addData(url, 'Byte');
+      code.make();
+      const count = code.getModuleCount();
+      const parts: string[] = [];
+      for (let row = 0; row < count; row++) {
+        for (let column = 0; column < count; column++) {
+          if (code.isDark(row, column)) parts.push(`M${column + 4} ${row + 4}h1v1h-1z`);
+        }
+      }
+      return { size: count + 8, path: parts.join('') };
+    } catch {
+      return null;
+    }
+  });
+  protected readonly copyState = signal<'idle' | 'copied' | 'error'>('idle');
+  protected readonly isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   protected readonly kitGroups = computed(() => {
     const groups = new Map<string, UpcomingScoutsKitItem[]>();
     for (const item of this.activity()?.kitList?.items ?? []) {
@@ -94,6 +159,7 @@ export class UpcomingActivityDetailComponent implements OnInit {
   protected readonly error = signal('');
   protected readonly retryBlocked = signal(false);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private type: 'meeting' | 'event' | null = null;
   private id = '';
@@ -103,11 +169,24 @@ export class UpcomingActivityDetailComponent implements OnInit {
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => clearTimeout(this.retryTimer));
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      this.copyState.set('idle');
       const type = params.get('type');
       this.type = type === 'meeting' || type === 'event' ? type : null;
       this.id = params.get('id') ?? '';
       void this.load();
     });
+  }
+
+  protected async copyLink(): Promise<void> {
+    const url = this.shareUrl();
+    this.copyState.set('idle');
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable.');
+      await navigator.clipboard.writeText(url);
+      if (!this.destroyRef.destroyed && this.shareUrl() === url) this.copyState.set('copied');
+    } catch {
+      if (!this.destroyRef.destroyed && this.shareUrl() === url) this.copyState.set('error');
+    }
   }
 
   protected async load(): Promise<void> {

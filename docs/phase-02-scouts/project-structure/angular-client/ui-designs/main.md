@@ -1,6 +1,6 @@
 # Main content area
 
-The current upcoming detail page uses the dashboard card, displays the parent-facing OSM description as text, shows an assigned event kit list in a separate card, and has a Share card heading. The additional detail and sharing features described below remain proposed.
+The current upcoming detail page uses the dashboard card, displays the parent-facing OSM description as text, shows an assigned event kit list in a separate card, and provides a copyable public link and locally generated QR code. The additional detail features described below remain proposed.
 
 ## Dashboard display
 
