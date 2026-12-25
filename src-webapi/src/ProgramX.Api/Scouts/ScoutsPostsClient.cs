@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using ProgramX.Contract;
@@ -9,23 +7,27 @@ namespace ProgramX.Api.Scouts;
 
 public interface IScoutsPostsClient
 {
-    Task<ScoutsRssResponse> GetRecentAsync(CancellationToken cancellationToken);
+    Task<ScoutsPostsResult> GetRecentAsync(CancellationToken cancellationToken);
 }
+
+public sealed record ScoutsPostsResult(ScoutsRssResponse Response, bool AllSourcesUnavailable);
 
 public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<ScoutsPostsClient> logger) : IScoutsPostsClient
 {
     private const string Marown = "1st Marown Scouts";
     private const string Bbc = "BBC News";
-    private const string Association = "The Scouts Association";
+    private const string Overseas = "British Scouting Overseas";
+    private const string YouTube = "Scouts UK YouTube";
     private const string MarownUrl = "https://1stmarown.manxscouts.org.uk/feed/";
     private const string BbcUrl = "https://feeds.bbci.co.uk/news/topics/cjx6ypzym3rt/rss.xml";
-    private const string AssociationUrl = "https://www.scouts.org.uk/news";
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private const string OverseasUrl = "https://www.britishscoutingoverseas.org.uk/feed/rss2";
+    private const string YouTubeUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=UCovJo6xMBhr7jkTmkFSTYzA";
+    private static readonly XNamespace Atom = "http://www.w3.org/2005/Atom";
     private readonly SemaphoreSlim gate = new(1, 1);
-    private ScoutsRssResponse? cached;
+    private ScoutsPostsResult? cached;
     private DateTimeOffset cacheUntil;
 
-    public async Task<ScoutsRssResponse> GetRecentAsync(CancellationToken cancellationToken)
+    public async Task<ScoutsPostsResult> GetRecentAsync(CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);
         try
@@ -37,15 +39,17 @@ public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<Scouts
             var sources = await Task.WhenAll(
                 LoadAsync(Marown, () => LoadRssAsync(client, MarownUrl, Marown, ["1stmarown.manxscouts.org.uk"], cancellationToken), cancellationToken),
                 LoadAsync(Bbc, () => LoadRssAsync(client, BbcUrl, Bbc, ["www.bbc.co.uk", "bbc.co.uk", "www.bbc.com", "bbc.com"], cancellationToken), cancellationToken),
-                LoadAsync(Association, () => LoadAssociationAsync(client, cancellationToken), cancellationToken));
-            var result = new ScoutsRssResponse(
+                LoadAsync(Overseas, () => LoadRssAsync(client, OverseasUrl, Overseas, ["www.britishscoutingoverseas.org.uk"], cancellationToken), cancellationToken),
+                LoadAsync(YouTube, () => LoadYouTubeAsync(client, cancellationToken), cancellationToken));
+            var response = new ScoutsRssResponse(
                 sources.Where(x => x.Items is not null).SelectMany(x => x.Items!)
                     .OrderByDescending(x => x.Published)
                     .ThenBy(x => x.Source, StringComparer.Ordinal)
                     .ThenBy(x => x.Title, StringComparer.Ordinal)
                     .Take(10).ToArray(),
                 sources.Where(x => x.Items is null).Select(x => x.Name).ToArray());
-            if (result.UnavailableSources.Count < sources.Length)
+            var result = new ScoutsPostsResult(response, sources.All(x => x.Items is null));
+            if (!result.AllSourcesUnavailable)
             {
                 cached = result;
                 cacheUntil = DateTimeOffset.UtcNow.AddMinutes(2);
@@ -65,8 +69,7 @@ public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<Scouts
         {
             return (source, await load());
         }
-        catch (Exception exception) when (exception is HttpRequestException or XmlException or JsonException or
-                                           InvalidDataException or RegexMatchTimeoutException ||
+        catch (Exception exception) when (exception is HttpRequestException or XmlException or InvalidDataException ||
                                            exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("Recent posts source {Source} unavailable ({Reason}; upstream status {StatusCode}).",
@@ -78,15 +81,7 @@ public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<Scouts
     private static async Task<IReadOnlyList<ScoutsRssPostDto>> LoadRssAsync(HttpClient client, string url, string source,
         string[] allowedHosts, CancellationToken cancellationToken)
     {
-        var xml = await client.GetStringAsync(url, cancellationToken);
-        using var input = new StringReader(xml);
-        using var reader = XmlReader.Create(input, new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null,
-            MaxCharactersInDocument = 4 * 1024 * 1024
-        });
-        var document = XDocument.Load(reader);
+        var document = await LoadFeedAsync(client, url, source == Overseas, cancellationToken);
         var channel = document.Root?.Element("channel") ?? throw new InvalidDataException("RSS channel missing.");
         var posts = new List<ScoutsRssPostDto>();
         foreach (var item in channel.Elements("item"))
@@ -101,50 +96,42 @@ public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<Scouts
         return posts;
     }
 
-    private static async Task<IReadOnlyList<ScoutsRssPostDto>> LoadAssociationAsync(HttpClient client, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<ScoutsRssPostDto>> LoadYouTubeAsync(HttpClient client, CancellationToken cancellationToken)
     {
-        var html = await client.GetStringAsync(AssociationUrl, cancellationToken);
-        var scripts = Regex.Matches(html,
-            """<script\b(?=[^>]*\btype\s*=\s*["']application/ld\+json["'])[^>]*>(?<json>.*?)</script\s*>""",
-            RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant, RegexTimeout);
+        var document = await LoadFeedAsync(client, YouTubeUrl, false, cancellationToken);
+        if (document.Root?.Name != Atom + "feed")
+            throw new InvalidDataException("Atom feed missing.");
         var posts = new List<ScoutsRssPostDto>();
-        foreach (Match script in scripts)
+        foreach (var entry in document.Root.Elements(Atom + "entry"))
         {
-            using var document = JsonDocument.Parse(script.Groups["json"].Value);
-            AddArticles(document.RootElement, posts);
+            var title = ValidTitle((string?)entry.Element(Atom + "title"));
+            var link = entry.Elements(Atom + "link").FirstOrDefault(x => (string?)x.Attribute("rel") == "alternate");
+            var url = ValidLink((string?)link?.Attribute("href"), "www.youtube.com", "youtube.com");
+            if (!DateTimeOffset.TryParse((string?)entry.Element(Atom + "published"), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal, out var published))
+                throw new InvalidDataException("Invalid Atom date.");
+            posts.Add(new ScoutsRssPostDto(YouTube, title, published, url, "published"));
         }
-        if (posts.Count == 0)
-            throw new InvalidDataException("Scouts news articles not found.");
         return posts;
     }
 
-    private static void AddArticles(JsonElement element, List<ScoutsRssPostDto> posts)
+    private static async Task<XDocument> LoadFeedAsync(HttpClient client, string url, bool identifyClient, CancellationToken cancellationToken)
     {
-        if (element.ValueKind == JsonValueKind.Array)
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (identifyClient)
+            request.Headers.UserAgent.ParseAdd("ProgramX/1.0");
+        using var response = await client.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var xml = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var input = new StringReader(xml);
+        using var reader = XmlReader.Create(input, new XmlReaderSettings
         {
-            foreach (var child in element.EnumerateArray())
-                AddArticles(child, posts);
-        }
-        else if (element.ValueKind == JsonValueKind.Object)
-        {
-            if (element.TryGetProperty("@type", out var type) && type.ValueKind == JsonValueKind.String &&
-                type.GetString() is "NewsArticle" or "Article" or "BlogPosting")
-            {
-                var title = ValidTitle(StringProperty(element, "headline") ?? StringProperty(element, "name"));
-                var link = ValidLink(StringProperty(element, "url") ?? StringProperty(element, "@id"), "www.scouts.org.uk", "scouts.org.uk");
-                if (!DateTimeOffset.TryParse(StringProperty(element, "datePublished"), CultureInfo.InvariantCulture,
-                        DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal, out var published))
-                    throw new InvalidDataException("Invalid Scouts news date.");
-                posts.Add(new ScoutsRssPostDto(Association, title, published, link, "published"));
-            }
-            foreach (var property in element.EnumerateObject())
-                if (property.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
-                    AddArticles(property.Value, posts);
-        }
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = 4 * 1024 * 1024
+        });
+        return XDocument.Load(reader);
     }
-
-    private static string? StringProperty(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static string ValidTitle(string? title)
     {

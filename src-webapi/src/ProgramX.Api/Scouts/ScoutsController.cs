@@ -153,9 +153,9 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
     {
         Response.Headers.CacheControl = "no-store";
         var result = await posts.GetRecentAsync(cancellationToken);
-        if (result.UnavailableSources.Count == 3)
+        if (result.AllSourcesUnavailable)
             return Error(StatusCodes.Status503ServiceUnavailable, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Recent posts are unavailable.");
-        return Ok(result);
+        return Ok(result.Response);
     }
 
     private static bool IsActivityType(string type) =>

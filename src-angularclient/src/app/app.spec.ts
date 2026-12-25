@@ -303,7 +303,8 @@ describe('App', () => {
       items: [
         { source: '1st Marown Scouts', title: 'Local post', published: '2026-01-03T12:00:00Z', url: 'https://example.test/local', dateKind: 'published' },
         { source: 'BBC News', title: 'BBC story', published: '2026-01-02T10:00:00Z', url: 'https://www.bbc.co.uk/news/articles/example', dateKind: 'published' },
-        { source: 'The Scouts Association', title: 'National news', published: '2026-01-01T10:00:00Z', url: 'https://www.scouts.org.uk/news', dateKind: 'published' }
+        { source: 'British Scouting Overseas', title: 'Overseas news', published: '2026-01-01T10:00:00Z', url: 'https://www.britishscoutingoverseas.org.uk/news/example', dateKind: 'published' },
+        { source: 'Scouts UK YouTube', title: 'Scout video', published: '2025-12-31T10:00:00Z', url: 'https://www.youtube.com/watch?v=example', dateKind: 'published' }
       ],
       unavailableSources: []
     });
@@ -315,10 +316,13 @@ describe('App', () => {
     fixture.detectChanges();
 
     const posts = (fixture.nativeElement as HTMLElement).querySelectorAll('.rss-post');
-    expect(posts).toHaveLength(3);
+    expect(posts).toHaveLength(4);
     expect(posts[0].querySelector('.rss-source')).not.toBeNull();
     expect(posts[1].querySelector('.rss-source.bbc')?.textContent).toContain('BBC News');
-    expect(posts[2].querySelector('.rss-source.association')).not.toBeNull();
+    expect(posts[2].querySelector('.rss-source.overseas')?.textContent).toContain('British Scouting Overseas');
+    expect(posts[2].querySelector('a')?.getAttribute('href')).toBe('https://www.britishscoutingoverseas.org.uk/news/example');
+    expect(posts[3].querySelector('.rss-source.yt')?.textContent).toContain('Scouts UK YouTube');
+    expect(posts[3].querySelector('a')?.getAttribute('href')).toBe('https://www.youtube.com/watch?v=example');
     expect(posts[1].querySelector('time')?.textContent).toContain('2 Jan 2026, 10:00');
     expect(posts[1].querySelector('a')?.getAttribute('href')).toBe('https://www.bbc.co.uk/news/articles/example');
     expect(posts[1].querySelector('a')?.getAttribute('rel')).toContain('noopener');
@@ -328,7 +332,7 @@ describe('App', () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
-    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: ['The Scouts Association'] });
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: ['British Scouting Overseas'] });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -337,7 +341,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect((fixture.nativeElement as HTMLElement).querySelector('.rss-warning')?.textContent)
-      .toContain('The Scouts Association');
+      .toContain('British Scouting Overseas');
   });
 
   it('shows activity card dates, times, helper banners and placeholder details', async () => {
