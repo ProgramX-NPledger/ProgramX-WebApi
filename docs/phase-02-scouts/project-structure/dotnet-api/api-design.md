@@ -7,7 +7,7 @@
 
 ## Scouts API
 
-The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. The Files panel reads the section attachment manifest and downloads files on demand. ProgramX is the only API client of OSM; the dashboard temporarily loads a supplied background image from OSM's CDN. Older detail and attachment routes remain fixture-backed; the detailed design below remains proposed.
+The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. The Files panel reads the section attachment manifest and downloads files on demand. ProgramX is the only API client of OSM. Older detail and attachment routes remain fixture-backed; the detailed design below remains proposed.
 
 The section owner has approved publishing all files returned by the configured section's root manifest, including any not visible to a parent. OSM does not provide a visibility flag in the observed response: the section owner must keep this file area suitable for public access. Folder traversal is not supported; an unrecognized manifest entry is reported as unavailable rather than silently omitted. OAuth access to this endpoint and its required scopes have not yet been verified; authorization failures are reported as unavailable, not as an empty list. Downloads recheck the current manifest, are limited to 25 MiB, and are served as attachments with `nosniff`. ProgramX does not persist the files.
 
