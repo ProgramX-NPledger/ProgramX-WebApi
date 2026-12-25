@@ -15,9 +15,10 @@ public interface IScoutsPostsClient
 public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<ScoutsPostsClient> logger) : IScoutsPostsClient
 {
     private const string Marown = "1st Marown Scouts";
-    private const string Manx = "Manx Scouts";
+    private const string Bbc = "BBC News";
     private const string Association = "The Scouts Association";
-    private const string ManxUrl = "https://scouts.im/events";
+    private const string MarownUrl = "https://1stmarown.manxscouts.org.uk/feed/";
+    private const string BbcUrl = "https://feeds.bbci.co.uk/news/topics/cjx6ypzym3rt/rss.xml";
     private const string AssociationUrl = "https://www.scouts.org.uk/news";
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -34,8 +35,8 @@ public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<Scouts
 
             var client = clients.CreateClient("scouts-posts");
             var sources = await Task.WhenAll(
-                LoadAsync(Marown, () => LoadMarownAsync(client, cancellationToken), cancellationToken),
-                LoadAsync(Manx, () => LoadManxAsync(client, cancellationToken), cancellationToken),
+                LoadAsync(Marown, () => LoadRssAsync(client, MarownUrl, Marown, ["1stmarown.manxscouts.org.uk"], cancellationToken), cancellationToken),
+                LoadAsync(Bbc, () => LoadRssAsync(client, BbcUrl, Bbc, ["www.bbc.co.uk", "bbc.co.uk", "www.bbc.com", "bbc.com"], cancellationToken), cancellationToken),
                 LoadAsync(Association, () => LoadAssociationAsync(client, cancellationToken), cancellationToken));
             var result = new ScoutsRssResponse(
                 sources.Where(x => x.Items is not null).SelectMany(x => x.Items!)
@@ -74,9 +75,10 @@ public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<Scouts
         }
     }
 
-    private static async Task<IReadOnlyList<ScoutsRssPostDto>> LoadMarownAsync(HttpClient client, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<ScoutsRssPostDto>> LoadRssAsync(HttpClient client, string url, string source,
+        string[] allowedHosts, CancellationToken cancellationToken)
     {
-        var xml = await client.GetStringAsync("https://1stmarown.manxscouts.org.uk/feed/", cancellationToken);
+        var xml = await client.GetStringAsync(url, cancellationToken);
         using var input = new StringReader(xml);
         using var reader = XmlReader.Create(input, new XmlReaderSettings
         {
@@ -90,37 +92,11 @@ public sealed class ScoutsPostsClient(IHttpClientFactory clients, ILogger<Scouts
         foreach (var item in channel.Elements("item"))
         {
             var title = ValidTitle((string?)item.Element("title"));
-            var link = ValidLink((string?)item.Element("link"), "1stmarown.manxscouts.org.uk");
+            var link = ValidLink((string?)item.Element("link"), allowedHosts);
             if (!DateTimeOffset.TryParse((string?)item.Element("pubDate"), CultureInfo.InvariantCulture,
                     DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal, out var published))
                 throw new InvalidDataException("Invalid RSS date.");
-            posts.Add(new ScoutsRssPostDto(Marown, title, published, link, "published"));
-        }
-        return posts;
-    }
-
-    private static async Task<IReadOnlyList<ScoutsRssPostDto>> LoadManxAsync(HttpClient client, CancellationToken cancellationToken)
-    {
-        var html = await client.GetStringAsync(ManxUrl, cancellationToken);
-        var asset = Regex.Match(html, """\bsrc\s*=\s*["'](?<path>/assets/index-[A-Za-z0-9_-]+\.js)["']""",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
-        if (!asset.Success)
-            throw new InvalidDataException("Manx event script not found.");
-        var script = await client.GetStringAsync(new Uri(new Uri(ManxUrl), asset.Groups["path"].Value), cancellationToken);
-        var matches = Regex.Matches(script,
-            """title:"(?<title>(?:\\.|[^"\\])*)",date:"(?:\\.|[^"\\])*",isoDate:"(?<date>\d{4}-\d{2}-\d{2})\x22""",
-            RegexOptions.CultureInvariant, RegexTimeout);
-        if (matches.Count == 0)
-            throw new InvalidDataException("Manx event data not found.");
-        var posts = new List<ScoutsRssPostDto>();
-        foreach (Match match in matches)
-        {
-            var title = ValidTitle(JsonSerializer.Deserialize<string>($"\"{match.Groups["title"].Value}\""));
-            if (!DateOnly.TryParseExact(match.Groups["date"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var date))
-                throw new InvalidDataException("Invalid Manx event date.");
-            posts.Add(new ScoutsRssPostDto(Manx, title, new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
-                ManxUrl, "event"));
+            posts.Add(new ScoutsRssPostDto(source, title, published, link, "published"));
         }
         return posts;
     }

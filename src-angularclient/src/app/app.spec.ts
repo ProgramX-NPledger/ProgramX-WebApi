@@ -295,14 +295,14 @@ describe('App', () => {
     }
   });
 
-  it('shows linked recent posts with source colours and event dates', async () => {
+  it('shows linked recent posts with source colours and publication dates', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({
       items: [
         { source: '1st Marown Scouts', title: 'Local post', published: '2026-01-03T12:00:00Z', url: 'https://example.test/local', dateKind: 'published' },
-        { source: 'Manx Scouts', title: 'Island event', published: '2026-01-02T00:00:00Z', url: 'https://scouts.im/events', dateKind: 'event' },
+        { source: 'BBC News', title: 'BBC story', published: '2026-01-02T10:00:00Z', url: 'https://www.bbc.co.uk/news/articles/example', dateKind: 'published' },
         { source: 'The Scouts Association', title: 'National news', published: '2026-01-01T10:00:00Z', url: 'https://www.scouts.org.uk/news', dateKind: 'published' }
       ],
       unavailableSources: []
@@ -317,11 +317,10 @@ describe('App', () => {
     const posts = (fixture.nativeElement as HTMLElement).querySelectorAll('.rss-post');
     expect(posts).toHaveLength(3);
     expect(posts[0].querySelector('.rss-source')).not.toBeNull();
-    expect(posts[1].querySelector('.rss-source.manx')).not.toBeNull();
+    expect(posts[1].querySelector('.rss-source.bbc')?.textContent).toContain('BBC News');
     expect(posts[2].querySelector('.rss-source.association')).not.toBeNull();
-    expect(posts[1].querySelector('time')?.textContent).toContain('Event: 2 Jan 2026');
-    expect(posts[1].querySelector('time')?.textContent).not.toContain('00:00');
-    expect(posts[1].querySelector('a')?.getAttribute('href')).toBe('https://scouts.im/events');
+    expect(posts[1].querySelector('time')?.textContent).toContain('2 Jan 2026, 10:00');
+    expect(posts[1].querySelector('a')?.getAttribute('href')).toBe('https://www.bbc.co.uk/news/articles/example');
     expect(posts[1].querySelector('a')?.getAttribute('rel')).toContain('noopener');
   });
 

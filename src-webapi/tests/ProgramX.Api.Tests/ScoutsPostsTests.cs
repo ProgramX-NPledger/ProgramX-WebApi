@@ -20,8 +20,8 @@ public sealed class ScoutsPostsTests
         var handler = new StubHandler(uri => uri.Host switch
         {
             "1stmarown.manxscouts.org.uk" => Ok($"<rss><channel>{items}</channel></rss>"),
-            "scouts.im" when uri.AbsolutePath == "/events" => Ok("""<script type="module" src="/assets/index-test.js"></script>"""),
-            "scouts.im" => Ok("""const events=[{title:"Manx event",date:"Saturday",isoDate:"2026-02-01"}];"""),
+            "feeds.bbci.co.uk" when uri.AbsolutePath == "/news/topics/cjx6ypzym3rt/rss.xml" =>
+                Ok("""<rss><channel><item><title><![CDATA[BBC story]]></title><link>https://www.bbc.co.uk/news/articles/example?at_medium=RSS&amp;at_campaign=rss</link><pubDate>Sun, 01 Feb 2026 10:00:00 GMT</pubDate></item></channel></rss>"""),
             _ => Ok("""<script type="application/ld+json">{"@type":"NewsArticle","headline":"National news","datePublished":"2026-03-01T10:00:00Z","url":"https://www.scouts.org.uk/news/article"}</script>""")
         });
         var client = CreateClient(handler);
@@ -31,13 +31,14 @@ public sealed class ScoutsPostsTests
         Assert.That(result.UnavailableSources, Is.Empty);
         Assert.That(result.Items, Has.Count.EqualTo(10));
         Assert.That(result.Items[0].Title, Is.EqualTo("National news"));
-        Assert.That(result.Items[1].Title, Is.EqualTo("Manx event"));
-        Assert.That(result.Items[1].DateKind, Is.EqualTo("event"));
-        Assert.That(result.Items[1].Url, Is.EqualTo("https://scouts.im/events"));
+        Assert.That(result.Items[1].Title, Is.EqualTo("BBC story"));
+        Assert.That(result.Items[1].Source, Is.EqualTo("BBC News"));
+        Assert.That(result.Items[1].DateKind, Is.EqualTo("published"));
+        Assert.That(result.Items[1].Url, Is.EqualTo("https://www.bbc.co.uk/news/articles/example?at_medium=RSS&at_campaign=rss"));
         Assert.That(result.Items.Select(x => x.Published), Is.Ordered.Descending);
         Assert.That(result.Items[^1].Title, Is.EqualTo("Post 4"));
         await client.GetRecentAsync(CancellationToken.None);
-        Assert.That(handler.Count, Is.EqualTo(4));
+        Assert.That(handler.Count, Is.EqualTo(3));
     }
 
     [Test]
@@ -46,14 +47,14 @@ public sealed class ScoutsPostsTests
         var handler = new StubHandler(uri => uri.Host switch
         {
             "1stmarown.manxscouts.org.uk" => Ok("""<rss><channel><item><title>Post</title><link>https://1stmarown.manxscouts.org.uk/post</link><pubDate>01 Jan 2026 10:00:00 GMT</pubDate></item></channel></rss>"""),
-            "scouts.im" => Ok("<html>Unsupported format</html>"),
+            "feeds.bbci.co.uk" => new HttpResponseMessage(HttpStatusCode.Forbidden),
             _ => new HttpResponseMessage(HttpStatusCode.Forbidden)
         });
 
         var result = await CreateClient(handler).GetRecentAsync(CancellationToken.None);
 
         Assert.That(result.Items.Select(x => x.Title), Is.EqualTo(new[] { "Post" }));
-        Assert.That(result.UnavailableSources, Is.EqualTo(new[] { "Manx Scouts", "The Scouts Association" }));
+        Assert.That(result.UnavailableSources, Is.EqualTo(new[] { "BBC News", "The Scouts Association" }));
     }
 
     [Test]
@@ -62,7 +63,7 @@ public sealed class ScoutsPostsTests
         var handler = new StubHandler(uri => uri.Host switch
         {
             "1stmarown.manxscouts.org.uk" => Ok("""<!DOCTYPE rss [<!ENTITY x "test">]><rss><channel/></rss>"""),
-            "scouts.im" => Ok("<html>Unsupported format</html>"),
+            "feeds.bbci.co.uk" => Ok("""<rss><channel><item><title>Unsafe</title><link>https://evil.example/</link><pubDate>Sun, 01 Feb 2026 10:00:00 GMT</pubDate></item></channel></rss>"""),
             _ => Ok("""<script type="application/ld+json">{"@type":"NewsArticle","headline":"News","datePublished":"2026-03-01","url":"javascript:alert(1)"}</script>""")
         });
 
