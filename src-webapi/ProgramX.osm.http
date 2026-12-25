@@ -17,6 +17,12 @@ GET {{baseUrl}}/api/scouts/upcoming/meeting/10
 ### An unknown upcoming activity
 GET {{baseUrl}}/api/scouts/upcoming/event/99999999999999999999
 
+### Preview an upcoming meeting for sharing (replace the ID with an upcoming meeting)
+GET {{baseUrl}}/api/scouts/share/meeting/10?origin=http%3A%2F%2Flocalhost%3A4200
+
+### Reject an unconfigured frontend origin
+GET {{baseUrl}}/api/scouts/share/meeting/10?origin=https%3A%2F%2Fexample.invalid
+
 ### Retrieve configured section files
 GET {{baseUrl}}/api/scouts/files
 

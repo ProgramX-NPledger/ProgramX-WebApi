@@ -1,6 +1,6 @@
 # Main content area
 
-The current upcoming detail page uses the dashboard card, displays the parent-facing OSM description as text, shows an assigned event kit list in a separate card, and provides a copyable public link and locally generated QR code. The additional detail features described below remain proposed.
+The current upcoming detail page uses the dashboard card, displays the parent-facing OSM description as text, shows an assigned event kit list in a separate card, and provides a copyable public link and locally generated QR code. Its WhatsApp button pre-fills the activity title, date, time and a public preview link. The preview link serves Open Graph metadata before opening the detail page; WhatsApp controls whether and when it displays the preview. The additional detail features described below remain proposed.
 
 ## Dashboard display
 

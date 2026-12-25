@@ -107,6 +107,8 @@ Press `Ctrl+C` in each application terminal to stop it. The SQL container is for
 
 The Scouts dashboard requests upcoming meetings and events across available current and future terms from OSM for section `54338`, earliest date first. Titles, dates, times, helper status, parent-facing descriptions and assigned event kit lists are **public**, including for guests; there is no automatic restriction or review filter. The section owner must remove restricted or personal content from OSM before it appears. Today's activities are included; unavailable times are marked as such. Meeting details are requested when the programme summary omits a start time. Cards use example tags; their detail pages show the parent-facing description as text. Event detail responses from OSM may contain member information, which is not returned or logged. OSM's unofficial API and its future-term coverage require live verification.
 
+The detail page's WhatsApp button shares a public API preview link in a friendly message with the activity title, date and time. The preview and destination URLs include `service=1stmarown-scouts&src=whatsapp&typ=vanilla`. The API serves Open Graph metadata and the Scouts logo, then opens the detail page for visitors. The frontend origin must be listed in `Frontend:Origins`, and both the API and frontend must be publicly reachable. WhatsApp controls preview display and caching; the separately copyable direct link and QR code do not provide activity-specific previews.
+
 Recent posts combine up to 10 items from the 1st Marown, BBC News Scouts, British Scouting Overseas and Scouts UK YouTube feeds. Source failures are logged and shown on the dashboard.
 
 To configure authorization:

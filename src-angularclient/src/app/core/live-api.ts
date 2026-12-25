@@ -21,7 +21,7 @@ import type {
 
 // config.js (overwritten at deploy time) sets the absolute API origin; defaults to the dev proxy.
 const configuredApiOrigin = (globalThis as { programxApiOrigin?: string }).programxApiOrigin ?? '';
-const apiBaseUrl = `${configuredApiOrigin.replace(/\/+$/, '')}/api`;
+export const apiBaseUrl = `${configuredApiOrigin.replace(/\/+$/, '')}/api`;
 const accessTokenStorageKey = 'programx.accessToken';
 
 interface AccountDto {

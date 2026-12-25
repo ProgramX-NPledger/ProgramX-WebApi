@@ -468,8 +468,8 @@ describe('App', () => {
   it('shares a clean activity link and generates a scannable QR code', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getUpcomingScoutsActivity').mockImplementation(async (type, id) => ({
-      activity: { id, type, title: 'Camp', date: '2099-01-01', startTime: null,
-        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      activity: { id, type, title: 'Camp', date: '2099-01-01', startTime: type === 'meeting' ? '18:30' : null,
+        endTime: type === 'meeting' ? '20:00' : null, needsHelpers: null, badges: null, durationDays: null },
       description: null, kitList: null
     }));
     const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
@@ -489,6 +489,21 @@ describe('App', () => {
       expect(root.querySelector('.share-card')?.textContent).toContain('share this link with anyone');
       expect(input.readOnly).toBe(true);
       expect(input.value).toBe(url);
+      const whatsApp = new URL(root.querySelector<HTMLAnchorElement>('.whatsapp-share')!.href);
+      expect(root.querySelector('.whatsapp-share svg')?.getAttribute('aria-hidden')).toBe('true');
+      expect(whatsApp.origin).toBe('https://wa.me');
+      const message = whatsApp.searchParams.get('text')!;
+      const lines = message.split('\n');
+      expect(lines[0]).toBe('Our next event is *"Camp"* on *1 January 2099, time to be confirmed*.');
+      expect(lines[1]).toMatch(/^You can find more details about this event by visiting https?:\/\//);
+      expect(lines[2]).toBe('');
+      expect(lines[3]).toBe('We look forward to seeing your Scout!');
+      const preview = new URL(lines[1].replace('You can find more details about this event by visiting ', ''));
+      expect(preview.pathname).toBe('/api/scouts/share/event/20');
+      expect(preview.searchParams.get('origin')).toBe(window.location.origin);
+      expect(preview.searchParams.get('service')).toBe('1stmarown-scouts');
+      expect(preview.searchParams.get('src')).toBe('whatsapp');
+      expect(preview.searchParams.get('typ')).toBe('vanilla');
       const svg = root.querySelector<SVGElement>('.share-qr svg')!;
       const size = Number(svg.getAttribute('viewBox')!.split(' ')[2]);
       const scale = 4;
@@ -523,6 +538,10 @@ describe('App', () => {
       fixture.detectChanges();
       expect(root.querySelector<HTMLInputElement>('#activity-share-link')?.value)
         .toBe(`${window.location.origin}/scouts/upcoming/meeting/21?service=1stmarown-scouts`);
+      const meetingMessage = new URL(root.querySelector<HTMLAnchorElement>('.whatsapp-share')!.href).searchParams.get('text')!;
+      expect(meetingMessage).toContain('Our next meeting is *"Camp"* on *1 January 2099 18:30 – 20:00*.');
+      expect(meetingMessage).toContain('You can find more details about this meeting by visiting ');
+      expect(meetingMessage).toContain('/api/scouts/share/meeting/21');
       expect(root.querySelector('.share-card [role="alert"]')).toBeNull();
     } finally {
       if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);

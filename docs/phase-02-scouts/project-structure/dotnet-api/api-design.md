@@ -9,6 +9,8 @@
 
 The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. Upcoming detail pages also retrieve the parent-facing meeting or event description and any event kit list. Kit items are restricted to the event's assigned collection; other collections are not returned. The OSM event summary can contain member records, which are processed transiently and never returned or logged. The Files panel reads the section attachment manifest and downloads files on demand. ProgramX is the only API client of OSM. Older activity and attachment routes remain fixture-backed; the detailed design below remains proposed.
 
+`GET /api/scouts/share/{type}/{id}?origin={frontend-origin}` serves public Open Graph metadata for an upcoming activity and opens its detail page in browsers. The origin must match `Frontend:Origins`; only the title, date and time appear in the preview. Preview links require a publicly reachable API and frontend. WhatsApp may cache previews or decline to display them.
+
 The section owner has approved publishing all files returned by the configured section's root manifest, including any not visible to a parent. OSM does not provide a visibility flag in the observed response: the section owner must keep this file area suitable for public access. Folder traversal is not supported; an unrecognized manifest entry is reported as unavailable rather than silently omitted. OAuth access to this endpoint and its required scopes have not yet been verified; authorization failures are reported as unavailable, not as an empty list. Downloads recheck the current manifest, are limited to 25 MiB, and are served as attachments with `nosniff`. ProgramX does not persist the files.
 
 ```mermaid

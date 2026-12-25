@@ -5,7 +5,7 @@ import { LucideExternalLink } from '@lucide/angular';
 import qrcode from 'qrcode-generator';
 import { api } from '../../core/api';
 import type { UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
-import { ApiRequestError } from '../../core/live-api';
+import { apiBaseUrl, ApiRequestError } from '../../core/live-api';
 import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 
 @Component({
@@ -63,6 +63,12 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
               <input #shareLink id="activity-share-link" type="text" readonly [value]="shareUrl()" (focus)="shareLink.select()">
               <button class="btn btn-primary btn-sm" type="button" (click)="copyLink()">Copy</button>
             </div>
+            <a class="btn btn-primary btn-sm whatsapp-share" [href]="whatsAppUrl()" target="_blank" rel="noopener noreferrer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"></path>
+              </svg>
+              Share on WhatsApp
+            </a>
             @if (copyState() === 'copied') {
               <p class="share-feedback" role="status">Link copied.</p>
             } @else if (copyState() === 'error') {
@@ -100,6 +106,7 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
     .share-link { display:flex; gap:6px; min-width:0; }
     .share-link input { min-width:0; width:100%; border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; background:#f8fafc; color:#172033; font-size:12px; }
     .share-link button { flex-shrink:0; }
+    .whatsapp-share { margin-top:12px; }
     .share-card .share-feedback { font-size:12px; }
     .share-qr { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:16px; }
     .share-qr svg { display:block; width:128px; height:128px; flex:none; }
@@ -124,6 +131,21 @@ export class UpcomingActivityDetailComponent implements OnInit {
     const path = this.router.serializeUrl(this.router.createUrlTree(
       ['/scouts/upcoming', item.type, item.id], { queryParams: { service: '1stmarown-scouts' } }));
     return new URL(path, window.location.origin).href;
+  });
+  protected readonly whatsAppUrl = computed(() => {
+    const item = this.activity()?.activity;
+    if (!item) return '';
+    const preview = new URL(`${apiBaseUrl}/scouts/share/${item.type}/${encodeURIComponent(item.id)}`, window.location.origin);
+    preview.searchParams.set('service', '1stmarown-scouts');
+    preview.searchParams.set('src', 'whatsapp');
+    preview.searchParams.set('typ', 'vanilla');
+    preview.searchParams.set('origin', window.location.origin);
+    const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(item.date));
+    const time = item.startTime ? ` ${item.startTime}${item.endTime ? ` – ${item.endTime}` : ''}` : ', time to be confirmed';
+    const message = `Our next ${item.type} is *"${item.title}"* on *${date}${time}*.\n` +
+      `You can find more details about this ${item.type} by visiting ${preview.href}\n\n` +
+      'We look forward to seeing your Scout!';
+    return `https://wa.me/?text=${encodeURIComponent(message)}`;
   });
   protected readonly qrCode = computed(() => {
     const url = this.shareUrl();
