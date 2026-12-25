@@ -7,7 +7,9 @@
 
 ## Scouts API
 
-The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. ProgramX is the only API client of OSM; the dashboard temporarily loads a supplied background image from OSM's CDN. Older detail and attachment routes remain fixture-backed; the detailed design below remains proposed.
+The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. The Files panel reads the section attachment manifest and downloads files on demand. ProgramX is the only API client of OSM; the dashboard temporarily loads a supplied background image from OSM's CDN. Older detail and attachment routes remain fixture-backed; the detailed design below remains proposed.
+
+The section owner has approved publishing all files returned by the configured section's root manifest, including any not visible to a parent. OSM does not provide a visibility flag in the observed response: the section owner must keep this file area suitable for public access. Folder traversal is not supported; an unrecognized manifest entry is reported as unavailable rather than silently omitted. OAuth access to this endpoint and its required scopes have not yet been verified; authorization failures are reported as unavailable, not as an empty list. Downloads recheck the current manifest, are limited to 25 MiB, and are served as attachments with `nosniff`. ProgramX does not persist the files.
 
 ```mermaid
 flowchart LR
@@ -17,7 +19,7 @@ flowchart LR
 
 ### Authentication
 
-An administrator initiates OAuth authorization-code flow with `section:event:read section:programme:read`. The callback checks browser-bound, single-use state, exchanges the code and stores access and refresh tokens encrypted in SQL. Data-protection keys are stored in the same SQL database without separate key encryption, so database access and backups must be protected. Refresh is serialized across API instances; a failed refresh requires reauthorization. The admin-only verification endpoint never returns tokens. See the [setup instructions](../../../../README.md#osm-authentication).
+An administrator initiates OAuth authorization-code flow with configurable `Osm:Scopes`, defaulting to `section:event:read section:programme:read section:member:read section:badge:read`. Member scope permits access to personal details and must be requested only as needed; the applicability of member and badge scopes to section files is unverified. Scope changes require reauthorization. The callback checks browser-bound, single-use state, exchanges the code and stores access and refresh tokens encrypted in SQL. Data-protection keys are stored in the same SQL database without separate key encryption, so database access and backups must be protected. Refresh is serialized across API instances; a failed refresh requires reauthorization. The admin-only verification endpoint never returns tokens. See the [setup instructions](../../../../README.md#osm-authentication).
 
 ### OSM integration boundary
 
@@ -45,6 +47,8 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | `GET /api/scouts/activities` | List accessible meetings and events, newest start first. | `200` with `{ "items": [...], "offset": 0, "limit": 20, "hasMore": false }` |
 | `GET /api/scouts/activities/{type}/{id}` | Get one accessible meeting or event. `type` is `meeting` or `event`. | `200` with one activity |
 | `GET /api/scouts/activities/{type}/{id}/attachments/{attachmentId}` | Download an approved attachment belonging to that activity. | `200` file stream |
+| `GET /api/scouts/files` | List configured section files. | `200` array of file metadata |
+| `GET /api/scouts/files/{id}` | Download a file currently present in the configured section manifest. | `200` attachment |
 
 Recent post items contain `source`, `title`, `published`, `url` and `dateKind` (`published` or `event`). Manx event dates are represented at midnight UTC for ordering and displayed as dates only. Results are cached in memory for two minutes; source errors are logged and included in `unavailableSources`.
 

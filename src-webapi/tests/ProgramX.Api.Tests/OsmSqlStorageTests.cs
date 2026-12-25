@@ -133,8 +133,13 @@ public sealed class OsmSqlStorageTests
         var parameters = QueryHelpers.ParseQuery(new Uri(redirect.Url!).Query);
         Assert.That(parameters["state"].ToString(), Is.EqualTo(state));
         Assert.That(parameters["redirect_uri"].ToString(), Is.EqualTo("https://example.test/api/admin/osm/callback"));
-        Assert.That(parameters["scope"].ToString(), Is.EqualTo("section:event:read section:programme:read"));
+        Assert.That(parameters["scope"].ToString(), Is.EqualTo("section:event:read section:programme:read section:member:read section:badge:read"));
         Assert.That(controller.Response.Headers.SetCookie.ToString(), Does.Contain("secure").IgnoreCase.And.Contain("httponly").IgnoreCase);
+        services.GetRequiredService<IConfiguration>()["Osm:Scopes"] = "section:event:read section:administration:read";
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        redirect = (RedirectResult)await controller.Launch(state, CancellationToken.None);
+        parameters = QueryHelpers.ParseQuery(new Uri(redirect.Url!).Query);
+        Assert.That(parameters["scope"].ToString(), Is.EqualTo("section:event:read section:administration:read"));
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         controller.Request.Headers.Cookie = $"__Secure-ProgramXOsm={state}";
         Assert.That(await controller.Callback(state, "synthetic-code", CancellationToken.None), Is.TypeOf<ContentResult>());

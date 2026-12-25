@@ -7,6 +7,7 @@ import { LiveApiClient } from './core/live-api';
 
 describe('App', () => {
   beforeEach(async () => {
+    vi.spyOn(api, 'listScoutsFiles').mockRejectedValue(new Error('Files unavailable'));
     window.sessionStorage.removeItem('programx.scoutingActivated');
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
@@ -199,6 +200,78 @@ describe('App', () => {
     expect(cards[100].textContent).toContain('Activity 100');
   });
 
+  it('loads section files and reports download failures', async () => {
+    vi.mocked(api.listScoutsFiles).mockResolvedValue([{ id: '42', name: 'Guide.pdf', sizeBytes: 2048 }]);
+    vi.spyOn(api, 'getScoutsFile').mockRejectedValue(new Error('Unavailable'));
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.file-row');
+    expect(button?.textContent).toContain('Guide.pdf');
+    expect(button?.textContent).toContain('2 KB');
+    button?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.getScoutsFile).toHaveBeenCalledWith('42');
+    expect(fixture.nativeElement.textContent).toContain('The file could not be downloaded');
+  });
+
+  it('shows an empty files state when the manifest is empty', async () => {
+    vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No files available');
+  });
+
+  it('downloads the selected section file using its original name', async () => {
+    vi.mocked(api.listScoutsFiles).mockResolvedValue([{ id: '42', name: 'Guide.pdf', sizeBytes: 3 }]);
+    vi.spyOn(api, 'getScoutsFile').mockResolvedValue(new Blob(['abc']));
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const createUrl = vi.fn().mockReturnValue('blob:synthetic');
+    const revokeUrl = vi.fn();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = createUrl;
+    URL.revokeObjectURL = revokeUrl;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('Guide.pdf');
+      expect(this.href).toBe('blob:synthetic');
+    });
+    try {
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.file-row')?.click();
+      await fixture.whenStable();
+      expect(click).toHaveBeenCalledOnce();
+      expect(revokeUrl).toHaveBeenCalledWith('blob:synthetic');
+    } finally {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    }
+  });
+
   it('shows dashboard caveats and Parent Portal links when activities are unavailable', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
@@ -367,6 +440,18 @@ describe('App', () => {
     expect(await client.startOsmAuthorization()).toBe(`${window.location.origin}/api/admin/osm/launch?state=test`);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ url: 'https://example.test/api/admin/osm/launch?state=test' }), { status: 200 }));
     await expect(client.startOsmAuthorization()).rejects.toThrow('Invalid OSM authorization URL.');
+  });
+
+  it('validates section file metadata and reports download errors', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([{ id: '42', name: 'Guide.pdf', sizeBytes: 3 }]), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect(await client.listScoutsFiles()).toEqual([{ id: '42', name: 'Guide.pdf', sizeBytes: 3 }]);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ id: '../42', name: 'Guide.pdf', sizeBytes: 3 }]), { status: 200 }));
+    await expect(client.listScoutsFiles()).rejects.toThrow('Invalid Scouts file.');
+    fetchMock.mockResolvedValue(new Response(null, { status: 502 }));
+    await expect(client.getScoutsFile('42')).rejects.toThrow('File download failed (502).');
   });
 
   it('validates upcoming activity times and helper status from the API', async () => {

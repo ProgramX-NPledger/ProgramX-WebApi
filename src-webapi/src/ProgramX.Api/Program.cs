@@ -96,6 +96,12 @@ builder.Services.AddHttpClient<IOsmUpcomingClient, OsmUpcomingClient>(client =>
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
     .RemoveAllLoggers();
+builder.Services.AddHttpClient<IOsmSectionFilesClient, OsmSectionFilesClient>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(15);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
 
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 var issuer = builder.Configuration["Jwt:Issuer"];
@@ -139,6 +145,13 @@ builder.Services.AddRateLimiter(options =>
     options.AddFixedWindowLimiter("scouts-upcoming", limiter =>
     {
         limiter.PermitLimit = 6;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+        limiter.AutoReplenishment = true;
+    });
+    options.AddFixedWindowLimiter("scouts-files", limiter =>
+    {
+        limiter.PermitLimit = 30;
         limiter.Window = TimeSpan.FromMinutes(1);
         limiter.QueueLimit = 0;
         limiter.AutoReplenishment = true;

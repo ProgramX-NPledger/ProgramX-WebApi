@@ -4,7 +4,7 @@ import {
   LucideExternalLink
 } from '@lucide/angular';
 import { api } from '../../core/api';
-import type { UpcomingScoutsActivity, ScoutsRssPost } from '../../core/api-contract';
+import type { UpcomingScoutsActivity, ScoutsRssPost, ScoutsSectionFile } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
@@ -100,7 +100,25 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
         <aside class="scouts-files" aria-labelledby="files-heading">
           <div class="scouts-section-heading"><h2 id="files-heading">Files</h2></div>
-          <div class="scouts-result"><strong>Files unavailable</strong><p>Open Parent Portal to view files.</p></div>
+          @if (filesState() === 'loading') {
+            <div class="scouts-loading" role="status"><span class="loading loading-spinner loading-sm"></span><span>Loading files…</span></div>
+          } @else if (filesState() === 'error') {
+            <div class="scouts-result alert alert-warning" role="alert">
+              <strong>Files unavailable</strong><p>Open Parent Portal to view files.</p>
+              <button class="btn btn-sm" type="button" (click)="loadFiles()">Try again</button>
+            </div>
+          } @else if (files().length === 0) {
+            <div class="scouts-result"><strong>No files available</strong></div>
+          } @else {
+            @if (fileError()) { <p class="rss-warning" role="alert">{{ fileError() }}</p> }
+            @for (file of files(); track file.id) {
+              <button class="file-row" type="button" [disabled]="downloadingFile() !== null" (click)="downloadFile(file)">
+                <span aria-hidden="true">{{ fileExtension(file.name) }}</span>
+                <span><strong>{{ file.name }}</strong><small>{{ fileSize(file.sizeBytes) }}</small></span>
+                <span aria-hidden="true">↓</span>
+              </button>
+            }
+          }
         </aside>
       </div>
       <footer class="scouts-footer" aria-label="Scouts dashboard information">
@@ -135,7 +153,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
     .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }
     .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { display:inline-block; border-radius:999px; padding:3px 8px; background:#5b21b6; color:#fff; font-size:10px; font-weight:700; }.rss-source.manx { background:#b91c1c; }.rss-source.association { background:#166534; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time { color:var(--workspace-muted); font-size:11px; }.rss-warning { font-size:11px; color:var(--workspace-muted); overflow-wrap:anywhere; }
-    .file-row { width:100%; display:grid; grid-template-columns:18px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; }.file-row small { color:#667085; font-size:9px; }
+    .file-row { width:100%; display:grid; grid-template-columns:25px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; overflow-wrap:anywhere; }.file-row small { color:#667085; font-size:9px; }
     .scouts-loading,.scouts-result { min-height:72px; display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d8dee9; border-radius:10px; background:white; color:#172033; padding:12px; }.scouts-result { flex-direction:column; }.scouts-result p { margin:3px 0 0; color:#667085; font-size:12px; }
     @media(max-width:1100px){ .scouts-grid{grid-template-columns:minmax(0,70fr) 30fr;} .scouts-files{grid-column:1/-1;} }
     @media(max-width:760px){ .scouts-grid{grid-template-columns:1fr;} .activity-body{grid-template-columns:60px minmax(0,1fr);} }
@@ -144,6 +162,10 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
 export class ScoutsDashboardComponent implements OnInit {
   protected readonly activities = signal<UpcomingScoutsActivity[]>([]);
   protected readonly rssPosts = signal<ScoutsRssPost[]>([]);
+  protected readonly files = signal<ScoutsSectionFile[]>([]);
+  protected readonly filesState = signal<LoadState>('loading');
+  protected readonly fileError = signal('');
+  protected readonly downloadingFile = signal<string | null>(null);
   protected readonly rssUnavailableSources = signal<string[]>([]);
   protected readonly activitiesState = signal<LoadState>('loading');
   protected readonly rssState = signal<LoadState>('loading');
@@ -154,6 +176,48 @@ export class ScoutsDashboardComponent implements OnInit {
   ngOnInit(): void {
     void this.loadActivities();
     void this.loadRss();
+    void this.loadFiles();
+  }
+
+  protected async loadFiles(): Promise<void> {
+    this.filesState.set('loading');
+    this.fileError.set('');
+    try {
+      const files = await api.listScoutsFiles();
+      this.files.set(files);
+      this.filesState.set(files.length ? 'data' : 'empty');
+    } catch {
+      this.filesState.set('error');
+    }
+  }
+
+  protected async downloadFile(file: ScoutsSectionFile): Promise<void> {
+    this.fileError.set('');
+    this.downloadingFile.set(file.id);
+    try {
+      const blob = await api.getScoutsFile(file.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.name;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      this.fileError.set('The file could not be downloaded. Please try again or use Parent Portal.');
+    } finally {
+      this.downloadingFile.set(null);
+    }
+  }
+
+  protected fileExtension(name: string): string {
+    const extension = name.includes('.') ? name.split('.').pop() : '';
+    return extension ? extension.slice(0, 4).toUpperCase() : 'FILE';
+  }
+
+  protected fileSize(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
   protected async loadActivities(): Promise<void> {

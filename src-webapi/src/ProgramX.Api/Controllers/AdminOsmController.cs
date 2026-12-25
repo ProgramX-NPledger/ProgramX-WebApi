@@ -27,7 +27,7 @@ public sealed class AdminOsmController(
     public async Task<IActionResult> AuthorizeOsm(CancellationToken cancellationToken)
     {
         NoStore();
-        if (!TryConfiguration(out var redirectUri, out _) ||
+        if (!TryConfiguration(out var redirectUri, out _, out _) ||
             !Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var accountId))
             return Unavailable();
 
@@ -49,7 +49,7 @@ public sealed class AdminOsmController(
     public async Task<IActionResult> Launch([FromQuery] string? state, CancellationToken cancellationToken)
     {
         NoStore();
-        if (!TryConfiguration(out _, out var clientId) || !ValidState(state))
+        if (!TryConfiguration(out _, out var clientId, out var scopes) || !ValidState(state))
             return BadRequest();
         var pending = await db.OsmAuthorizationStates.AsNoTracking().SingleOrDefaultAsync(
             x => x.StateHash == Hash(state!) && x.ExpiresAt > DateTimeOffset.UtcNow, cancellationToken);
@@ -71,7 +71,7 @@ public sealed class AdminOsmController(
                 ["response_type"] = "code",
                 ["client_id"] = clientId,
                 ["redirect_uri"] = configuration["Osm:RedirectUri"],
-                ["scope"] = OsmTokenEndpoint.Scopes,
+                ["scope"] = scopes,
                 ["state"] = state
             });
         return Redirect(url);
@@ -142,14 +142,15 @@ public sealed class AdminOsmController(
         }
     }
 
-    private bool TryConfiguration(out Uri redirectUri, out string clientId)
+    private bool TryConfiguration(out Uri redirectUri, out string clientId, out string scopes)
     {
         clientId = configuration["Osm:ClientId"] ?? string.Empty;
+        var validScopes = endpoint.TryGetAuthorizationScopes(out scopes);
         var rawUri = configuration["Osm:RedirectUri"];
         var valid = Uri.TryCreate(rawUri, UriKind.Absolute, out var uri) &&
             (uri.Scheme == Uri.UriSchemeHttps || (uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttp)) &&
             uri.AbsolutePath == "/api/admin/osm/callback" && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
-            !string.IsNullOrWhiteSpace(clientId) && !string.IsNullOrWhiteSpace(configuration["Osm:ClientSecret"]) &&
+            !string.IsNullOrWhiteSpace(clientId) && !string.IsNullOrWhiteSpace(configuration["Osm:ClientSecret"]) && validScopes &&
             db.Database.IsSqlServer();
         redirectUri = uri!;
         return valid;

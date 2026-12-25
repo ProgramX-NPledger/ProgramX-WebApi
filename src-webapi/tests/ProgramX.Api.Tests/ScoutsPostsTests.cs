@@ -77,7 +77,8 @@ public sealed class ScoutsPostsTests
     {
         var posts = Substitute.For<IScoutsPostsClient>();
         posts.GetRecentAsync(Arg.Any<CancellationToken>()).Returns(new ScoutsRssResponse([], ["A", "B", "C"]));
-        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), Substitute.For<IOsmUpcomingClient>(), posts)
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), Substitute.For<IOsmUpcomingClient>(), posts,
+            Substitute.For<IOsmSectionFilesClient>())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

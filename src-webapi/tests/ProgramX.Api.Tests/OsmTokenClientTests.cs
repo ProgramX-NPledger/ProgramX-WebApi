@@ -27,6 +27,35 @@ namespace ProgramX.Api.Tests;
 public sealed class OsmTokenClientTests
 {
     [Test]
+    public void UsesDefaultOrConfiguredAuthorizationScopes()
+    {
+        var values = new Dictionary<string, string?>();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var endpoint = new OsmTokenEndpoint(new HttpClient(new StubHandler((_, _) => throw new AssertionException("Unexpected HTTP request"))),
+            config, new RecordingLogger<OsmTokenEndpoint>());
+        Assert.That(endpoint.TryGetAuthorizationScopes(out var scopes), Is.True);
+        Assert.That(scopes, Is.EqualTo("section:event:read section:programme:read section:member:read section:badge:read"));
+
+        config["Osm:Scopes"] = "section:event:read section:administration:read";
+        Assert.That(endpoint.TryGetAuthorizationScopes(out scopes), Is.True);
+        Assert.That(scopes, Is.EqualTo("section:event:read section:administration:read"));
+    }
+
+    [TestCase("")]
+    [TestCase("section:event:read  section:member:read")]
+    [TestCase("section:event:read\nsection:member:read")]
+    [TestCase("section:event:read\"")]
+    public void RejectsInvalidAuthorizationScopes(string configured)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:Scopes"] = configured }).Build();
+        var logger = new RecordingLogger<OsmTokenEndpoint>();
+        var endpoint = new OsmTokenEndpoint(new HttpClient(new StubHandler((_, _) => throw new AssertionException("Unexpected HTTP request"))),
+            config, logger);
+        Assert.That(endpoint.TryGetAuthorizationScopes(out _), Is.False);
+        Assert.That(logger.Messages, Does.Contain("OSM scopes configuration is invalid."));
+    }
+
+    [Test]
     public async Task ExchangesAuthorizationCodeUsingFormWithoutLoggingSecrets()
     {
         var handler = new StubHandler((_, _) => Json("""{"access_token":"synthetic-token","refresh_token":"synthetic-refresh","token_type":"Bearer","expires_in":3600}"""));

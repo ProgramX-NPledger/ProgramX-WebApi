@@ -21,8 +21,21 @@ public sealed record OsmTokens(string AccessToken, string? RefreshToken, DateTim
 
 public sealed class OsmTokenEndpoint(HttpClient httpClient, IConfiguration configuration, ILogger<OsmTokenEndpoint> logger)
 {
-    public const string Scopes = "section:event:read section:programme:read";
+    private const string DefaultScopes = "section:event:read section:programme:read section:member:read section:badge:read";
     private const string TokenEndpoint = "https://www.onlinescoutmanager.co.uk/oauth/token";
+
+    public bool TryGetAuthorizationScopes(out string scopes)
+    {
+        scopes = configuration["Osm:Scopes"] ?? DefaultScopes;
+        var tokens = scopes.Split(' ');
+        if (tokens.Any(token => token.Length == 0 ||
+            token.Any(c => c < '!' || c > '~' || c is '"' or '\\')))
+        {
+            logger.LogWarning("OSM scopes configuration is invalid.");
+            return false;
+        }
+        return true;
+    }
 
     public async Task<OsmTokens> ExchangeAsync(string grant, string value, CancellationToken cancellationToken)
     {

@@ -8,8 +8,53 @@ namespace ProgramX.Api.Scouts;
 
 [ApiController]
 [Route("api/scouts")]
-public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient upcoming, IScoutsPostsClient posts) : ControllerBase
+public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient upcoming, IScoutsPostsClient posts,
+    IOsmSectionFilesClient files) : ControllerBase
 {
+    [HttpGet("files")]
+    [EnableRateLimiting("scouts-files")]
+    [ProducesResponseType(typeof(IReadOnlyList<ScoutsSectionFile>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetFiles(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            return Ok(await files.GetFilesAsync(cancellationToken));
+        }
+        catch (OsmTokenException exception)
+        {
+            return FilesError(exception);
+        }
+    }
+
+    [HttpGet("files/{id}")]
+    [EnableRateLimiting("scouts-files")]
+    public async Task<IActionResult> GetFile(string id, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        try
+        {
+            var file = await files.GetFileAsync(id, cancellationToken);
+            return file is null
+                ? Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The file was not found.")
+                : File(file.Content, "application/octet-stream", file.Name);
+        }
+        catch (OsmTokenException exception)
+        {
+            return FilesError(exception);
+        }
+    }
+
+    private ObjectResult FilesError(OsmTokenException exception)
+    {
+        if (exception.RetryAfter is not null)
+            Response.Headers.RetryAfter = exception.RetryAfter;
+        if (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.BadRequest, "This file exceeds the download size limit.");
+        return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Scouts files are unavailable.");
+    }
+
     [HttpGet("upcoming")]
     [EnableRateLimiting("scouts-upcoming")]
     [ProducesResponseType(typeof(IReadOnlyList<UpcomingScoutsActivity>), StatusCodes.Status200OK)]

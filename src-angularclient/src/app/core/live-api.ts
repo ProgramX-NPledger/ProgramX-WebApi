@@ -12,6 +12,7 @@ import type {
   ScoutsActivity,
   ScoutsAttachment,
   ScoutsRssResponse,
+  ScoutsSectionFile,
   UserIdentity,
   UserRole,
   UpcomingScoutsActivity
@@ -337,6 +338,29 @@ export class LiveApiClient implements ApiClient {
         startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges, durationDays
       };
     });
+  }
+
+  async listScoutsFiles(): Promise<ScoutsSectionFile[]> {
+    return asArray(await this.request('/scouts/files'), 'Scouts files').map((item) => {
+      const file = asRecord(item, 'Scouts file');
+      const id = asString(file['id'], 'file id');
+      const name = asString(file['name'], 'file name');
+      const sizeBytes = asNumber(file['sizeBytes'], 'file size');
+      if (!/^[1-9]\d*$/.test(id) || !name.trim() || !Number.isSafeInteger(sizeBytes) || sizeBytes < 0) {
+        throw new Error('Invalid Scouts file.');
+      }
+      return { id, name, sizeBytes };
+    });
+  }
+
+  async getScoutsFile(id: string): Promise<Blob> {
+    const response = await fetch(`${apiBaseUrl}/scouts/files/${encodeURIComponent(id)}`, {
+      headers: { Accept: 'application/octet-stream' }
+    });
+    if (!response.ok) {
+      throw new ApiRequestError(`File download failed (${response.status}).`, response.status, response.headers.get('Retry-After') ?? undefined);
+    }
+    return await response.blob();
   }
 
   async listScoutsActivities(from?: string, to?: string, offset = 0, limit = 20): Promise<ScoutsActivitiesResponse> {

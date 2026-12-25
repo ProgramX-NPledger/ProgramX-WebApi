@@ -11,6 +11,12 @@ GET {{baseUrl}}/api/admin/osm/callback?state=invalid&code=invalid
 ### Retrieve upcoming meetings and events
 GET {{baseUrl}}/api/scouts/upcoming
 
+### Retrieve configured section files
+GET {{baseUrl}}/api/scouts/files
+
+### Download a file ID returned by the section files endpoint
+GET {{baseUrl}}/api/scouts/files/42
+
 ### Retrieve recent posts and source availability
 GET {{baseUrl}}/api/scouts/rss
 
