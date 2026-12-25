@@ -373,7 +373,37 @@ export class LiveApiClient implements ApiClient {
       });
       kitList = { name, instructions, items };
     }
-    return { activity, description, kitList, kitListUnavailable: activity.type === 'event' && rawKitList === undefined };
+    const maximumAttendees = value['maximumAttendees'];
+    const limitUnavailable = value['attendanceLimitUnavailable'];
+    const oldResponse = maximumAttendees === undefined && limitUnavailable === undefined;
+    if (!oldResponse && (typeof limitUnavailable !== 'boolean' ||
+        (maximumAttendees !== null && (typeof maximumAttendees !== 'number' ||
+          !Number.isSafeInteger(maximumAttendees) || maximumAttendees < 0)) ||
+        (activity.type !== 'event' && (maximumAttendees !== null || limitUnavailable)) ||
+        (maximumAttendees !== null && limitUnavailable))) {
+      throw new Error('Invalid Scouts attendance limit.');
+    }
+    let bookingSettings: UpcomingScoutsActivityDetail['bookingSettings'] = null;
+    if (value['bookingSettings'] !== undefined && value['bookingSettings'] !== null) {
+      if (activity.type !== 'event') throw new Error('Invalid Scouts booking settings.');
+      const settings = asRecord(value['bookingSettings'], 'Scouts booking settings');
+      const deadline = settings['confirmationDeadline'];
+      const available = settings['confirmationDeadlineAvailable'];
+      const allowChanges = settings['allowChanges'];
+      if (typeof available !== 'boolean' ||
+          (deadline !== null && (typeof deadline !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
+            Number.isNaN(Date.parse(`${deadline}T00:00:00Z`)) ||
+            new Date(`${deadline}T00:00:00Z`).toISOString().slice(0, 10) !== deadline)) ||
+          (!available && deadline !== null) || (allowChanges !== null && typeof allowChanges !== 'boolean')) {
+        throw new Error('Invalid Scouts booking settings.');
+      }
+      bookingSettings = { confirmationDeadline: deadline, confirmationDeadlineAvailable: available, allowChanges };
+    }
+    return {
+      activity, description, kitList, kitListUnavailable: activity.type === 'event' && rawKitList === undefined,
+      maximumAttendees: typeof maximumAttendees === 'number' ? maximumAttendees : null,
+      attendanceLimitUnavailable: oldResponse ? activity.type === 'event' : limitUnavailable === true, bookingSettings
+    };
   }
 
   async listScoutsFiles(): Promise<ScoutsSectionFile[]> {

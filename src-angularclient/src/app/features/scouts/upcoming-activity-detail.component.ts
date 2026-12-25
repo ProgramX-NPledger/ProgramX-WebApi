@@ -29,7 +29,8 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
       } @else if (activity(); as item) {
         <div class="detail-grid">
           <div class="detail-main">
-            <app-scouts-activity-card [activity]="item.activity" [detail]="true" [description]="item.description" />
+            <app-scouts-activity-card [activity]="item.activity" [detail]="true" [description]="item.description"
+              [maximumAttendees]="item.maximumAttendees" [attendanceLimitUnavailable]="item.attendanceLimitUnavailable" />
             @if (item.kitList; as kit) {
               <section class="kit-card" aria-labelledby="kit-heading">
                 <h2 id="kit-heading">Kit list</h2>
@@ -55,6 +56,25 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
               </section>
             }
           </div>
+          <div class="detail-side">
+          @if (item.activity.type === 'event') {
+            <section class="booking-card" aria-labelledby="booking-heading">
+              <h2 id="booking-heading">How to book</h2>
+              <p>Let us know your Scout will be attending in Parent Portal.</p>
+              @if (item.bookingSettings; as settings) {
+                <dl>
+                  <dt>Booking confirmation deadline</dt>
+                  <dd>@if (!settings.confirmationDeadlineAvailable) { Unavailable } @else if (settings.confirmationDeadline; as deadline) {
+                    <time [attr.datetime]="deadline">{{ formatBookingDate(deadline) }}</time>
+                  } @else { No deadline set }</dd>
+                  <dt>Changes before deadline</dt>
+                  <dd>@if (settings.allowChanges === null) { Unavailable } @else if (settings.allowChanges) { Allowed } @else { Not allowed }</dd>
+                </dl>
+              } @else {
+                <p role="status">Booking settings are unavailable. Please use Parent Portal.</p>
+              }
+            </section>
+          }
           <aside class="share-card" aria-labelledby="share-heading">
             <h2 id="share-heading">Share</h2>
             <p>You can share this link with anyone. Anyone with the link can view this activity.</p>
@@ -89,6 +109,7 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
               <p class="share-feedback" role="alert">The QR code could not be generated. Use the activity link instead.</p>
             }
           </aside>
+          </div>
         </div>
       }
     </div>
@@ -98,9 +119,14 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
     .detail-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; }
     .back-link { color:var(--workspace-accent-text); text-decoration:underline; }
     .detail-grid { display:grid; grid-template-columns:minmax(0,70fr) minmax(0,30fr); gap:16px; align-items:start; }
-    .detail-main { display:flex; flex-direction:column; gap:16px; min-width:0; }
-    .share-card,.kit-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
-    .share-card h2,.kit-card h2 { margin:0; font-size:17px; }
+    .detail-main,.detail-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
+    .share-card,.kit-card,.booking-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
+    .share-card h2,.kit-card h2,.booking-card h2 { margin:0; font-size:17px; }
+    .booking-card dl { margin:12px 0 0; font-size:13px; }
+    .booking-card dt { font-weight:700; margin-top:10px; }
+    .booking-card dt:first-child { margin-top:0; }
+    .booking-card dd { margin:3px 0 0; }
+    .booking-card p { margin:10px 0 0; font-size:13px; }
     .share-card p { margin:10px 0; font-size:13px; line-height:1.45; }
     .share-card label { display:block; font-size:12px; font-weight:700; margin-bottom:5px; }
     .share-link { display:flex; gap:6px; min-width:0; }
@@ -124,6 +150,9 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
   `]
 })
 export class UpcomingActivityDetailComponent implements OnInit {
+  protected formatBookingDate(date: string): string {
+    return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
+  }
   protected readonly activity = signal<UpcomingScoutsActivityDetail | null>(null);
   protected readonly shareUrl = computed(() => {
     const item = this.activity()?.activity;

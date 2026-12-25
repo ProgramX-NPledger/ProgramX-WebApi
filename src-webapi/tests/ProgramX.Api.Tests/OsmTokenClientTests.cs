@@ -268,9 +268,81 @@ public sealed class OsmTokenClientTests
         Assert.That(result!.Activity.Id, Is.EqualTo(id));
         Assert.That(result.Description, Is.EqualTo(expected));
         Assert.That(result.KitList, Is.Null);
+        if (type == "meeting") Assert.That(result.BookingSettings, Is.Null);
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE_"));
         Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("PRIVATE_").And.Not.Contain(expected));
         Assert.That(await client.GetDetailAsync(type, "999", CancellationToken.None), Is.Null);
+    }
+
+    [TestCase("\"confdate\":\"2099-05-30\",\"allowchanges\":true,", "2099-05-30", true, true)]
+    [TestCase("\"confdate\":null,\"allowchanges\":\"0\",", null, true, false)]
+    [TestCase("\"confdate\":\"\",\"allowchanges\":null,", null, true, null)]
+    [TestCase("", null, false, null)]
+    public async Task DetailReturnsEventBookingSettings(string fields, string? deadline, bool available, bool? changes)
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
+            "/v3/events/event/20/summary" => Json($$"""{"status":true,"meta":{"event":{ {{fields}} "eventid":20,"publicnotes":"Notes","kit_list_collection_id":0 } } }"""),
+            _ => throw new AssertionException("Unexpected request")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var settings = (await client.GetDetailAsync("event", "20", CancellationToken.None))!.BookingSettings;
+        Assert.That(settings, Is.Not.Null);
+        Assert.That(settings!.ConfirmationDeadline?.ToString("yyyy-MM-dd"), Is.EqualTo(deadline));
+        Assert.That(settings.ConfirmationDeadlineAvailable, Is.EqualTo(available));
+        Assert.That(settings.AllowChanges, Is.EqualTo(changes));
+    }
+
+    [Test]
+    public async Task DetailRejectsInvalidBookingDeadline()
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
+            _ => Json("""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"Notes","kit_list_collection_id":0,"confdate":"2099-02-30"}}}""")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+        var error = await Assert.ThrowsAsync<OsmTokenException>(() => client.GetDetailAsync("event", "20", CancellationToken.None));
+        Assert.That(error!.StatusCode, Is.EqualTo(502));
+    }
+
+    [TestCase("24", "true", "3", "2", 19, false)]
+    [TestCase("24", "false", "3", "2", 24, false)]
+    [TestCase("24", "false", "null", "null", 24, false)]
+    [TestCase("24", "\"1\"", "\"3\"", "\"2\"", 19, false)]
+    [TestCase("4", "true", "3", "2", 0, false)]
+    [TestCase("0", "false", "null", "null", null, false)]
+    [TestCase("24", "true", "null", "2", null, true)]
+    [TestCase("24", "null", "3", "2", null, true)]
+    [TestCase("null", "false", "3", "2", null, true)]
+    public async Task DetailCalculatesScoutAttendanceLimit(string limit, string includesLeaders, string leaders,
+        string youngLeaders, int? expected, bool unavailable)
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json($$"""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01","yes_leaders":{{leaders}},"yes_yls":{{youngLeaders}} }]}"""),
+            "/v3/events/event/20/summary" => Json($$"""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"Notes","kit_list_collection_id":0,"attendancelimit":{{limit}},"limitincludesleaders":{{includesLeaders}} } } }"""),
+            _ => throw new AssertionException("Unexpected request")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var detail = await client.GetDetailAsync("event", "20", CancellationToken.None);
+        Assert.That(detail!.MaximumAttendees, Is.EqualTo(expected));
+        Assert.That(detail.AttendanceLimitUnavailable, Is.EqualTo(unavailable));
     }
 
     [Test]

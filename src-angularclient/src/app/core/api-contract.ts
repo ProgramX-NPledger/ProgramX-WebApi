@@ -103,6 +103,15 @@ export interface UpcomingScoutsActivityDetail {
   description: string | null;
   kitList: UpcomingScoutsKitList | null;
   kitListUnavailable?: boolean;
+  maximumAttendees: number | null;
+  attendanceLimitUnavailable: boolean;
+  bookingSettings: UpcomingScoutsBookingSettings | null;
+}
+
+export interface UpcomingScoutsBookingSettings {
+  confirmationDeadline: string | null;
+  confirmationDeadlineAvailable: boolean;
+  allowChanges: boolean | null;
 }
 
 export interface UpcomingScoutsKitItem {

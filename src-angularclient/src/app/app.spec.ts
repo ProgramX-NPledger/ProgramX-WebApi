@@ -358,7 +358,7 @@ describe('App', () => {
       activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true,
         badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }], durationDays: null },
       description: '<p>Bring a coat.</p><p>Meet at 6.<br>Be ready.</p><script>unsafe()</script><img src="https://invalid.example/tracker">',
-      kitList: null
+      kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
     });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
@@ -399,6 +399,7 @@ describe('App', () => {
     expect(detail.querySelector('.activity-description img')).toBeNull();
     expect(detail.querySelector('.activity-help')).not.toBeNull();
     expect(detail.querySelector('.kit-card')).toBeNull();
+    expect(detail.querySelector('.booking-card')).toBeNull();
     expect(detail.querySelector('.share-card h2')?.textContent).toBe('Share');
     expect(detail.querySelector('.back-link')?.getAttribute('href')).toBe('/?service=1stmarown-scouts');
     const portal = detail.querySelector('.detail-heading a.btn');
@@ -414,7 +415,7 @@ describe('App', () => {
       .mockResolvedValueOnce({
         activity: { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null,
           endTime: null, needsHelpers: false, badges: null, durationDays: 2 },
-        description: null, kitList: null
+        description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
       });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
@@ -439,7 +440,8 @@ describe('App', () => {
     vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
       activity: { id: '20', type: 'event', title: 'Camp', date: '2099-01-01', startTime: null,
         endTime: null, needsHelpers: null, badges: null, durationDays: 2 },
-      description: 'Camp details',
+      description: 'Camp details', maximumAttendees: 16, attendanceLimitUnavailable: false,
+      bookingSettings: { confirmationDeadline: '2098-12-20', confirmationDeadlineAvailable: true, allowChanges: true },
       kitList: {
         name: 'Camp kit', instructions: 'Label everything.\nWear sturdy shoes.',
         items: [
@@ -463,6 +465,68 @@ describe('App', () => {
     expect(kit.querySelectorAll('li')).toHaveLength(3);
     expect(kit.querySelector('li')?.textContent).toContain('Coat (2)');
     expect(kit.querySelector('script')).toBeNull();
+    const description = (fixture.nativeElement as HTMLElement).querySelector('.activity-description')!;
+    expect(description.textContent).toContain('Camp details');
+    expect(description.querySelector('strong')?.textContent).toBe('Maximum attendees: 16');
+    const booking = (fixture.nativeElement as HTMLElement).querySelector('.booking-card')!;
+    expect(booking.querySelector('h2')?.textContent).toBe('How to book');
+    expect(booking.querySelector('p')?.textContent).toBe('Let us know your Scout will be attending in Parent Portal.');
+    expect(booking.querySelector('p')?.nextElementSibling?.tagName).toBe('DL');
+    expect(booking.querySelector('time')?.textContent).toBe('20 December 2098');
+    expect(booking.textContent).toContain('Changes before deadline');
+    expect(booking.textContent).toContain('Allowed');
+    expect(booking.parentElement?.querySelector('.share-card')).not.toBeNull();
+  });
+
+  it('shows absent and unavailable event booking settings without guessing', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockImplementation(async (type, id) => ({
+      activity: { id, type, title: 'Event', date: '2099-01-01', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false,
+      bookingSettings: id === '20' ? { confirmationDeadline: null, confirmationDeadlineAvailable: true, allowChanges: false }
+        : id === '21' ? { confirmationDeadline: null, confirmationDeadlineAvailable: false, allowChanges: null } : null
+    }));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    for (const id of ['20', '21', '22']) {
+      await router.navigateByUrl(`/scouts/upcoming/event/${id}`);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const card = (fixture.nativeElement as HTMLElement).querySelector('.booking-card')!;
+      if (id === '20') {
+        expect(card.textContent).toContain('No deadline set');
+        expect(card.textContent).toContain('Not allowed');
+      } else if (id === '21') {
+        expect(card.querySelectorAll('dd')).toHaveLength(2);
+        expect(Array.from(card.querySelectorAll('dd'), value => value.textContent?.trim())).toEqual(['Unavailable', 'Unavailable']);
+      } else {
+        expect(card.textContent).toContain('Booking settings are unavailable');
+      }
+    }
+  });
+
+  it('distinguishes no limit, zero places and unavailable limit information', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockImplementation(async (type, id) => ({
+      activity: { id, type, title: 'Camp', date: '2099-01-01', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: 'Details', kitList: null, maximumAttendees: id === '21' ? 0 : null,
+      attendanceLimitUnavailable: id === '22', bookingSettings: null
+    }));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    for (const id of ['20', '21', '22']) {
+      await router.navigateByUrl(`/scouts/upcoming/event/${id}`);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const notice = (fixture.nativeElement as HTMLElement).querySelector('.attendance-limit');
+      if (id === '20') expect(notice).toBeNull();
+      if (id === '21') expect(notice?.querySelector('strong')?.textContent).toBe('Maximum attendees: 0');
+      if (id === '22') expect(notice?.textContent).toContain('Attendance limit information is unavailable');
+    }
   });
 
   it('shares a clean activity link and generates a scannable QR code', async () => {
@@ -470,7 +534,7 @@ describe('App', () => {
     vi.spyOn(api, 'getUpcomingScoutsActivity').mockImplementation(async (type, id) => ({
       activity: { id, type, title: 'Camp', date: '2099-01-01', startTime: type === 'meeting' ? '18:30' : null,
         endTime: type === 'meeting' ? '20:00' : null, needsHelpers: null, badges: null, durationDays: null },
-      description: null, kitList: null
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
     }));
     const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'));
@@ -645,7 +709,27 @@ describe('App', () => {
       new Response(JSON.stringify({ activity, description: null, kitList }), { status: 200 })
     );
     const client = new LiveApiClient();
-    expect((await client.getUpcomingScoutsActivity('event', '20')).kitList).toEqual(kitList);
+    const legacyDetail = await client.getUpcomingScoutsActivity('event', '20');
+    expect(legacyDetail.kitList).toEqual(kitList);
+    expect(legacyDetail.attendanceLimitUnavailable).toBe(true);
+    expect(legacyDetail.bookingSettings).toBeNull();
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      activity, description: null, kitList, maximumAttendees: 12, attendanceLimitUnavailable: false
+    }), { status: 200 }));
+    expect((await client.getUpcomingScoutsActivity('event', '20')).maximumAttendees).toBe(12);
+    const bookingSettings = { confirmationDeadline: '2098-12-20', confirmationDeadlineAvailable: true, allowChanges: false };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      activity, description: null, kitList, bookingSettings
+    }), { status: 200 }));
+    expect((await client.getUpcomingScoutsActivity('event', '20')).bookingSettings).toEqual(bookingSettings);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      activity, description: null, kitList, bookingSettings: { ...bookingSettings, confirmationDeadline: '2099-02-30' }
+    }), { status: 200 }));
+    await expect(client.getUpcomingScoutsActivity('event', '20')).rejects.toThrow('Invalid Scouts booking settings.');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      activity, description: null, kitList, maximumAttendees: -1, attendanceLimitUnavailable: false
+    }), { status: 200 }));
+    await expect(client.getUpcomingScoutsActivity('event', '20')).rejects.toThrow('Invalid Scouts attendance limit.');
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ activity, description: null }), { status: 200 }));
     expect((await client.getUpcomingScoutsActivity('event', '20')).kitListUnavailable).toBe(true);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({

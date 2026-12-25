@@ -35,7 +35,11 @@ import type { UpcomingScoutsActivity } from '../../core/api-contract';
           </div>
         </div>
         @if (detail()) {
-          <div class="activity-description">{{ descriptionText() || 'No description available. Please use Parent Portal for further details.' }}</div>
+          <div class="activity-description">{{ descriptionText() || 'No description available. Please use Parent Portal for further details.' }}@if (maximumAttendees() !== null) {
+            <p class="attendance-limit"><strong>Maximum attendees: {{ maximumAttendees() }}</strong></p>
+          } @else if (attendanceLimitUnavailable()) {
+            <p class="attendance-limit" role="status">Attendance limit information is unavailable. Please use Parent Portal.</p>
+          }</div>
         } @else {
           <a class="activity-details" [routerLink]="['/scouts/upcoming', item.type, item.id]">More details <span aria-hidden="true">→</span></a>
         }
@@ -59,6 +63,7 @@ import type { UpcomingScoutsActivity } from '../../core/api-contract';
     .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
     .activity-description { grid-column:1/-1; border-top:1px solid #d8dee9; padding-top:14px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
+    .attendance-limit { margin:12px 0 0; }
     .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }
     .activity-help span { font-weight:400; }
     @media(max-width:760px){ .activity-body{grid-template-columns:60px minmax(0,1fr);} }
@@ -68,6 +73,8 @@ export class ScoutsActivityCardComponent {
   readonly activity = input.required<UpcomingScoutsActivity>();
   readonly detail = input(false);
   readonly description = input<string | null>(null);
+  readonly maximumAttendees = input<number | null>(null);
+  readonly attendanceLimitUnavailable = input(false);
 
   protected readonly descriptionText = computed(() => {
     const template = document.createElement('template');
