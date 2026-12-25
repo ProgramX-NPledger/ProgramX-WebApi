@@ -105,7 +105,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .scouts-banner { display:flex; gap:12px; align-items:flex-start; border-radius:10px; background:#fff4dc; border:1px solid #f4d9a0; padding:14px 16px; color:#63491c; margin-bottom:18px; }
     .scouts-banner-dot { width:10px; height:10px; border-radius:50%; background:#e9a23b; margin-top:5px; flex:none; }
     .scouts-banner p { margin:3px 0 0; }
-    .scouts-grid { display:grid; grid-template-columns:minmax(0,75fr) 20fr 5fr; gap:16px; align-items:start; }
+    .scouts-grid { display:grid; grid-template-columns:minmax(0,70fr) 20fr 10fr; gap:16px; align-items:start; }
     .scouts-section-heading h2 { font-size:17px; margin:0 0 10px; }
     .activity-list { display:flex; flex-direction:column; gap:10px; }
     .activity-card { overflow:hidden; border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; }
@@ -123,7 +123,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-post span { color:var(--workspace-muted); font-size:10px; }.rss-post h3 { margin:4px 0; font-size:13px; }.rss-post time { color:var(--workspace-muted); font-size:11px; }
     .file-row { width:100%; display:grid; grid-template-columns:18px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; }.file-row small { color:#667085; font-size:9px; }
     .scouts-loading,.scouts-result { min-height:72px; display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d8dee9; border-radius:10px; background:white; color:#172033; padding:12px; }.scouts-result { flex-direction:column; }.scouts-result p { margin:3px 0 0; color:#667085; font-size:12px; }
-    @media(max-width:1100px){ .scouts-grid{grid-template-columns:minmax(0,75fr) 25fr;} .scouts-files{grid-column:1/-1;} }
+    @media(max-width:1100px){ .scouts-grid{grid-template-columns:minmax(0,70fr) 30fr;} .scouts-files{grid-column:1/-1;} }
     @media(max-width:760px){ .scouts-grid{grid-template-columns:1fr;} .activity-body{grid-template-columns:60px minmax(0,1fr);} }
   `]
 })

@@ -23,8 +23,9 @@ The Dashboard is horizontally formatted thusly:
 
 | Size | Purpose | Reference |
 |---|---|---|
-| 75% | List of events and meetings | main.md |
+| 70% | List of events and meetings | main.md |
 | 20% | Feeds from other online sources | syndication.md |
-| 5% | Files for download | files.md |
+| 10% | Files for download | files.md |
 
+At viewport widths from 761px to 1100px, activities and recent posts use 70% and 30%, with files below. At 760px and below, all sections stack.
 
