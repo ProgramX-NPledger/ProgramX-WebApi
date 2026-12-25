@@ -11,6 +11,12 @@ GET {{baseUrl}}/api/admin/osm/callback?state=invalid&code=invalid
 ### Retrieve upcoming meetings and events
 GET {{baseUrl}}/api/scouts/upcoming
 
+### Retrieve an upcoming meeting (replace with an ID from the upcoming endpoint)
+GET {{baseUrl}}/api/scouts/upcoming/meeting/10
+
+### An unknown upcoming activity
+GET {{baseUrl}}/api/scouts/upcoming/event/99999999999999999999
+
 ### Retrieve configured section files
 GET {{baseUrl}}/api/scouts/files
 

@@ -245,6 +245,70 @@ public sealed class OsmTokenClientTests
         Assert.That(result.Select(activity => activity.DurationDays), Is.EqualTo(new int?[] { 4, null, null }));
     }
 
+    [TestCase("meeting", "10", "<p>Parent meeting notes</p>")]
+    [TestCase("event", "20", "<p>Parent event notes</p>")]
+    public async Task DetailReturnsOnlyParentFacingNotesForAnUpcomingActivity(string type, string id, string expected)
+    {
+        var logger = new RecordingLogger<OsmUpcomingClient>();
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" when QueryHelpers.ParseQuery(request.RequestUri.Query)["action"] == "getProgrammeSummary" =>
+                Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00"}]}"""),
+            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","prenotes":"PRIVATE_LEADER","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
+            "/v3/events/event/20/summary" => Json("""{"status":true,"data":{"members":[{"full_name":"PRIVATE_MEMBER"}]},"meta":{"event":{"eventid":20,"publicnotes":"<p>Parent event notes</p>","notes":"PRIVATE_LEADER","members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
+            _ => throw new AssertionException("Unexpected request")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
+
+        var result = await client.GetDetailAsync(type, id, CancellationToken.None);
+        Assert.That(result!.Activity.Id, Is.EqualTo(id));
+        Assert.That(result.Description, Is.EqualTo(expected));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE_"));
+        Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("PRIVATE_").And.Not.Contain(expected));
+        Assert.That(await client.GetDetailAsync(type, "999", CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task DetailRejectsMismatchedEventResponse()
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
+            _ => Json("""{"status":true,"meta":{"event":{"eventid":21,"publicnotes":"Other event"}}}""")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var error = await Assert.ThrowsAsync<OsmTokenException>(() => client.GetDetailAsync("event", "20", CancellationToken.None));
+        Assert.That(error!.StatusCode, Is.EqualTo(502));
+    }
+
+    [Test]
+    public async Task DetailControllerValidatesInputAndReturnsNotFoundWithoutCaching()
+    {
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetDetailAsync("event", "99", Arg.Any<CancellationToken>()).Returns((UpcomingScoutsActivityDetail?)null);
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
+            Substitute.For<IScoutsPostsClient>(), Substitute.For<IOsmSectionFilesClient>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var invalid = (ObjectResult)await controller.GetUpcomingDetail("event", "../99", CancellationToken.None);
+        Assert.That(invalid.StatusCode, Is.EqualTo(400));
+        var missing = (ObjectResult)await controller.GetUpcomingDetail("event", "99", CancellationToken.None);
+        Assert.That(missing.StatusCode, Is.EqualTo(404));
+        Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+        await upcoming.Received(1).GetDetailAsync("event", "99", Arg.Any<CancellationToken>());
+    }
+
     [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","starttime":"25:00"}""")]
     [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","rota_required":-1,"rota_accepted":0}""")]
     [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","enddate":"31/02/2099"}""")]

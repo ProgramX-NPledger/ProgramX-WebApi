@@ -71,6 +71,7 @@ export interface ApiClient {
   updateService(id: string, update: Pick<ServiceEntry, 'name' | 'displayOrder' | 'audience'>): Promise<ServiceEntry>;
   startOsmAuthorization(): Promise<string>;
   listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]>;
+  getUpcomingScoutsActivity(type: 'meeting' | 'event', id: string): Promise<UpcomingScoutsActivityDetail>;
   listScoutsFiles(): Promise<ScoutsSectionFile[]>;
   getScoutsFile(id: string): Promise<Blob>;
   listScoutsActivities(from?: string, to?: string, offset?: number, limit?: number): Promise<ScoutsActivitiesResponse>;
@@ -95,6 +96,11 @@ export interface UpcomingScoutsActivity {
   needsHelpers: boolean | null;
   badges: UpcomingScoutsBadge[] | null;
   durationDays: number | null;
+}
+
+export interface UpcomingScoutsActivityDetail {
+  activity: UpcomingScoutsActivity;
+  description: string | null;
 }
 
 export interface UpcomingScoutsBadge {

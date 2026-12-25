@@ -3,7 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { api } from './core/api';
-import { LiveApiClient } from './core/live-api';
+import { ApiRequestError, LiveApiClient } from './core/live-api';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -344,7 +344,7 @@ describe('App', () => {
       .toContain('British Scouting Overseas');
   });
 
-  it('shows activity card dates, times, helper banners and placeholder details', async () => {
+  it('shows activity cards and their live details', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([
@@ -353,6 +353,11 @@ describe('App', () => {
       { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: 4 }
     ]);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    const getDetail = vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true,
+        badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }], durationDays: null },
+      description: '<p>Bring a coat.</p><p>Meet at 6.<br>Be ready.</p><script>unsafe()</script><img src="https://invalid.example/tracker">'
+    });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -385,7 +390,53 @@ describe('App', () => {
     await router.navigateByUrl('/scouts/upcoming/meeting/10');
     await fixture.whenStable();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('More details will be available here soon.');
+    const detail = fixture.nativeElement as HTMLElement;
+    expect(getDetail).toHaveBeenCalledWith('meeting', '10');
+    expect(detail.querySelector('.activity-description')?.textContent).toContain('Bring a coat.\nMeet at 6.\nBe ready.');
+    expect(detail.querySelector('.activity-description')?.textContent).not.toContain('unsafe()');
+    expect(detail.querySelector('.activity-description img')).toBeNull();
+    expect(detail.querySelector('.activity-help')).not.toBeNull();
+    expect(detail.querySelector('.share-card h2')?.textContent).toBe('Share');
+    expect(detail.querySelector('.back-link')?.getAttribute('href')).toBe('/?service=1stmarown-scouts');
+  });
+
+  it('shows a retryable error for unavailable upcoming activity details', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    const getDetail = vi.spyOn(api, 'getUpcomingScoutsActivity').mockRejectedValueOnce(new Error('Details unavailable'))
+      .mockResolvedValueOnce({
+        activity: { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null,
+          endTime: null, needsHelpers: false, badges: null, durationDays: 2 },
+        description: null
+      });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/event/20');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Details unavailable');
+    root.querySelector<HTMLButtonElement>('.detail-error button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(getDetail).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('.activity-type.event')).not.toBeNull();
+    expect(root.querySelector('.activity-description')?.textContent).toContain('No description available');
+  });
+
+  it('prevents retrying a rate-limited activity before Retry-After', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockRejectedValue(new ApiRequestError('Busy', 429, '60'));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/event/20');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Rate limit reached');
+    expect(root.querySelector<HTMLButtonElement>('.detail-error button')?.disabled).toBe(true);
+    fixture.destroy();
   });
 
   it('shows the requested weekday abbreviations on activity cards', async () => {

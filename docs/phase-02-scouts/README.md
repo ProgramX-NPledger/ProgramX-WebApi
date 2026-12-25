@@ -15,7 +15,7 @@ This is a Service that has the following attributes:
 
 - Highlight the active application in the navigation rail and use a pale Scouts theme for the dashboard and activity pages.
 - Use a green theme for the Scout scores navigation tab and workspace.
-- Display upcoming meeting and event cards in ascending date order, with time and helper status when available. The detail link opens a placeholder; live detail pages, approved attachments and shareable links with QR codes remain proposed.
+- Display upcoming meeting and event cards in ascending date order, with time and helper status when available. Detail pages show the parent-facing description; activity attachments and shareable links with QR codes remain proposed.
 - Display downloadable files and recent posts from the configured feeds. See the [dashboard](project-structure/angular-client/ui-designs/dashboard.md), [meeting and event](project-structure/angular-client/ui-designs/main.md), [files](project-structure/angular-client/ui-designs/files.md) and [syndication](project-structure/angular-client/ui-designs/syndication.md) designs.
 - Show an accessible spinner for each pending ProgramX API request. Stop it on completion, failure, timeout or cancellation and show the appropriate result, empty state or error. For `429`, display a rate-limit message and respect `Retry-After` before allowing a retry; do not retry automatically.
 
@@ -49,7 +49,7 @@ Activation deliverables:
 
 - The Angular client calls the ProgramX API, which retrieves upcoming titles, dates, times and helper status from OSM on demand. Dashboard content is not persisted or cached.
 - An administrator authorizes OSM through the authorization-code flow. Tokens are encrypted using data-protection keys stored alongside them in SQL and never sent to the client. Secure database access and backups because the keys have no separate encryption.
-- Titles, dates, times and helper status are public without an automatic restriction filter; the section owner must remove restricted or personal content in OSM before publication. Do not expose member information or precise locations. Log request metadata without bodies or credentials.
+- Titles, dates, times, helper status and parent-facing descriptions are public without an automatic restriction filter; the section owner must remove restricted or personal content in OSM before publication. Do not expose member information or precise locations. The OSM event detail response may include member records, which are discarded without logging or returning them. Log request metadata without bodies or credentials.
 - Relay OSM `429` responses to Angular, including `Retry-After` when supplied.
 
 See the [API design](project-structure/dotnet-api/api-design.md) and [logging requirements](project-structure/dotnet-api/logging-and-observability.md) for details.

@@ -16,9 +16,13 @@ public sealed record UpcomingScoutsActivity(
     string Id, string Type, string Title, DateOnly Date, string? StartTime, string? EndTime, bool? NeedsHelpers,
     IReadOnlyList<UpcomingScoutsBadge>? Badges, int? DurationDays);
 
+/// <summary>An upcoming activity and its parent-facing OSM description.</summary>
+public sealed record UpcomingScoutsActivityDetail(UpcomingScoutsActivity Activity, string? Description);
+
 public interface IOsmUpcomingClient
 {
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken);
+    Task<UpcomingScoutsActivityDetail?> GetDetailAsync(string type, string id, CancellationToken cancellationToken);
 }
 
 public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tokens, IConfiguration configuration,
@@ -27,7 +31,14 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
     private static readonly SemaphoreSlim Limit = new(3, 3);
     private static readonly Uri BaseUri = new("https://www.onlinescoutmanager.co.uk/");
 
-    public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken) =>
+        (await LoadAsync(null, null, cancellationToken)).Activities;
+
+    public async Task<UpcomingScoutsActivityDetail?> GetDetailAsync(string type, string id, CancellationToken cancellationToken) =>
+        (await LoadAsync(type, id, cancellationToken)).Detail;
+
+    private async Task<(IReadOnlyList<UpcomingScoutsActivity> Activities, UpcomingScoutsActivityDetail? Detail)> LoadAsync(
+        string? selectedType, string? selectedId, CancellationToken cancellationToken)
     {
         var section = configuration["Osm:SectionId"];
         if (string.IsNullOrWhiteSpace(section) || !section.All(char.IsAsciiDigit))
@@ -54,7 +65,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             }
             if (termIds.Count > 100)
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
-            var results = new Dictionary<(string Type, string Id), UpcomingScoutsActivity>();
+            var results = new Dictionary<(string Type, string Id), (UpcomingScoutsActivity Activity, string Term)>();
             foreach (var term in termIds)
             {
                 using var meetings = await GetAsync("ext/programme/", new()
@@ -70,8 +81,15 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                 await AddItemsAsync(events, "event", "eventid", "name", "startdate_g", section, term, token,
                     today, results, cancellationToken);
             }
-            return results.Values.OrderBy(x => x.Date).ThenBy(x => x.Type, StringComparer.Ordinal)
-                .ThenBy(x => x.Id, StringComparer.Ordinal).ToArray();
+            UpcomingScoutsActivityDetail? detail = null;
+            if (selectedType is not null && selectedId is not null &&
+                results.TryGetValue((selectedType, selectedId), out var selected))
+            {
+                var description = await GetDescriptionAsync(selectedType, selectedId, section, selected.Term, token, cancellationToken);
+                detail = new UpcomingScoutsActivityDetail(selected.Activity, description);
+            }
+            return (results.Values.Select(x => x.Activity).OrderBy(x => x.Date).ThenBy(x => x.Type, StringComparer.Ordinal)
+                .ThenBy(x => x.Id, StringComparer.Ordinal).ToArray(), detail);
         }
         finally
         {
@@ -135,7 +153,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
 
     private async Task AddItemsAsync(JsonDocument document, string type, string idField, string titleField, string dateField,
         string section, string term, string token, DateOnly today,
-        Dictionary<(string Type, string Id), UpcomingScoutsActivity> results, CancellationToken cancellationToken)
+        Dictionary<(string Type, string Id), (UpcomingScoutsActivity Activity, string Term)> results, CancellationToken cancellationToken)
     {
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
@@ -177,8 +195,49 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             if (endDate < date)
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
             int? durationDays = endDate.HasValue ? endDate.Value.DayNumber - date.DayNumber + 1 : null;
-            results[(type, id)] = new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers, badges, durationDays);
+            results[(type, id)] = (new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers, badges, durationDays), term);
         }
+    }
+
+    private async Task<string?> GetDescriptionAsync(string type, string id, string section, string term, string token,
+        CancellationToken cancellationToken)
+    {
+        JsonElement record;
+        using var document = type == "meeting"
+            ? await GetAsync("ext/programme/", new()
+            {
+                ["action"] = "getProgramme", ["sectionid"] = section, ["termid"] = term, ["eveningid"] = id
+            }, token, "meeting_details", cancellationToken)
+            : await GetAsync($"v3/events/event/{id}/summary", new(), token, "event_details", cancellationToken);
+        var root = document.RootElement;
+        if (type == "meeting")
+        {
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("items", out var items) ||
+                items.ValueKind != JsonValueKind.Array)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            var matches = items.EnumerateArray().Where(x => Required(x, "eveningid") == id).ToArray();
+            if (matches.Length != 1)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            record = matches[0];
+        }
+        else
+        {
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
+                status.ValueKind != JsonValueKind.True || !root.TryGetProperty("meta", out var meta) ||
+                meta.ValueKind != JsonValueKind.Object || !meta.TryGetProperty("event", out record) ||
+                record.ValueKind != JsonValueKind.Object || Required(record, "eventid") != id)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        }
+
+        var field = type == "meeting" ? "notesforparents" : "publicnotes";
+        if (!record.TryGetProperty(field, out var value))
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        if (value.ValueKind == JsonValueKind.Null)
+            return null;
+        if (value.ValueKind != JsonValueKind.String || value.GetString()!.Length > 100_000)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        var description = value.GetString();
+        return string.IsNullOrWhiteSpace(description) ? null : description;
     }
 
     private static DateOnly? EventEndDate(JsonElement item)

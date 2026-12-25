@@ -1,5 +1,7 @@
 # Main content area
 
+The current upcoming detail page uses the dashboard card, displays the parent-facing OSM description as text, and has a Share card heading. The additional detail and sharing features described below remain proposed.
+
 ## Dashboard display
 
 Contains a date sorted list of meetings and events, date decending (most recent at top).

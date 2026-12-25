@@ -1,0 +1,93 @@
+import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import type { UpcomingScoutsActivity } from '../../core/api-contract';
+
+@Component({
+  selector: 'app-scouts-activity-card',
+  imports: [RouterLink],
+  template: `
+    @let item = activity();
+    <article class="activity-card">
+      <div class="activity-type" [class.event]="item.type === 'event'">{{ item.type }}</div>
+      <div class="activity-body">
+        <div class="activity-date-column">
+          <time class="activity-date" [attr.datetime]="item.date" [attr.aria-label]="formattedDate(item.date)">
+            <span class="activity-weekday">{{ weekday(item.date) }}</span>
+            <strong>{{ day(item.date) }}</strong>
+            <span class="activity-month">{{ month(item.date) }}</span>
+          </time>
+          @if (item.type === 'event' && item.durationDays !== null && item.durationDays > 1) {
+            <span class="activity-duration">{{ item.durationDays }} days</span>
+          }
+        </div>
+        <div class="activity-copy">
+          @if (detail()) { <h1>{{ item.title }}</h1> } @else { <h3>{{ item.title }}</h3> }
+          <p>{{ formattedTime(item.startTime, item.endTime) }}</p>
+          @if (item.badges?.length) {
+            <div class="activity-badges" role="group" aria-label="Linked badges">
+              @for (badge of item.badges; track $index) {
+                <img [src]="badge.imageUrl" [alt]="badge.name" [title]="badge.name" width="30" height="30" loading="lazy" referrerpolicy="no-referrer">
+              }
+            </div>
+          }
+          <div class="activity-tags" aria-label="Example tags">
+            <span>Example tag</span><span>Example tag</span>
+          </div>
+        </div>
+        @if (detail()) {
+          <div class="activity-description">{{ descriptionText() || 'No description available. Please use Parent Portal for further details.' }}</div>
+        } @else {
+          <a class="activity-details" [routerLink]="['/scouts/upcoming', item.type, item.id]">More details <span aria-hidden="true">→</span></a>
+        }
+      </div>
+      @if (item.needsHelpers === true) { <div class="activity-help">HELP US RUN THIS SESSION <span>SHOW YOU CAN SUPPORT OUR MEMBERS IN PARENT PORTAL</span></div> }
+    </article>
+  `,
+  styles: [`
+    .activity-card { overflow:hidden; border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; }
+    .activity-type { background:#137867; color:#fff; padding:6px 14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .activity-type.event { background:#315ca8; }
+    .activity-body { display:grid; grid-template-columns:70px minmax(0,1fr); gap:14px; padding:14px; }
+    .activity-date-column { align-self:start; }
+    .activity-date { align-self:start; overflow:hidden; display:flex; flex-direction:column; align-items:center; border:1px solid #cbd5e1; border-radius:7px; background:#fff; text-align:center; }
+    .activity-weekday { padding-top:5px; font-size:11px; font-weight:800; }
+    .activity-date strong { font-size:27px; line-height:1.3; }
+    .activity-month { align-self:stretch; background:#404a59; color:#fff; font-size:11px; font-weight:800; padding:4px; text-transform:uppercase; }
+    .activity-duration { display:block; margin-top:5px; text-align:center; color:#475569; font-size:12px; font-weight:700; }
+    .activity-copy h1,.activity-copy h3 { margin:0 0 4px; font-size:18px; }.activity-copy p { margin:0; color:#586477; font-size:13px; }
+    .activity-badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; }.activity-badges img { width:30px; height:30px; object-fit:contain; }
+    .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }
+    .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
+    .activity-description { grid-column:1/-1; border-top:1px solid #d8dee9; padding-top:14px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
+    .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }
+    .activity-help span { font-weight:400; }
+    @media(max-width:760px){ .activity-body{grid-template-columns:60px minmax(0,1fr);} }
+  `]
+})
+export class ScoutsActivityCardComponent {
+  readonly activity = input.required<UpcomingScoutsActivity>();
+  readonly detail = input(false);
+  readonly description = input<string | null>(null);
+
+  protected readonly descriptionText = computed(() => {
+    const template = document.createElement('template');
+    template.innerHTML = this.description() ?? '';
+    const blocks = new Set(['P', 'DIV', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+    const text = (node: Node): string => {
+      if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+      if (node instanceof Element && ['SCRIPT', 'STYLE', 'TEMPLATE'].includes(node.tagName)) return '';
+      if (node instanceof Element && node.tagName === 'BR') return '\n';
+      const children = Array.from(node.childNodes, text).join('');
+      return node instanceof Element && blocks.has(node.tagName) ? `${children}\n` : children;
+    };
+    return text(template.content).trim();
+  });
+
+  protected day(value: string): string { return new Intl.DateTimeFormat('en-GB', { day: '2-digit', timeZone: 'UTC' }).format(new Date(value)); }
+  protected weekday(value: string): string { return ['SUN', 'MON', 'TUES', 'WED', 'THUR', 'FRI', 'SAT'][new Date(value).getUTCDay()]; }
+  protected month(value: string): string { return new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date(value)); }
+  protected formattedDate(value: string): string { return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)); }
+  protected formattedTime(start: string | null, end: string | null): string {
+    return start ? (end ? `${start} – ${end}` : start) : 'Time to be confirmed';
+  }
+}

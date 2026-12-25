@@ -15,7 +15,8 @@ import type {
   ScoutsSectionFile,
   UserIdentity,
   UserRole,
-  UpcomingScoutsActivity
+  UpcomingScoutsActivity,
+  UpcomingScoutsActivityDetail
 } from './api-contract';
 
 // config.js (overwritten at deploy time) sets the absolute API origin; defaults to the dev proxy.
@@ -92,6 +93,48 @@ function asArray(value: unknown, label: string): unknown[] {
     throw new Error(`Invalid ${label} response.`);
   }
   return value;
+}
+
+function parseUpcomingActivity(item: unknown): UpcomingScoutsActivity {
+  const value = asRecord(item, 'upcoming Scouts activity');
+  const type = asString(value['type'], 'activity type');
+  if (type !== 'meeting' && type !== 'event') throw new Error('Invalid Scouts activity type.');
+  const date = asString(value['date'], 'activity date');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+    throw new Error('Invalid Scouts activity date.');
+  }
+  const readTime = (time: unknown): string | null => {
+    // The previous API version omits these fields during deployment.
+    if (time === null || time === undefined) return null;
+    if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      throw new Error('Invalid Scouts activity time.');
+    }
+    return time;
+  };
+  const needsHelpers = value['needsHelpers'] ?? null;
+  if (needsHelpers !== null && typeof needsHelpers !== 'boolean') {
+    throw new Error('Invalid Scouts activity helper status.');
+  }
+  const durationDays = value['durationDays'] ?? null;
+  if (durationDays !== null && (typeof durationDays !== 'number' || !Number.isSafeInteger(durationDays) || durationDays < 1)) {
+    throw new Error('Invalid Scouts activity duration.');
+  }
+  const badges = value['badges'] == null ? null : asArray(value['badges'], 'activity badges').map((item) => {
+    const badge = asRecord(item, 'activity badge');
+    const name = asString(badge['name'], 'badge name');
+    const imageUrl = new URL(asString(badge['imageUrl'], 'badge image URL'));
+    if (!name.trim() || imageUrl.protocol !== 'https:' || imageUrl.hostname !== 'oymcdn.co.uk' ||
+        imageUrl.port || imageUrl.username || imageUrl.password || imageUrl.search || imageUrl.hash ||
+        !/^\/sites\/onlinescoutmanager\.co\.uk\/badge_images\/[A-Za-z0-9._-]+\.(png|jpe?g|webp)$/i.test(imageUrl.pathname) ||
+        imageUrl.pathname.includes('..')) {
+      throw new Error('Invalid Scouts badge.');
+    }
+    return { name, imageUrl: imageUrl.toString() };
+  });
+  return {
+    id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date,
+    startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges, durationDays
+  };
 }
 
 function asRole(value: unknown): UserRole {
@@ -297,47 +340,16 @@ export class LiveApiClient implements ApiClient {
   }
 
   async listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]> {
-    return asArray(await this.request('/scouts/upcoming'), 'upcoming Scouts activities').map((item) => {
-      const value = asRecord(item, 'upcoming Scouts activity');
-      const type = asString(value['type'], 'activity type');
-      if (type !== 'meeting' && type !== 'event') throw new Error('Invalid Scouts activity type.');
-      const date = asString(value['date'], 'activity date');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
-        throw new Error('Invalid Scouts activity date.');
-      }
-      const readTime = (time: unknown): string | null => {
-        // The previous API version omits these fields during deployment.
-        if (time === null || time === undefined) return null;
-        if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-          throw new Error('Invalid Scouts activity time.');
-        }
-        return time;
-      };
-      const needsHelpers = value['needsHelpers'] ?? null;
-      if (needsHelpers !== null && typeof needsHelpers !== 'boolean') {
-        throw new Error('Invalid Scouts activity helper status.');
-      }
-      const durationDays = value['durationDays'] ?? null;
-      if (durationDays !== null && (typeof durationDays !== 'number' || !Number.isSafeInteger(durationDays) || durationDays < 1)) {
-        throw new Error('Invalid Scouts activity duration.');
-      }
-      const badges = value['badges'] == null ? null : asArray(value['badges'], 'activity badges').map((item) => {
-        const badge = asRecord(item, 'activity badge');
-        const name = asString(badge['name'], 'badge name');
-        const imageUrl = new URL(asString(badge['imageUrl'], 'badge image URL'));
-        if (!name.trim() || imageUrl.protocol !== 'https:' || imageUrl.hostname !== 'oymcdn.co.uk' ||
-            imageUrl.port || imageUrl.username || imageUrl.password || imageUrl.search || imageUrl.hash ||
-            !/^\/sites\/onlinescoutmanager\.co\.uk\/badge_images\/[A-Za-z0-9._-]+\.(png|jpe?g|webp)$/i.test(imageUrl.pathname) ||
-            imageUrl.pathname.includes('..')) {
-          throw new Error('Invalid Scouts badge.');
-        }
-        return { name, imageUrl: imageUrl.toString() };
-      });
-      return {
-        id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date,
-        startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges, durationDays
-      };
-    });
+    return asArray(await this.request('/scouts/upcoming'), 'upcoming Scouts activities').map(parseUpcomingActivity);
+  }
+
+  async getUpcomingScoutsActivity(type: 'meeting' | 'event', id: string): Promise<UpcomingScoutsActivityDetail> {
+    const value = asRecord(await this.request(`/scouts/upcoming/${type}/${encodeURIComponent(id)}`), 'Scouts activity detail');
+    const activity = parseUpcomingActivity(value['activity']);
+    if (activity.type !== type || activity.id !== id) throw new Error('Invalid Scouts activity detail.');
+    const description = value['description'];
+    if (description !== null && typeof description !== 'string') throw new Error('Invalid Scouts activity description.');
+    return { activity, description };
   }
 
   async listScoutsFiles(): Promise<ScoutsSectionFile[]> {

@@ -1,17 +1,17 @@
 import { Component, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import {
   LucideExternalLink
 } from '@lucide/angular';
 import { api } from '../../core/api';
 import type { UpcomingScoutsActivity, ScoutsRssPost, ScoutsSectionFile } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
+import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
 @Component({
   selector: 'app-scouts-dashboard',
-  imports: [RouterLink, LucideExternalLink],
+  imports: [ScoutsActivityCardComponent, LucideExternalLink],
   template: `
     <div class="scouts-page">
       <header class="scouts-heading">
@@ -39,37 +39,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           } @else {
             <div class="activity-list">
               @for (activity of activities(); track activity.type + ':' + activity.id) {
-                <article class="activity-card">
-                  <div class="activity-type" [class.event]="activity.type === 'event'">{{ activity.type }}</div>
-                  <div class="activity-body">
-                    <div class="activity-date-column">
-                      <time class="activity-date" [attr.datetime]="activity.date" [attr.aria-label]="formattedDate(activity.date)">
-                        <span class="activity-weekday">{{ weekday(activity.date) }}</span>
-                        <strong>{{ day(activity.date) }}</strong>
-                        <span class="activity-month">{{ month(activity.date) }}</span>
-                      </time>
-                      @if (activity.type === 'event' && activity.durationDays !== null && activity.durationDays > 1) {
-                        <span class="activity-duration">{{ activity.durationDays }} days</span>
-                      }
-                    </div>
-                    <div class="activity-copy">
-                      <h3>{{ activity.title }}</h3>
-                      <p>{{ formattedTime(activity.startTime, activity.endTime) }}</p>
-                      @if (activity.badges?.length) {
-                        <div class="activity-badges" role="group" aria-label="Linked badges">
-                          @for (badge of activity.badges; track $index) {
-                            <img [src]="badge.imageUrl" [alt]="badge.name" [title]="badge.name" width="30" height="30" loading="lazy" referrerpolicy="no-referrer">
-                          }
-                        </div>
-                      }
-                      <div class="activity-tags" aria-label="Example tags">
-                        <span>Example tag</span><span>Example tag</span>
-                      </div>
-                    </div>
-                    <a class="activity-details" [routerLink]="['/scouts/upcoming', activity.type, activity.id]">More details <span aria-hidden="true">→</span></a>
-                  </div>
-                  @if (activity.needsHelpers === true) { <div class="activity-help">HELP US RUN THIS SESSION <span>SHOW YOU CAN SUPPORT OUR MEMBERS IN PARENT PORTAL</span></div> }
-                </article>
+                <app-scouts-activity-card [activity]="activity" />
               }
             </div>
           }
@@ -138,27 +108,11 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .scouts-footer p { margin:0 0 8px; }.scouts-footer a { color:inherit; text-decoration:underline; }
     .scouts-section-heading h2 { font-size:17px; margin:0 0 10px; }
     .activity-list { display:flex; flex-direction:column; gap:10px; }
-    .activity-card { overflow:hidden; border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; }
-    .activity-type { background:#137867; color:#fff; padding:6px 14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
-    .activity-type.event { background:#315ca8; }
-    .activity-body { display:grid; grid-template-columns:70px minmax(0,1fr); gap:14px; padding:14px; }
-    .activity-date-column { align-self:start; }
-    .activity-date { align-self:start; overflow:hidden; display:flex; flex-direction:column; align-items:center; border:1px solid #cbd5e1; border-radius:7px; background:#fff; text-align:center; }
-    .activity-weekday { padding-top:5px; font-size:11px; font-weight:800; }
-    .activity-date strong { font-size:27px; line-height:1.3; }
-    .activity-month { align-self:stretch; background:#404a59; color:#fff; font-size:11px; font-weight:800; padding:4px; text-transform:uppercase; }
-    .activity-duration { display:block; margin-top:5px; text-align:center; color:#475569; font-size:12px; font-weight:700; }
-    .activity-copy h3 { margin:0 0 4px; font-size:18px; }.activity-copy p { margin:0; color:#586477; font-size:13px; }
-    .activity-badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; }.activity-badges img { width:30px; height:30px; object-fit:contain; }
-    .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }
-    .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
-    .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }
-    .activity-help span { font-weight:400; }
     .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { display:inline-block; border-radius:999px; padding:3px 8px; background:#5b21b6; color:#fff; font-size:10px; font-weight:700; }.rss-source.bbc { background:#b91c1c; }.rss-source.overseas { background:#166534; }.rss-source.yt { background:#1d4ed8; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time,.rss-warning { color:var(--workspace-muted); font-size:11px; }.rss-warning { overflow-wrap:anywhere; }
     .file-row { width:100%; display:grid; grid-template-columns:25px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; overflow-wrap:anywhere; }.file-row small { color:#667085; font-size:9px; }
     .scouts-loading,.scouts-result { min-height:72px; display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d8dee9; border-radius:10px; background:white; color:#172033; padding:12px; }.scouts-result { flex-direction:column; }.scouts-result p { margin:3px 0 0; color:#667085; font-size:12px; }
     @media(max-width:1100px){ .scouts-grid{grid-template-columns:minmax(0,70fr) 30fr;} .scouts-files{grid-column:1/-1;} }
-    @media(max-width:760px){ .scouts-grid{grid-template-columns:1fr;} .activity-body{grid-template-columns:60px minmax(0,1fr);} }
+    @media(max-width:760px){ .scouts-grid{grid-template-columns:1fr;} }
   `]
 })
 export class ScoutsDashboardComponent implements OnInit {
@@ -249,13 +203,6 @@ export class ScoutsDashboardComponent implements OnInit {
     }
   }
 
-  protected day(value: string): string { return new Intl.DateTimeFormat('en-GB', { day: '2-digit', timeZone: 'UTC' }).format(new Date(value)); }
-  protected weekday(value: string): string { return ['SUN', 'MON', 'TUES', 'WED', 'THUR', 'FRI', 'SAT'][new Date(value).getUTCDay()]; }
-  protected month(value: string): string { return new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date(value)); }
-  protected formattedDate(value: string): string { return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)); }
-  protected formattedTime(start: string | null, end: string | null): string {
-    return start ? (end ? `${start} – ${end}` : start) : 'Time to be confirmed';
-  }
   protected formattedPostDate(value: string, kind: ScoutsRssPost['dateKind']): string {
     return new Intl.DateTimeFormat('en-GB', kind === 'event'
       ? { dateStyle: 'medium', timeZone: 'UTC' }

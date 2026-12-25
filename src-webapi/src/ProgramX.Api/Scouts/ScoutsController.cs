@@ -73,6 +73,31 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
         }
     }
 
+    [HttpGet("upcoming/{type}/{id}")]
+    [EnableRateLimiting("scouts-upcoming")]
+    [ProducesResponseType(typeof(UpcomingScoutsActivityDetail), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetUpcomingDetail(string type, string id, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if ((type != "meeting" && type != "event") || string.IsNullOrEmpty(id) ||
+            id.Length > 20 || !id.All(char.IsAsciiDigit))
+            return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid activity type or ID.");
+        try
+        {
+            var detail = await upcoming.GetDetailAsync(type, id, cancellationToken);
+            return detail is null
+                ? Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming activity was not found.")
+                : Ok(detail);
+        }
+        catch (OsmTokenException exception)
+        {
+            if (exception.RetryAfter is not null)
+                Response.Headers.RetryAfter = exception.RetryAfter;
+            return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Scouts activity details are unavailable.");
+        }
+    }
+
     [HttpGet("activities")]
     [ProducesResponseType(typeof(ScoutsActivitiesResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetActivities(
