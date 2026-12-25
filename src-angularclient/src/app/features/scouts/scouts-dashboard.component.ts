@@ -103,6 +103,10 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           <div class="scouts-result"><strong>Files unavailable</strong><p>Open Parent Portal to view files.</p></div>
         </aside>
       </div>
+      <footer class="scouts-footer" aria-label="Scouts dashboard information">
+        <p>Displayed events are not Member-specific and may not be available to book. Please use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for more accurate and detailed information.</p>
+        <p>No personal data is stored for provision of this data. Use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for an experience specifically for a Member.</p>
+      </footer>
     </div>
   `,
   styles: [`
@@ -111,6 +115,8 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .scouts-heading h1 { margin:2px 0 0; font-size:30px; letter-spacing:-.03em; }
     .scouts-kicker { margin:0; color:var(--workspace-accent-text); font-weight:800; text-transform:uppercase; letter-spacing:.08em; font-size:11px; }
     .scouts-grid { display:grid; grid-template-columns:minmax(0,70fr) 20fr 10fr; gap:16px; align-items:start; }
+    .scouts-footer { margin-top:24px; padding-top:14px; border-top:1px solid #d8dee9; color:var(--workspace-muted); font-size:13px; line-height:1.5; }
+    .scouts-footer p { margin:0 0 8px; }.scouts-footer a { color:inherit; text-decoration:underline; }
     .scouts-section-heading h2 { font-size:17px; margin:0 0 10px; }
     .activity-list { display:flex; flex-direction:column; gap:10px; }
     .activity-card { overflow:hidden; border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; }

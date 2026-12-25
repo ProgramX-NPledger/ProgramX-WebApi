@@ -199,6 +199,29 @@ describe('App', () => {
     expect(cards[100].textContent).toContain('Activity 100');
   });
 
+  it('shows dashboard caveats and Parent Portal links when activities are unavailable', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockRejectedValue(new Error('Unavailable'));
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const footer = (fixture.nativeElement as HTMLElement).querySelector('.scouts-footer');
+    const paragraphs = footer?.querySelectorAll('p');
+    expect(paragraphs?.[0].textContent?.trim()).toBe('Displayed events are not Member-specific and may not be available to book. Please use Parent Portal for more accurate and detailed information.');
+    expect(paragraphs?.[1].textContent?.trim()).toBe('No personal data is stored for provision of this data. Use Parent Portal for an experience specifically for a Member.');
+    expect(footer?.querySelectorAll('a')).toHaveLength(2);
+    for (const link of Array.from(footer?.querySelectorAll('a') ?? [])) {
+      expect(link.getAttribute('href')).toBe('https://www.onlinescoutmanager.co.uk/');
+      expect(link.getAttribute('rel')).toContain('noreferrer');
+    }
+  });
+
   it('shows linked recent posts with source colours and event dates', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });

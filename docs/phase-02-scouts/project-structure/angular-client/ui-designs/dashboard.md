@@ -13,7 +13,7 @@ Show a labelled loading spinner for each pending ProgramX API request, including
 
 For a `429` response, stop the spinner and show a rate-limit message. Respect `Retry-After` when provided before allowing a retry; otherwise ask the user to try again later. Do not retry automatically.
 
-The dashboard header links to Parent Portal.
+The dashboard header links to Parent Portal. The footer explains that events are not member-specific and may not be bookable, and provides the requested personal-data caveat and Parent Portal links.
 
 The Dashboard is horizontally formatted thusly:
 
