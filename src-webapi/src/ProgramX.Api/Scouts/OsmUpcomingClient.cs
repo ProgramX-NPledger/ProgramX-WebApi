@@ -11,10 +11,10 @@ namespace ProgramX.Api.Scouts;
 /// <summary>A badge linked to an upcoming meeting.</summary>
 public sealed record UpcomingScoutsBadge(string Name, string ImageUrl);
 
-/// <summary>One upcoming event or meeting with local date, time, helper status and linked badges.</summary>
+/// <summary>One upcoming event or meeting with local date, time, duration, helper status and linked badges.</summary>
 public sealed record UpcomingScoutsActivity(
     string Id, string Type, string Title, DateOnly Date, string? StartTime, string? EndTime, bool? NeedsHelpers,
-    IReadOnlyList<UpcomingScoutsBadge>? Badges);
+    IReadOnlyList<UpcomingScoutsBadge>? Badges, int? DurationDays);
 
 public interface IOsmUpcomingClient
 {
@@ -173,8 +173,28 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             var accepted = Count(item, type == "meeting" ? "parentsattendingcount" : "rota_accepted");
             bool? needsHelpers = required.HasValue && accepted.HasValue ? accepted.Value < required.Value : null;
             var badges = type == "meeting" ? ReadBadges(item) : null;
-            results[(type, id)] = new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers, badges);
+            var endDate = type == "event" ? EventEndDate(item) : null;
+            if (endDate < date)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            int? durationDays = endDate.HasValue ? endDate.Value.DayNumber - date.DayNumber + 1 : null;
+            results[(type, id)] = new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers, badges, durationDays);
         }
+    }
+
+    private static DateOnly? EventEndDate(JsonElement item)
+    {
+        foreach (var field in new[] { "enddate_g", "enddate" })
+        {
+            if (!item.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null ||
+                (value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.GetString())))
+                continue;
+            if (value.ValueKind != JsonValueKind.String ||
+                !DateOnly.TryParseExact(value.GetString(), ["yyyy-MM-dd", "dd/MM/yyyy", "d/M/yyyy"],
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var endDate))
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            return endDate;
+        }
+        return null;
     }
 
     private IReadOnlyList<UpcomingScoutsBadge>? ReadBadges(JsonElement item)

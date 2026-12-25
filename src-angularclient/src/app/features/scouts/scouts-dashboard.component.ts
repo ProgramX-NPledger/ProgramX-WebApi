@@ -42,11 +42,16 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
                 <article class="activity-card">
                   <div class="activity-type" [class.event]="activity.type === 'event'">{{ activity.type }}</div>
                   <div class="activity-body">
-                    <time class="activity-date" [attr.datetime]="activity.date" [attr.aria-label]="formattedDate(activity.date)">
-                      <span class="activity-weekday">{{ weekday(activity.date) }}</span>
-                      <strong>{{ day(activity.date) }}</strong>
-                      <span class="activity-month">{{ month(activity.date) }}</span>
-                    </time>
+                    <div class="activity-date-column">
+                      <time class="activity-date" [attr.datetime]="activity.date" [attr.aria-label]="formattedDate(activity.date)">
+                        <span class="activity-weekday">{{ weekday(activity.date) }}</span>
+                        <strong>{{ day(activity.date) }}</strong>
+                        <span class="activity-month">{{ month(activity.date) }}</span>
+                      </time>
+                      @if (activity.type === 'event' && activity.durationDays !== null && activity.durationDays > 1) {
+                        <span class="activity-duration">{{ activity.durationDays }} days</span>
+                      }
+                    </div>
                     <div class="activity-copy">
                       <h3>{{ activity.title }}</h3>
                       <p>{{ formattedTime(activity.startTime, activity.endTime) }}</p>
@@ -112,10 +117,12 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .activity-type { background:#137867; color:#fff; padding:6px 14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
     .activity-type.event { background:#315ca8; }
     .activity-body { display:grid; grid-template-columns:70px minmax(0,1fr); gap:14px; padding:14px; background:linear-gradient(0deg,rgba(255,255,255,.86),rgba(255,255,255,.86)),url("https://oymcdn.co.uk/ext/mymember/dashboard/images/agm.jpg") center 80% / cover no-repeat; }
+    .activity-date-column { align-self:start; }
     .activity-date { align-self:start; overflow:hidden; display:flex; flex-direction:column; align-items:center; border:1px solid #cbd5e1; border-radius:7px; background:#fff; text-align:center; }
     .activity-weekday { padding-top:5px; font-size:11px; font-weight:800; }
     .activity-date strong { font-size:27px; line-height:1.3; }
     .activity-month { align-self:stretch; background:#404a59; color:#fff; font-size:11px; font-weight:800; padding:4px; text-transform:uppercase; }
+    .activity-duration { display:block; margin-top:5px; text-align:center; color:#475569; font-size:12px; font-weight:700; }
     .activity-copy h3 { margin:0 0 4px; font-size:18px; }.activity-copy p { margin:0; color:#586477; font-size:13px; }
     .activity-badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; }.activity-badges img { width:30px; height:30px; object-fit:contain; }
     .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }

@@ -144,8 +144,8 @@ public sealed class OsmTokenClientTests
                     : Json("""{"items":[{"eveningid":"11","title":"Later meeting","meetingdate":"2099-09-10","badges":[]}]}""");
             }
             return term == "1"
-                ? Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01","starttime":"11:00:00","endtime":"14:00:00","rota_required":2,"rota_accepted":2,"location":"private"}]}""")
-                : Json("""{"items":[{"eventid":"30","name":"Later event","startdate_g":"2099-09-11","rota_required":null,"rota_accepted":0}]}""");
+                ? Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01","enddate":"04/06/2099","starttime":"11:00:00","endtime":"14:00:00","rota_required":2,"rota_accepted":2,"location":"private"}]}""")
+                : Json("""{"items":[{"eventid":"30","name":"Later event","startdate_g":"2099-09-11","enddate_g":"2099-09-11","rota_required":null,"rota_accepted":0}]}""");
         });
         var token = Substitute.For<IOsmTokenClient>();
         token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
@@ -157,6 +157,9 @@ public sealed class OsmTokenClientTests
         Assert.That(result[1].NeedsHelpers, Is.True);
         Assert.That(result[0].StartTime, Is.EqualTo("11:00"));
         Assert.That(result[0].NeedsHelpers, Is.False);
+        Assert.That(result[0].DurationDays, Is.EqualTo(4));
+        Assert.That(result[1].DurationDays, Is.Null);
+        Assert.That(result[3].DurationDays, Is.EqualTo(1));
         Assert.That(result[3].NeedsHelpers, Is.Null);
         Assert.That(result[2].StartTime, Is.Null);
         Assert.That(result[1].Badges, Is.EqualTo(new[]
@@ -196,9 +199,28 @@ public sealed class OsmTokenClientTests
         Assert.That(logger.Messages.Count(message => message.StartsWith("OSM meeting badge", StringComparison.Ordinal)), Is.EqualTo(4));
     }
 
+    [Test]
+    public async Task UpcomingCalculatesCalendarDurationAndPreservesMissingEndDates()
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2100-12-31"}]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"1","name":"Across months","startdate_g":"2100-02-27","enddate":"02/03/2100"},{"eventid":"2","name":"Unknown end","startdate_g":"2100-03-05"},{"eventid":"3","name":"Empty end","startdate_g":"2100-03-06","enddate":""}]}"""),
+            _ => Json("""{"items":[]}""")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var result = await client.GetUpcomingAsync(CancellationToken.None);
+        Assert.That(result.Select(activity => activity.DurationDays), Is.EqualTo(new int?[] { 4, null, null }));
+    }
+
     [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","starttime":"25:00"}""")]
     [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","rota_required":-1,"rota_accepted":0}""")]
-    public async Task UpcomingRejectsInvalidTimeOrHelperCount(string item)
+    [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","enddate":"31/02/2099"}""")]
+    [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","enddate":"31/05/2099"}""")]
+    public async Task UpcomingRejectsInvalidTimeHelperCountOrEndDate(string item)
     {
         var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
         {

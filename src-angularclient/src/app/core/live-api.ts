@@ -316,6 +316,10 @@ export class LiveApiClient implements ApiClient {
       if (needsHelpers !== null && typeof needsHelpers !== 'boolean') {
         throw new Error('Invalid Scouts activity helper status.');
       }
+      const durationDays = value['durationDays'] ?? null;
+      if (durationDays !== null && (typeof durationDays !== 'number' || !Number.isSafeInteger(durationDays) || durationDays < 1)) {
+        throw new Error('Invalid Scouts activity duration.');
+      }
       const badges = value['badges'] == null ? null : asArray(value['badges'], 'activity badges').map((item) => {
         const badge = asRecord(item, 'activity badge');
         const name = asString(badge['name'], 'badge name');
@@ -330,7 +334,7 @@ export class LiveApiClient implements ApiClient {
       });
       return {
         id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date,
-        startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges
+        startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges, durationDays
       };
     });
   }

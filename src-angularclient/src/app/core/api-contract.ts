@@ -86,6 +86,7 @@ export interface UpcomingScoutsActivity {
   endTime: string | null;
   needsHelpers: boolean | null;
   badges: UpcomingScoutsBadge[] | null;
+  durationDays: number | null;
 }
 
 export interface UpcomingScoutsBadge {
