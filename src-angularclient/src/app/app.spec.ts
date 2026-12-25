@@ -182,7 +182,7 @@ describe('App', () => {
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     const activities = Array.from({ length: 101 }, (_, index) => ({
       id: `${index}`, type: index % 2 === 0 ? 'meeting' as const : 'event' as const,
-      title: `Activity ${index}`, date: '2099-01-02', startTime: null, endTime: null, needsHelpers: null
+      title: `Activity ${index}`, date: '2099-01-02', startTime: null, endTime: null, needsHelpers: null, badges: null
     }));
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue(activities);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
@@ -249,8 +249,9 @@ describe('App', () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([
-      { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true },
-      { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null, endTime: null, needsHelpers: null }
+      { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true,
+        badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }] },
+      { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null, endTime: null, needsHelpers: null, badges: null }
     ]);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const router = TestBed.inject(Router);
@@ -268,6 +269,11 @@ describe('App', () => {
     expect(cards[0].querySelector('.activity-date strong')?.textContent).toBe('02');
     expect(cards[0].querySelector('.activity-month')?.textContent).toBe('Jan');
     expect(cards[0].textContent).toContain('18:30 – 20:00');
+    const badge = cards[0].querySelector('.activity-badges img');
+    expect(badge?.getAttribute('alt')).toBe('Teamwork');
+    expect(badge?.getAttribute('src')).toBe('https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png');
+    expect(cards[0].querySelector('.activity-badges')?.previousElementSibling?.tagName).toBe('P');
+    expect(cards[1].querySelector('.activity-badges')).toBeNull();
     expect(cards[0].querySelectorAll('.activity-tags span')).toHaveLength(2);
     expect(cards[0].querySelector('.activity-help')?.textContent).toContain('WE NEED YOUR HELP');
     expect(cards[1].querySelector('.activity-help')).toBeNull();
@@ -286,7 +292,7 @@ describe('App', () => {
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue(labels.map((_, index) => ({
       id: `${index}`, type: 'meeting' as const, title: 'Meeting',
       date: `2099-01-${String(index + 5).padStart(2, '0')}`,
-      startTime: null, endTime: null, needsHelpers: null
+      startTime: null, endTime: null, needsHelpers: null, badges: null
     })));
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const router = TestBed.inject(Router);
@@ -313,7 +319,8 @@ describe('App', () => {
   it('validates upcoming activity times and helper status from the API', async () => {
     const activity = {
       id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02',
-      startTime: '18:30', endTime: null, needsHelpers: true
+      startTime: '18:30', endTime: null, needsHelpers: true,
+      badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }]
     };
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify([activity]), { status: 200 })
@@ -324,12 +331,18 @@ describe('App', () => {
       id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02'
     }]), { status: 200 }));
     expect(await client.listUpcomingScoutsActivities()).toEqual([{
-      ...activity, startTime: null, endTime: null, needsHelpers: null
+      ...activity, startTime: null, endTime: null, needsHelpers: null, badges: null
     }]);
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, startTime: '25:00' }]), { status: 200 }));
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity time.');
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, needsHelpers: 'yes' }]), { status: 200 }));
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity helper status.');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, badges: [] }]), { status: 200 }));
+    expect((await client.listUpcomingScoutsActivities())[0].badges).toEqual([]);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, badges: null }]), { status: 200 }));
+    expect((await client.listUpcomingScoutsActivities())[0].badges).toBeNull();
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, badges: [{ name: 'Badge', imageUrl: 'https://evil.example/img.png' }] }]), { status: 200 }));
+    await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts badge.');
   });
 
   it('hides administration from a normal user', async () => {

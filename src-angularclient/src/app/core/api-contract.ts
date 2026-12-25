@@ -85,6 +85,12 @@ export interface UpcomingScoutsActivity {
   startTime: string | null;
   endTime: string | null;
   needsHelpers: boolean | null;
+  badges: UpcomingScoutsBadge[] | null;
+}
+
+export interface UpcomingScoutsBadge {
+  name: string;
+  imageUrl: string;
 }
 
 export interface ScoutsAttachment {

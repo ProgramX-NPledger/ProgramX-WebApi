@@ -8,9 +8,13 @@ using ProgramX.Api.Osm;
 
 namespace ProgramX.Api.Scouts;
 
-/// <summary>One upcoming event or meeting with local date, time and helper status.</summary>
+/// <summary>A badge linked to an upcoming meeting.</summary>
+public sealed record UpcomingScoutsBadge(string Name, string ImageUrl);
+
+/// <summary>One upcoming event or meeting with local date, time, helper status and linked badges.</summary>
 public sealed record UpcomingScoutsActivity(
-    string Id, string Type, string Title, DateOnly Date, string? StartTime, string? EndTime, bool? NeedsHelpers);
+    string Id, string Type, string Title, DateOnly Date, string? StartTime, string? EndTime, bool? NeedsHelpers,
+    IReadOnlyList<UpcomingScoutsBadge>? Badges);
 
 public interface IOsmUpcomingClient
 {
@@ -55,7 +59,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             {
                 using var meetings = await GetAsync("ext/programme/", new()
                 {
-                    ["action"] = "getProgrammeSummary", ["sectionid"] = section, ["termid"] = term
+                    ["action"] = "getProgrammeSummary", ["sectionid"] = section, ["termid"] = term, ["verbose"] = "1"
                 }, token, "meetings", cancellationToken);
                 await AddItemsAsync(meetings, "meeting", "eveningid", "title", "meetingdate", section, term, token,
                     today, results, cancellationToken);
@@ -168,8 +172,57 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             var required = Count(item, type == "meeting" ? "parentsrequired" : "rota_required");
             var accepted = Count(item, type == "meeting" ? "parentsattendingcount" : "rota_accepted");
             bool? needsHelpers = required.HasValue && accepted.HasValue ? accepted.Value < required.Value : null;
-            results[(type, id)] = new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers);
+            var badges = type == "meeting" ? ReadBadges(item) : null;
+            results[(type, id)] = new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers, badges);
         }
+    }
+
+    private IReadOnlyList<UpcomingScoutsBadge>? ReadBadges(JsonElement item)
+    {
+        if (!item.TryGetProperty("badges", out var badges) || badges.ValueKind == JsonValueKind.Null)
+            return null;
+        if (badges.ValueKind != JsonValueKind.Array)
+        {
+            logger.LogWarning("OSM meeting badge list has an invalid format.");
+            return null;
+        }
+
+        var result = new List<UpcomingScoutsBadge>();
+        foreach (var badge in badges.EnumerateArray())
+        {
+            if (badge.ValueKind != JsonValueKind.Object ||
+                !badge.TryGetProperty("name", out var nameValue) || nameValue.ValueKind != JsonValueKind.String ||
+                !badge.TryGetProperty("img", out var imageValue) || imageValue.ValueKind != JsonValueKind.String)
+            {
+                logger.LogWarning("OSM meeting badge has an invalid format.");
+                continue;
+            }
+
+            var name = nameValue.GetString();
+            var image = imageValue.GetString();
+            const string prefix = "/sites/onlinescoutmanager.co.uk/badge_images/";
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || name.Any(char.IsControl) ||
+                string.IsNullOrWhiteSpace(image) ||
+                !Uri.TryCreate(new Uri("https://oymcdn.co.uk/"), image, out var uri) ||
+                uri.Scheme != Uri.UriSchemeHttps || uri.IdnHost != "oymcdn.co.uk" || !uri.IsDefaultPort ||
+                !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) ||
+                !uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                logger.LogWarning("OSM meeting badge has an invalid name or image URL.");
+                continue;
+            }
+
+            var filename = uri.AbsolutePath[prefix.Length..];
+            if (filename.Length is 0 or > 200 || filename.Contains("..", StringComparison.Ordinal) ||
+                !filename.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') ||
+                !new[] { ".png", ".jpg", ".jpeg", ".webp" }.Any(extension => filename.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
+            {
+                logger.LogWarning("OSM meeting badge image path is invalid.");
+                continue;
+            }
+            result.Add(new UpcomingScoutsBadge(name.Trim(), uri.AbsoluteUri));
+        }
+        return result.Distinct().ToArray();
     }
 
     private static string? Time(JsonElement item, string field)

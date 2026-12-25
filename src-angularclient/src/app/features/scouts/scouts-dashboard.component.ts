@@ -50,6 +50,13 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
                     <div class="activity-copy">
                       <h3>{{ activity.title }}</h3>
                       <p>{{ formattedTime(activity.startTime, activity.endTime) }}</p>
+                      @if (activity.badges?.length) {
+                        <div class="activity-badges" role="group" aria-label="Linked badges">
+                          @for (badge of activity.badges; track $index) {
+                            <img [src]="badge.imageUrl" [alt]="badge.name" [title]="badge.name" width="30" height="30" loading="lazy" referrerpolicy="no-referrer">
+                          }
+                        </div>
+                      }
                       <div class="activity-tags" aria-label="Example tags">
                         <span>Example tag</span><span>Example tag</span>
                       </div>
@@ -110,6 +117,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .activity-date strong { font-size:27px; line-height:1.3; }
     .activity-month { align-self:stretch; background:#404a59; color:#fff; font-size:11px; font-weight:800; padding:4px; text-transform:uppercase; }
     .activity-copy h3 { margin:0 0 4px; font-size:18px; }.activity-copy p { margin:0; color:#586477; font-size:13px; }
+    .activity-badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; }.activity-badges img { width:30px; height:30px; object-fit:contain; }
     .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
     .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }

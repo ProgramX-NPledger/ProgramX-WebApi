@@ -316,9 +316,21 @@ export class LiveApiClient implements ApiClient {
       if (needsHelpers !== null && typeof needsHelpers !== 'boolean') {
         throw new Error('Invalid Scouts activity helper status.');
       }
+      const badges = value['badges'] == null ? null : asArray(value['badges'], 'activity badges').map((item) => {
+        const badge = asRecord(item, 'activity badge');
+        const name = asString(badge['name'], 'badge name');
+        const imageUrl = new URL(asString(badge['imageUrl'], 'badge image URL'));
+        if (!name.trim() || imageUrl.protocol !== 'https:' || imageUrl.hostname !== 'oymcdn.co.uk' ||
+            imageUrl.port || imageUrl.username || imageUrl.password || imageUrl.search || imageUrl.hash ||
+            !/^\/sites\/onlinescoutmanager\.co\.uk\/badge_images\/[A-Za-z0-9._-]+\.(png|jpe?g|webp)$/i.test(imageUrl.pathname) ||
+            imageUrl.pathname.includes('..')) {
+          throw new Error('Invalid Scouts badge.');
+        }
+        return { name, imageUrl: imageUrl.toString() };
+      });
       return {
         id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date,
-        startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers
+        startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges
       };
     });
   }

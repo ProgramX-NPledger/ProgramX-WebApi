@@ -138,9 +138,10 @@ public sealed class OsmTokenClientTests
                     return term == "1"
                         ? Json("""{"items":[{"eveningid":"10","starttime":"18:30:00","endtime":"20:00:00","help":[{"scout":"private"}]}]}""")
                         : Json("""{"items":[{"eveningid":"11","starttime":null,"endtime":null}]}""");
+                Assert.That(query["verbose"].ToString(), Is.EqualTo("1"));
                 return term == "1"
-                    ? Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","parentsrequired":"2","parentsattendingcount":"1","leaders":"private"}]}""")
-                    : Json("""{"items":[{"eveningid":"11","title":"Later meeting","meetingdate":"2099-09-10"}]}""");
+                    ? Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","parentsrequired":"2","parentsattendingcount":"1","leaders":"private","badges":[{"name":"Teamwork","img":"sites/onlinescoutmanager.co.uk/badge_images/img_16449625.png"},{"name":"Membership","img":"https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_228929.png"}]}]}""")
+                    : Json("""{"items":[{"eveningid":"11","title":"Later meeting","meetingdate":"2099-09-10","badges":[]}]}""");
             }
             return term == "1"
                 ? Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01","starttime":"11:00:00","endtime":"14:00:00","rota_required":2,"rota_accepted":2,"location":"private"}]}""")
@@ -158,8 +159,41 @@ public sealed class OsmTokenClientTests
         Assert.That(result[0].NeedsHelpers, Is.False);
         Assert.That(result[3].NeedsHelpers, Is.Null);
         Assert.That(result[2].StartTime, Is.Null);
+        Assert.That(result[1].Badges, Is.EqualTo(new[]
+        {
+            new UpcomingScoutsBadge("Teamwork", "https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_16449625.png"),
+            new UpcomingScoutsBadge("Membership", "https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_228929.png")
+        }));
+        Assert.That(result[2].Badges, Is.Empty);
+        Assert.That(result[0].Badges, Is.Null);
         Assert.That(handler.Count, Is.EqualTo(7));
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("private"));
+    }
+
+    [Test]
+    public async Task UpcomingSkipsInvalidBadgesAndKeepsActivity()
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" when QueryHelpers.ParseQuery(request.RequestUri.Query)["action"] == "getProgrammeSummary" =>
+                Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00","badges":[{"name":"Valid","img":"sites/onlinescoutmanager.co.uk/badge_images/img_1.png"},{"name":"External","img":"https://evil.example/sites/onlinescoutmanager.co.uk/badge_images/img_2.png"},{"name":"Traversal","img":"sites/onlinescoutmanager.co.uk/badge_images/../other.png"},{"name":"Missing image"}]},{"eveningid":"11","title":"No badges","meetingdate":"2099-06-03","starttime":"18:00"},{"eveningid":"12","title":"Bad list","meetingdate":"2099-06-04","starttime":"18:00","badges":{}}]}"""),
+            _ => Json("""{"items":[]}""")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var logger = new RecordingLogger<OsmUpcomingClient>();
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
+
+        var result = await client.GetUpcomingAsync(CancellationToken.None);
+        Assert.That(result, Has.Count.EqualTo(3));
+        Assert.That(result[0].Badges, Is.EqualTo(new[]
+        {
+            new UpcomingScoutsBadge("Valid", "https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png")
+        }));
+        Assert.That(result[1].Badges, Is.Null);
+        Assert.That(result[2].Badges, Is.Null);
+        Assert.That(logger.Messages.Count(message => message.StartsWith("OSM meeting badge", StringComparison.Ordinal)), Is.EqualTo(4));
     }
 
     [TestCase("""{"eventid":"20","name":"Event","startdate_g":"2099-06-01","starttime":"25:00"}""")]
