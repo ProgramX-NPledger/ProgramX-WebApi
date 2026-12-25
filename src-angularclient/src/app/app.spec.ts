@@ -352,7 +352,8 @@ describe('App', () => {
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([
       { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true,
         badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }], durationDays: null },
-      { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: 4 }
+      { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null, endTime: null, needsHelpers: null,
+        badges: [{ name: 'Orienteer', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_2.png' }], durationDays: 4 }
     ]);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const getDetail = vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
@@ -380,7 +381,7 @@ describe('App', () => {
     expect(badge?.getAttribute('alt')).toBe('Teamwork');
     expect(badge?.getAttribute('src')).toBe('https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png');
     expect(cards[0].querySelector('.activity-badges')?.previousElementSibling?.tagName).toBe('P');
-    expect(cards[1].querySelector('.activity-badges')).toBeNull();
+    expect(cards[1].querySelector('.activity-badges img')?.getAttribute('alt')).toBe('Orienteer');
     expect(cards[1].querySelector('.activity-duration')?.textContent?.trim()).toBe('4 days');
     expect(cards[1].querySelector('.activity-duration')?.previousElementSibling?.classList.contains('activity-date')).toBe(true);
     expect(cards[0].querySelector('.activity-duration')).toBeNull();
@@ -440,7 +441,8 @@ describe('App', () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
       activity: { id: '20', type: 'event', title: 'Camp', date: '2099-01-01', startTime: null,
-        endTime: null, needsHelpers: null, badges: null, durationDays: 2 },
+        endTime: null, needsHelpers: null,
+        badges: [{ name: 'Orienteer', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_2.png' }], durationDays: 2 },
       description: 'Camp details', kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
     });
     vi.mocked(api.listUpcomingScoutsFiles).mockRejectedValueOnce(new Error('Unavailable'))
@@ -455,6 +457,7 @@ describe('App', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.activity-description')?.textContent).toContain('Camp details');
+    expect(root.querySelector('.activity-badges img')?.getAttribute('alt')).toBe('Orienteer');
     expect(root.querySelector('.files-card [role="alert"]')?.textContent).toContain('Files are unavailable');
     root.querySelector<HTMLButtonElement>('.files-card button')!.click();
     await fixture.whenStable();
@@ -671,10 +674,12 @@ describe('App', () => {
       const message = whatsApp.searchParams.get('text')!;
       const lines = message.split('\n');
       expect(lines[0]).toBe('Our next event is *"Camp"* on *1 January 2099, time to be confirmed*.');
-      expect(lines[1]).toMatch(/^You can find more details about this event by visiting https?:\/\//);
-      expect(lines[2]).toBe('');
-      expect(lines[3]).toBe('We look forward to seeing your Scout!');
-      const preview = new URL(lines[1].replace('You can find more details about this event by visiting ', ''));
+      expect(lines[1]).toBe('');
+      expect(lines[2]).toBe('You can find more details about this event by visiting: ');
+      expect(lines[3]).toMatch(/^https?:\/\//);
+      expect(lines[4]).toBe('');
+      expect(lines[5]).toBe('We look forward to seeing your Scout!');
+      const preview = new URL(lines[3]);
       expect(preview.pathname).toBe('/api/scouts/share/event/20');
       expect(preview.searchParams.get('origin')).toBe(window.location.origin);
       expect(preview.searchParams.get('service')).toBe('1stmarown-scouts');
@@ -716,7 +721,7 @@ describe('App', () => {
         .toBe(`${window.location.origin}/scouts/upcoming/meeting/21?service=1stmarown-scouts`);
       const meetingMessage = new URL(root.querySelector<HTMLAnchorElement>('.whatsapp-share')!.href).searchParams.get('text')!;
       expect(meetingMessage).toContain('Our next meeting is *"Camp"* on *1 January 2099 18:30 – 20:00*.');
-      expect(meetingMessage).toContain('You can find more details about this meeting by visiting ');
+      expect(meetingMessage).toContain('You can find more details about this meeting by visiting: \nhttp');
       expect(meetingMessage).toContain('/api/scouts/share/meeting/21');
       expect(root.querySelector('.share-card [role="alert"]')).toBeNull();
     } finally {

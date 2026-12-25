@@ -159,6 +159,13 @@ public sealed class OsmTokenClientTests
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/api.php")
                 return Json("""{"54338":[{"termid":"1","enddate":"2099-06-30"},{"termid":"2","enddate":"2000-01-01"},{"termid":"3","enddate":"2099-12-31"}]}""");
+            if (path == "/v3/events/event/20/badges")
+            {
+                Assert.That(request.Headers.Authorization!.ToString(), Is.EqualTo("Bearer token"));
+                return Json("""{"status":true,"data":[{"badgeLongName":"Orienteer","picture":"sites/onlinescoutmanager.co.uk/badge_images/img_1.png","data":"PRIVATE_DETAIL"}]}""");
+            }
+            if (path == "/v3/events/event/30/badges")
+                return Json("""{"status":true,"data":[]}""");
             var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
             var term = query["termid"].ToString();
             if (path == "/ext/programme/")
@@ -197,9 +204,11 @@ public sealed class OsmTokenClientTests
             new UpcomingScoutsBadge("Membership", "https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_228929.png")
         }));
         Assert.That(result[2].Badges, Is.Empty);
-        Assert.That(result[0].Badges, Is.Null);
-        Assert.That(handler.Count, Is.EqualTo(7));
+        Assert.That(result[0].Badges, Is.EqualTo(new[] { new UpcomingScoutsBadge("Orienteer", "https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png") }));
+        Assert.That(result[3].Badges, Is.Empty);
+        Assert.That(handler.Count, Is.EqualTo(9));
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("private"));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE_DETAIL"));
     }
 
     [Test]
@@ -226,6 +235,91 @@ public sealed class OsmTokenClientTests
         Assert.That(result[1].Badges, Is.Null);
         Assert.That(result[2].Badges, Is.Null);
         Assert.That(logger.Messages.Count(message => message.StartsWith("OSM meeting badge", StringComparison.Ordinal)), Is.EqualTo(4));
+    }
+
+    [Test]
+    public async Task EventBadgesRejectUnsafeEntriesAndDoNotPublishOtherFields()
+    {
+        var logger = new RecordingLogger<OsmUpcomingClient>();
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
+            "/v3/events/event/20/badges" => Json("""
+                {"status":true,"data":[
+                  {"badgeLongName":"Valid","picture":"sites/onlinescoutmanager.co.uk/badge_images/img_1.png","data":"PRIVATE_DETAIL"},
+                  {"badgeLongName":"Valid","picture":"sites/onlinescoutmanager.co.uk/badge_images/img_1.png"},
+                  {"badgeLongName":"External","picture":"https://evil.example/sites/onlinescoutmanager.co.uk/badge_images/img_2.png"},
+                  {"badgeLongName":"Traversal","picture":"sites/onlinescoutmanager.co.uk/badge_images/../other.png"},
+                  {"badgeLongName":"Missing image"}
+                ]}
+                """),
+            _ => throw new AssertionException("Unexpected request")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
+        var result = await client.GetUpcomingAsync(CancellationToken.None);
+        Assert.That(result.Single().Badges, Is.EqualTo(new[]
+        {
+            new UpcomingScoutsBadge("Valid", "https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png")
+        }));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE_DETAIL"));
+        Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("PRIVATE_DETAIL"));
+        Assert.That(logger.Messages.Count(message => message.StartsWith("OSM event badge", StringComparison.Ordinal)), Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task UnavailableEventBadgesDoNotHideActivitiesAndRateLimitsStopFurtherBatches()
+    {
+        var badgeRequests = 0;
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"One","startdate_g":"2099-06-01"},{"eventid":"21","name":"Two","startdate_g":"2099-06-02"},{"eventid":"22","name":"Three","startdate_g":"2099-06-03"},{"eventid":"23","name":"Four","startdate_g":"2099-06-04"}]}"""),
+            _ => RateLimited()
+        });
+        HttpResponseMessage RateLimited()
+        {
+            Interlocked.Increment(ref badgeRequests);
+            return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        }
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var logger = new RecordingLogger<OsmUpcomingClient>();
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
+        var result = await client.GetUpcomingAsync(CancellationToken.None);
+        Assert.That(result, Has.Count.EqualTo(4));
+        Assert.That(result.All(item => item.Badges is null), Is.True);
+        Assert.That(badgeRequests, Is.EqualTo(3));
+        Assert.That(logger.Messages.Any(message => message.Contains("event badges are unavailable", StringComparison.Ordinal)), Is.True);
+        Assert.That(await client.FindUpcomingAsync("event", "20", CancellationToken.None), Is.Not.Null);
+        Assert.That(badgeRequests, Is.EqualTo(3));
+    }
+
+    [TestCase("""{"status":false,"data":[]}""")]
+    [TestCase("""{"status":true,"data":{}}""")]
+    public async Task DetailRemainsAvailableWhenEventBadgesAreInvalid(string badges)
+    {
+        var logger = new RecordingLogger<OsmUpcomingClient>();
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" => Json("""{"items":[]}"""),
+            "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
+            "/v3/events/event/20/summary" => Json("""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"Notes","kit_list_collection_id":0}}}"""),
+            "/v3/events/event/20/badges" => Json(badges),
+            _ => throw new AssertionException("Unexpected request")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
+        var detail = await client.GetDetailAsync("event", "20", CancellationToken.None);
+        Assert.That(detail!.Description, Is.EqualTo("Notes"));
+        Assert.That(detail.Activity.Badges, Is.Null);
+        Assert.That(logger.Messages.Any(message => message.StartsWith("OSM event badge", StringComparison.Ordinal)), Is.True);
     }
 
     [Test]
@@ -258,6 +352,7 @@ public sealed class OsmTokenClientTests
             "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","prenotes":"PRIVATE_LEADER","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
             "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
             "/v3/events/event/20/summary" => Json("""{"status":true,"data":{"members":[{"full_name":"PRIVATE_MEMBER"}]},"meta":{"event":{"eventid":20,"publicnotes":"<p>Parent event notes</p>","kit_list_collection_id":0,"notes":"PRIVATE_LEADER","members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
+            "/v3/events/event/20/badges" => Json("""{"status":true,"data":[{"badgeLongName":"Orienteer","picture":"sites/onlinescoutmanager.co.uk/badge_images/img_1.png"}]}"""),
             _ => throw new AssertionException("Unexpected request")
         });
         var token = Substitute.For<IOsmTokenClient>();
@@ -269,6 +364,7 @@ public sealed class OsmTokenClientTests
         Assert.That(result.Description, Is.EqualTo(expected));
         Assert.That(result.KitList, Is.Null);
         if (type == "meeting") Assert.That(result.BookingSettings, Is.Null);
+        else Assert.That(result.Activity.Badges, Is.EqualTo(new[] { new UpcomingScoutsBadge("Orienteer", "https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png") }));
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE_"));
         Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("PRIVATE_").And.Not.Contain(expected));
         Assert.That(await client.GetDetailAsync(type, "999", CancellationToken.None), Is.Null);
@@ -286,6 +382,7 @@ public sealed class OsmTokenClientTests
             "/ext/programme/" => Json("""{"items":[]}"""),
             "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
             "/v3/events/event/20/summary" => Json($$"""{"status":true,"meta":{"event":{ {{fields}} "eventid":20,"publicnotes":"Notes","kit_list_collection_id":0 } } }"""),
+            "/v3/events/event/20/badges" => Json("""{"status":true,"data":[]}"""),
             _ => throw new AssertionException("Unexpected request")
         });
         var token = Substitute.For<IOsmTokenClient>();
@@ -334,6 +431,7 @@ public sealed class OsmTokenClientTests
             "/ext/programme/" => Json("""{"items":[]}"""),
             "/ext/events/summary/" => Json($$"""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01","yes_leaders":{{leaders}},"yes_yls":{{youngLeaders}} }]}"""),
             "/v3/events/event/20/summary" => Json($$"""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"Notes","kit_list_collection_id":0,"attendancelimit":{{limit}},"limitincludesleaders":{{includesLeaders}} } } }"""),
+            "/v3/events/event/20/badges" => Json("""{"status":true,"data":[]}"""),
             _ => throw new AssertionException("Unexpected request")
         });
         var token = Substitute.For<IOsmTokenClient>();
@@ -354,6 +452,7 @@ public sealed class OsmTokenClientTests
             "/ext/programme/" => Json("""{"items":[]}"""),
             "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
             "/v3/events/event/20/summary" => Json("""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"Bring your kit","kit_list_collection_id":42,"members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
+            "/v3/events/event/20/badges" => Json("""{"status":true,"data":[]}"""),
             "/v3/kit/54338/event" => Json("""
                 {"status":true,"data":[
                   {"id":1,"associated_type":"event","section_id":0,"heading":"Clothing","name":"Coat","description":"Warm","collection_items":[{"collection_id":42,"item_id":1,"quantity":2},{"collection_id":43,"item_id":1,"quantity":1}]},

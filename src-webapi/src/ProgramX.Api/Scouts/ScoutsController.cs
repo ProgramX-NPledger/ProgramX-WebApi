@@ -109,7 +109,7 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
             return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid activity type or ID.");
         try
         {
-            if (!(await upcoming.GetUpcomingAsync(cancellationToken)).Any(x => x.Type == type && x.Id == id))
+            if (await upcoming.FindUpcomingAsync(type, id, cancellationToken) is null)
                 return Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming activity was not found.");
             return Ok(await files.GetActivityFilesAsync(type, id, cancellationToken));
         }
@@ -132,7 +132,7 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
             return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid activity or file ID.");
         try
         {
-            if (!(await upcoming.GetUpcomingAsync(cancellationToken)).Any(x => x.Type == type && x.Id == id))
+            if (await upcoming.FindUpcomingAsync(type, id, cancellationToken) is null)
                 return Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming activity was not found.");
             var file = await files.GetActivityFileAsync(type, id, fileId, cancellationToken);
             return file is null

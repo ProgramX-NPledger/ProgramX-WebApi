@@ -203,8 +203,8 @@ export class UpcomingActivityDetailComponent implements OnInit {
     preview.searchParams.set('origin', window.location.origin);
     const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(item.date));
     const time = item.startTime ? ` ${item.startTime}${item.endTime ? ` – ${item.endTime}` : ''}` : ', time to be confirmed';
-    const message = `Our next ${item.type} is *"${item.title}"* on *${date}${time}*.\n` +
-      `You can find more details about this ${item.type} by visiting ${preview.href}\n\n` +
+    const message = `Our next ${item.type} is *"${item.title}"* on *${date}${time}*.\n\n` +
+      `You can find more details about this ${item.type} by visiting: \n${preview.href}\n\n` +
       'We look forward to seeing your Scout!';
     return `https://wa.me/?text=${encodeURIComponent(message)}`;
   });

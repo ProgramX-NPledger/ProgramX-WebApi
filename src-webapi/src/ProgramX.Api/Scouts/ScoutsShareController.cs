@@ -32,8 +32,7 @@ public sealed class ScoutsShareController(IOsmUpcomingClient upcoming, IConfigur
 
         try
         {
-            var activity = (await upcoming.GetUpcomingAsync(cancellationToken))
-                .FirstOrDefault(item => item.Type == type && item.Id == id);
+            var activity = await upcoming.FindUpcomingAsync(type, id, cancellationToken);
             if (activity is null)
                 return NotFound();
 

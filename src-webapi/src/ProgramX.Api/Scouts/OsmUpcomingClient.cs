@@ -8,7 +8,7 @@ using ProgramX.Api.Osm;
 
 namespace ProgramX.Api.Scouts;
 
-/// <summary>A badge linked to an upcoming meeting.</summary>
+/// <summary>A badge linked to an upcoming meeting or event.</summary>
 public sealed record UpcomingScoutsBadge(string Name, string ImageUrl);
 
 /// <summary>One upcoming event or meeting with local date, time, duration, helper status and linked badges.</summary>
@@ -34,6 +34,7 @@ public interface IOsmUpcomingClient
 {
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken);
     Task<UpcomingScoutsActivityDetail?> GetDetailAsync(string type, string id, CancellationToken cancellationToken);
+    Task<UpcomingScoutsActivity?> FindUpcomingAsync(string type, string id, CancellationToken cancellationToken);
 }
 
 public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tokens, IConfiguration configuration,
@@ -43,13 +44,16 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
     private static readonly Uri BaseUri = new("https://www.onlinescoutmanager.co.uk/");
 
     public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken) =>
-        (await LoadAsync(null, null, cancellationToken)).Activities;
+        (await LoadAsync(null, null, true, cancellationToken)).Activities;
 
     public async Task<UpcomingScoutsActivityDetail?> GetDetailAsync(string type, string id, CancellationToken cancellationToken) =>
-        (await LoadAsync(type, id, cancellationToken)).Detail;
+        (await LoadAsync(type, id, true, cancellationToken)).Detail;
+
+    public async Task<UpcomingScoutsActivity?> FindUpcomingAsync(string type, string id, CancellationToken cancellationToken) =>
+        (await LoadAsync(null, null, false, cancellationToken)).Activities.FirstOrDefault(x => x.Type == type && x.Id == id);
 
     private async Task<(IReadOnlyList<UpcomingScoutsActivity> Activities, UpcomingScoutsActivityDetail? Detail)> LoadAsync(
-        string? selectedType, string? selectedId, CancellationToken cancellationToken)
+        string? selectedType, string? selectedId, bool includeEventBadges, CancellationToken cancellationToken)
     {
         var section = configuration["Osm:SectionId"];
         if (string.IsNullOrWhiteSpace(section) || !section.All(char.IsAsciiDigit))
@@ -111,6 +115,26 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                             : limit;
                 }
                 detail = new UpcomingScoutsActivityDetail(selected.Activity, description, kitList, maximumAttendees, limitUnavailable, bookingSettings);
+            }
+            if (includeEventBadges)
+            {
+                var eventIds = results.Keys
+                    .Where(key => key.Type == "event" && (selectedType is null || (selectedType == key.Type && selectedId == key.Id)))
+                    .ToArray();
+                foreach (var batch in eventIds.Chunk(3))
+                {
+                    var badges = await Task.WhenAll(batch.Select(key => GetEventBadgesAsync(key.Id, token, cancellationToken)));
+                    for (var index = 0; index < batch.Length; index++)
+                    {
+                        var entry = results[batch[index]];
+                        var activity = entry.Activity with { Badges = badges[index].Badges };
+                        results[batch[index]] = (activity, entry.Term, entry.Leaders, entry.YoungLeaders);
+                        if (detail is not null && activity.Type == selectedType && activity.Id == selectedId)
+                            detail = detail with { Activity = activity };
+                    }
+                    if (badges.Any(result => result.RateLimited))
+                        break;
+                }
             }
             return (results.Values.Select(x => x.Activity).OrderBy(x => x.Date).ThenBy(x => x.Type, StringComparer.Ordinal)
                 .ThenBy(x => x.Id, StringComparer.Ordinal).ToArray(), detail);
@@ -214,7 +238,9 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             var required = Count(item, type == "meeting" ? "parentsrequired" : "rota_required");
             var accepted = Count(item, type == "meeting" ? "parentsattendingcount" : "rota_accepted");
             bool? needsHelpers = required.HasValue && accepted.HasValue ? accepted.Value < required.Value : null;
-            var badges = type == "meeting" ? ReadBadges(item) : null;
+            var badges = type == "meeting" && item.TryGetProperty("badges", out var meetingBadges) &&
+                meetingBadges.ValueKind != JsonValueKind.Null
+                ? ReadBadges(meetingBadges, "meeting", "name", "img") : null;
             var endDate = type == "event" ? EventEndDate(item) : null;
             if (endDate < date)
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
@@ -357,13 +383,33 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
         return null;
     }
 
-    private IReadOnlyList<UpcomingScoutsBadge>? ReadBadges(JsonElement item)
+    private async Task<(IReadOnlyList<UpcomingScoutsBadge>? Badges, bool RateLimited)> GetEventBadgesAsync(
+        string id, string token, CancellationToken cancellationToken)
     {
-        if (!item.TryGetProperty("badges", out var badges) || badges.ValueKind == JsonValueKind.Null)
-            return null;
+        try
+        {
+            using var document = await GetAsync($"v3/events/event/{id}/badges", new(), token, "event_badges", cancellationToken);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
+                status.ValueKind != JsonValueKind.True || !root.TryGetProperty("data", out var badges))
+            {
+                logger.LogWarning("OSM event badge response is invalid or access was denied.");
+                return (null, false);
+            }
+            return (ReadBadges(badges, "event", "badgeLongName", "picture"), false);
+        }
+        catch (OsmTokenException exception)
+        {
+            logger.LogWarning("OSM event badges are unavailable (status {StatusCode}).", exception.StatusCode);
+            return (null, exception.StatusCode == StatusCodes.Status429TooManyRequests);
+        }
+    }
+
+    private IReadOnlyList<UpcomingScoutsBadge>? ReadBadges(JsonElement badges, string type, string nameField, string imageField)
+    {
         if (badges.ValueKind != JsonValueKind.Array)
         {
-            logger.LogWarning("OSM meeting badge list has an invalid format.");
+            logger.LogWarning("OSM {ActivityType} badge list has an invalid format.", type);
             return null;
         }
 
@@ -371,10 +417,10 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
         foreach (var badge in badges.EnumerateArray())
         {
             if (badge.ValueKind != JsonValueKind.Object ||
-                !badge.TryGetProperty("name", out var nameValue) || nameValue.ValueKind != JsonValueKind.String ||
-                !badge.TryGetProperty("img", out var imageValue) || imageValue.ValueKind != JsonValueKind.String)
+                !badge.TryGetProperty(nameField, out var nameValue) || nameValue.ValueKind != JsonValueKind.String ||
+                !badge.TryGetProperty(imageField, out var imageValue) || imageValue.ValueKind != JsonValueKind.String)
             {
-                logger.LogWarning("OSM meeting badge has an invalid format.");
+                logger.LogWarning("OSM {ActivityType} badge has an invalid format.", type);
                 continue;
             }
 
@@ -388,7 +434,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                 !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) ||
                 !uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
             {
-                logger.LogWarning("OSM meeting badge has an invalid name or image URL.");
+                logger.LogWarning("OSM {ActivityType} badge has an invalid name or image URL.", type);
                 continue;
             }
 
@@ -397,7 +443,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                 !filename.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') ||
                 !new[] { ".png", ".jpg", ".jpeg", ".webp" }.Any(extension => filename.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
             {
-                logger.LogWarning("OSM meeting badge image path is invalid.");
+                logger.LogWarning("OSM {ActivityType} badge image path is invalid.", type);
                 continue;
             }
             result.Add(new UpcomingScoutsBadge(name.Trim(), uri.AbsoluteUri));

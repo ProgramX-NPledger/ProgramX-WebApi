@@ -14,9 +14,9 @@ public sealed class ScoutsShareTests
     public async Task ReturnsEscapedPreviewAndSafeDetailLink()
     {
         var upcoming = Substitute.For<IOsmUpcomingClient>();
-        upcoming.GetUpcomingAsync(Arg.Any<CancellationToken>()).Returns(
-            [new UpcomingScoutsActivity("20", "event", "Camp \"<fun>\"", new DateOnly(2099, 1, 1),
-                "18:30", "20:00", null, null, null)]);
+        upcoming.FindUpcomingAsync("event", "20", Arg.Any<CancellationToken>()).Returns(
+            new UpcomingScoutsActivity("20", "event", "Camp \"<fun>\"", new DateOnly(2099, 1, 1),
+                "18:30", "20:00", null, null, null));
         var controller = CreateController(upcoming);
         controller.Request.QueryString = new QueryString("?service=1stmarown-scouts&src=whatsapp&typ=vanilla&origin=https%3A%2F%2Fscouts.example");
 
@@ -40,21 +40,20 @@ public sealed class ScoutsShareTests
     public async Task RejectsInvalidOriginAndMissingActivities()
     {
         var upcoming = Substitute.For<IOsmUpcomingClient>();
-        upcoming.GetUpcomingAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<UpcomingScoutsActivity>());
         var controller = CreateController(upcoming);
 
         Assert.That(await controller.Get("event", "20", "https://evil.example", CancellationToken.None), Is.InstanceOf<BadRequestResult>());
         Assert.That(await controller.Get("event", "../20", "https://scouts.example", CancellationToken.None), Is.InstanceOf<BadRequestResult>());
         Assert.That(await controller.Get("event", "20", "https://scouts.example/path", CancellationToken.None), Is.InstanceOf<BadRequestResult>());
         Assert.That(await controller.Get("event", "20", "https://scouts.example", CancellationToken.None), Is.InstanceOf<NotFoundResult>());
-        await upcoming.Received(1).GetUpcomingAsync(Arg.Any<CancellationToken>());
+        await upcoming.Received(1).FindUpcomingAsync("event", "20", Arg.Any<CancellationToken>());
     }
 
     [Test]
     public async Task PropagatesUpstreamFailure()
     {
         var upcoming = Substitute.For<IOsmUpcomingClient>();
-        upcoming.GetUpcomingAsync(Arg.Any<CancellationToken>()).Returns<Task<IReadOnlyList<UpcomingScoutsActivity>>>(
+        upcoming.FindUpcomingAsync("event", "20", Arg.Any<CancellationToken>()).Returns<Task<UpcomingScoutsActivity?>>(
             _ => throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable));
         var controller = CreateController(upcoming);
         var result = (ContentResult)await controller.Get("event", "20", "https://scouts.example", CancellationToken.None);

@@ -171,8 +171,8 @@ public sealed class ScoutsSectionFilesTests
     {
         var files = Substitute.For<IOsmSectionFilesClient>();
         var upcoming = Substitute.For<IOsmUpcomingClient>();
-        upcoming.GetUpcomingAsync(Arg.Any<CancellationToken>()).Returns(
-            [new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 1), null, null, null, null, null)]);
+        upcoming.FindUpcomingAsync("event", "20", Arg.Any<CancellationToken>()).Returns(
+            new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 1), null, null, null, null, null));
         files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>()).Returns([new ScoutsSectionFile("42", "Guide.pdf", 3)]);
         files.GetActivityFileAsync("event", "20", "42", Arg.Any<CancellationToken>()).Returns(new ScoutsSectionDownload("Guide.pdf", [1, 2, 3]));
         var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
@@ -199,8 +199,8 @@ public sealed class ScoutsSectionFilesTests
     {
         var files = Substitute.For<IOsmSectionFilesClient>();
         var upcoming = Substitute.For<IOsmUpcomingClient>();
-        upcoming.GetUpcomingAsync(Arg.Any<CancellationToken>()).Returns(
-            [new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 1), null, null, null, null, null)]);
+        upcoming.FindUpcomingAsync("event", "20", Arg.Any<CancellationToken>()).Returns(
+            new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 1), null, null, null, null, null));
         files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>())
             .Returns<Task<IReadOnlyList<ScoutsSectionFile>>>(_ => throw new OsmTokenException(429, "30"));
         files.GetActivityFileAsync("event", "20", "43", Arg.Any<CancellationToken>())
