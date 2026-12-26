@@ -171,6 +171,12 @@ describe('App', () => {
     fixture.detectChanges();
 
     const panel = (fixture.nativeElement as HTMLElement).querySelector('.github-panel');
+    const workflow = panel?.querySelector('section[aria-labelledby="github-workflow-heading"]');
+    const deployment = panel?.querySelector('section[aria-labelledby="github-deployment-heading"]');
+    expect(workflow?.textContent).toContain('bbbbbbbbbbbb');
+    expect(workflow?.textContent).not.toContain('aaaaaaaaaaaa');
+    expect(deployment?.textContent).toContain('aaaaaaaaaaaa');
+    expect(deployment?.textContent).not.toContain('bbbbbbbbbbbb');
     expect(panel?.textContent).toContain('Latest main workflow');
     expect(panel?.textContent).toContain('Frontend build and tests');
     expect(panel?.textContent).toContain('API build and tests');
@@ -195,6 +201,7 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('#welcome-heading')?.textContent).toContain('Welcome, Guest');
     expect(root.querySelector('.github-panel [role="alert"]')?.textContent).toContain('unavailable');
+    expect(root.querySelector('#github-workflow-heading')?.textContent).toContain('Latest main workflow');
     expect(root.querySelector('.github-panel')?.textContent).toContain('Deployment details are not available');
     (root.querySelector('.github-panel button') as HTMLButtonElement).click();
     await fixture.whenStable();
