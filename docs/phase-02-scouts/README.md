@@ -1,5 +1,7 @@
 # Phase 2: Scouts
 
+For instructions on using the Scouts dashboard, see the [user guide](documentation/README.md).
+
 This is a Service that has the following attributes:
 
 | Property | Value | Description |

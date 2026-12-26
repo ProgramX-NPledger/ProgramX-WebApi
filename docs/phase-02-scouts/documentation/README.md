@@ -1,0 +1,68 @@
+# Phase 2: Scouts
+
+The Scouts dashboard shows upcoming meetings and events, recent posts and available files. The information is not specific to an individual member; use **Parent Portal** for member-specific details, attendance and booking.
+
+## Where information comes from
+
+```mermaid
+flowchart LR
+    Browser["Web browser"] -->|"Views the dashboard"| ProgramX["Program.X platform"]
+    subgraph OSM["Online Scout Manager (OSM)"]
+        Programme["Programme, events and files"]
+        Portal["Parent Portal"]
+    end
+    ProgramX -->|"Reads programme information and files"| Programme
+    Browser -->|"Sign in for other OSM information"| Portal
+```
+
+Scouts programme and event information is maintained in OSM and read by Program.X. No routine management or administration of meetings, events, activities or files is required in Program.X. An administrator must connect OSM during setup and may need to reconnect it if authorization expires.
+
+The dashboard's **Recent posts** are an exception: they come from external feeds, not OSM.
+
+## Privacy and Parent Portal
+
+The information published by Program.X is intended to contain no personally identifiable information (PII). The section owner must ensure that the following contain no PII before publishing:
+
+- All title fields, including meeting, event and activity titles.
+- All description fields, including introductions, instructions and resources.
+- Activities, including those selected for participation at home.
+
+The section owner must also ensure that published files and other content are suitable for public access. Program.X does not automatically filter all published text or files for PII, so this depends on checking the source content in OSM.
+
+For other OSM information not published by Program.X, including member-specific details, attendance and booking, open **Parent Portal** and sign in.
+
+## Open Scouts
+
+Select **Scouts** in the left-hand navigation when it is available. The Scouts and Scout scores links appear for signed-in administrators, users with the Scouts role, or when Scouting is activated for the current browser tab.
+
+To activate the links for a tab, open `/?app=scouting` on your Program.X site. To activate them and open the dashboard directly, use `/?app=scouting&service=1stmarown-scouts`. Activation is remembered in that tab through reloads and sign-in or sign-out. It controls navigation visibility and is not an authorization credential.
+
+You can also open the dashboard directly at `/?service=1stmarown-scouts`; this selects the dashboard but does not itself activate the navigation links. Public activity information is accessible without signing in.
+
+## Meetings and events
+
+Upcoming activities are ordered by date. A card can show the date, time, linked badges and whether helpers are needed. A multi-day event shows its duration when available. The displayed **Example tag** labels are placeholders.
+
+Select the activity title or **More details** to open its details. Depending on the information available, the page can include a description, attendance limit, kit list and booking information. A **Downloadable files** indicator means files are available; **Participate at home** indicates at-home activities are enabled.
+
+For booking, attendance or the most accurate member-specific information, use **Parent Portal**. An event appearing here does not guarantee it is available for a particular member to book.
+
+## Participate at home
+
+When enabled for a meeting or event, its detail page includes **Participate at Home**, with an introduction and links to the selected activities. Select an activity to read its available description, resources and instructions. Use **Back to meeting or event** to return.
+
+## Files and recent posts
+
+- Select a file in the dashboard's **Files** section to download it. An activity's detail page can also list files specific to that meeting or event.
+- **Recent posts** links to articles and videos from the available sources. Select a title to open its original page.
+- The **Parent Portal** button opens Online Scout Manager in a new tab.
+
+## Share an activity
+
+On an activity detail page, use **Copy** to copy its link, scan the QR code with a phone, or select **Share on WhatsApp**. Anyone with the link can view the activity. A link from a local development address generally works only on that device; share from the deployed site instead.
+
+## When information is unavailable
+
+The dashboard shows errors and partial-availability warnings at the bottom of the page, in red with an icon. Use **Try again** where offered; available activities, posts and files remain visible when an independent check fails. For a rate-limit message, wait for the stated time before retrying. If information is still unavailable, use Parent Portal.
+
+See the [Home and administration guide](../../phase-01-initial/documentation/README.md) for signing in and connecting OSM.

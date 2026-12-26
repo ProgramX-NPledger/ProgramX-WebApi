@@ -1,3 +1,6 @@
+# Phase 1: Initial platform
+
+For instructions on using Home, signing in and administration, see the [user guide](documentation/README.md).
 
 The table provides links to requirements in this phase. For architecture and implementation guidance, see the [project structure index](project-structure/README.md).
 
