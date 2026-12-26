@@ -29,7 +29,8 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
       } @else if (activity(); as item) {
         <div class="detail-grid">
           <div class="detail-main">
-            <app-scouts-activity-card [activity]="item.activity" [detail]="true" [description]="item.description"
+            <app-scouts-activity-card [activity]="item.activity" [detail]="true" [hasFiles]="files().length > 0"
+              [atHomeEnabled]="item.activity.atHomeEnabled === true" [description]="item.description"
               [maximumAttendees]="item.maximumAttendees" [attendanceLimitUnavailable]="item.attendanceLimitUnavailable" />
             @if (item.kitList; as kit) {
               <section class="kit-card" aria-labelledby="kit-heading">

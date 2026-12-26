@@ -167,6 +167,91 @@ public sealed class ScoutsSectionFilesTests
     }
 
     [Test]
+    public async Task AtHomeAvailabilityReturnsOnlyStatusAndRelaysUpstreamFailure()
+    {
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetUpcomingWithAtHomeAsync(Arg.Any<CancellationToken>()).Returns([
+            new UpcomingScoutsActivity("10", "meeting", "Meeting", new DateOnly(2099, 1, 1), null, null, null, null, null, true),
+            new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 2), null, null, null, null, null, null)
+        ]);
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
+            Substitute.For<IScoutsPostsClient>(), Substitute.For<IOsmSectionFilesClient>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        var response = (OkObjectResult)await controller.GetUpcomingAtHome(CancellationToken.None);
+        Assert.That(response.Value, Is.EqualTo(new[] { new UpcomingActivityAtHome("meeting", "10", true), new UpcomingActivityAtHome("event", "20", null) }));
+        Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+
+        upcoming.GetUpcomingWithAtHomeAsync(Arg.Any<CancellationToken>())
+            .Returns<Task<IReadOnlyList<UpcomingScoutsActivity>>>(_ => throw new OsmTokenException(429, "30"));
+        var error = (ObjectResult)await controller.GetUpcomingAtHome(CancellationToken.None);
+        Assert.That(error.StatusCode, Is.EqualTo(429));
+        Assert.That(controller.Response.Headers.RetryAfter.ToString(), Is.EqualTo("30"));
+    }
+
+    [Test]
+    public async Task UpcomingFileAvailabilityIncludesOnlyActivitiesWithFilesAndRelaysErrors()
+    {
+        var files = Substitute.For<IOsmSectionFilesClient>();
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetUpcomingForFilesAsync(Arg.Any<CancellationToken>()).Returns([
+            new UpcomingScoutsActivity("10", "meeting", "Meeting", new DateOnly(2099, 1, 1), null, null, null, null, null),
+            new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 2), null, null, null, null, null)
+        ]);
+        files.GetActivityFilesAsync("meeting", "10", Arg.Any<CancellationToken>()).Returns([]);
+        files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>())
+            .Returns([new ScoutsSectionFile("42", "Guide.pdf", 3)]);
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
+            Substitute.For<IScoutsPostsClient>(), files)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var response = (OkObjectResult)await controller.GetUpcomingActivitiesWithFiles(CancellationToken.None);
+        Assert.That(response.Value, Is.EqualTo(new[] { new UpcomingActivityWithFiles("event", "20") }));
+        Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+
+        files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>())
+            .Returns<Task<IReadOnlyList<ScoutsSectionFile>>>(_ => throw new OsmTokenException(429, "30"));
+        var error = (ObjectResult)await controller.GetUpcomingActivitiesWithFiles(CancellationToken.None);
+        Assert.That(error.StatusCode, Is.EqualTo(429));
+        Assert.That(controller.Response.Headers.RetryAfter.ToString(), Is.EqualTo("30"));
+    }
+
+    [Test]
+    public async Task UpcomingFileAvailabilityDoesNotOverlapFileLookups()
+    {
+        var files = Substitute.For<IOsmSectionFilesClient>();
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetUpcomingForFilesAsync(Arg.Any<CancellationToken>()).Returns([
+            new UpcomingScoutsActivity("10", "meeting", "Meeting", new DateOnly(2099, 1, 1), null, null, null, null, null),
+            new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 2), null, null, null, null, null)
+        ]);
+        var firstLookup = new TaskCompletionSource<IReadOnlyList<ScoutsSectionFile>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        files.GetActivityFilesAsync("meeting", "10", Arg.Any<CancellationToken>()).Returns(firstLookup.Task);
+        files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>())
+            .Returns([new ScoutsSectionFile("42", "Guide.pdf", 3)]);
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
+            Substitute.For<IScoutsPostsClient>(), files)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var request = controller.GetUpcomingActivitiesWithFiles(CancellationToken.None);
+        try
+        {
+            await files.DidNotReceive().GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>());
+        }
+        finally
+        {
+            firstLookup.SetResult([]);
+        }
+        var response = (OkObjectResult)await request;
+        Assert.That(response.Value, Is.EqualTo(new[] { new UpcomingActivityWithFiles("event", "20") }));
+    }
+
+    [Test]
     public async Task ActivityFileControllerChecksUpcomingActivityBeforeListingOrDownloading()
     {
         var files = Substitute.For<IOsmSectionFilesClient>();

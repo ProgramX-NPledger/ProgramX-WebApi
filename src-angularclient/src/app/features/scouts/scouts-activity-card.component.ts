@@ -1,10 +1,11 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { LucideHouse, LucidePaperclip } from '@lucide/angular';
 import type { UpcomingScoutsActivity } from '../../core/api-contract';
 
 @Component({
   selector: 'app-scouts-activity-card',
-  imports: [RouterLink],
+  imports: [RouterLink, LucideHouse, LucidePaperclip],
   template: `
     @let item = activity();
     <article class="activity-card">
@@ -21,7 +22,9 @@ import type { UpcomingScoutsActivity } from '../../core/api-contract';
           }
         </div>
         <div class="activity-copy">
-          @if (detail()) { <h1>{{ item.title }}</h1> } @else { <h3>{{ item.title }}</h3> }
+          @if (detail()) { <h1>{{ item.title }}</h1> } @else {
+            <h3><a [routerLink]="['/scouts/upcoming', item.type, item.id]">{{ item.title }}</a></h3>
+          }
           <p>{{ formattedTime(item.startTime, item.endTime) }}</p>
           @if (item.badges?.length) {
             <div class="activity-badges" role="group" aria-label="Linked badges">
@@ -33,6 +36,16 @@ import type { UpcomingScoutsActivity } from '../../core/api-contract';
           <div class="activity-tags" aria-label="Example tags">
             <span>Example tag</span><span>Example tag</span>
           </div>
+          @if (hasFiles() || atHomeEnabled()) {
+            <div class="activity-indicators">
+              @if (hasFiles()) {
+                <div class="activity-files"><svg lucidePaperclip [size]="16" aria-hidden="true"></svg><span>Downloadable files</span></div>
+              }
+              @if (atHomeEnabled()) {
+                <div class="activity-at-home"><svg lucideHouse [size]="16" aria-hidden="true"></svg><span>Participate at home</span></div>
+              }
+            </div>
+          }
         </div>
         @if (detail()) {
           <div class="activity-description">{{ descriptionText() || 'No description available. Please use Parent Portal for further details.' }}@if (maximumAttendees() !== null) {
@@ -58,9 +71,13 @@ import type { UpcomingScoutsActivity } from '../../core/api-contract';
     .activity-date strong { font-size:27px; line-height:1.3; }
     .activity-month { align-self:stretch; background:#404a59; color:#fff; font-size:11px; font-weight:800; padding:4px; text-transform:uppercase; }
     .activity-duration { display:block; margin-top:5px; text-align:center; color:#475569; font-size:12px; font-weight:700; }
-    .activity-copy h1,.activity-copy h3 { margin:0 0 4px; font-size:18px; }.activity-copy p { margin:0; color:#586477; font-size:13px; }
+    .activity-copy h1,.activity-copy h3 { margin:0 0 4px; font-size:18px; font-weight:700; }.activity-copy p { margin:0; color:#586477; font-size:13px; }
+    .activity-copy h3 a { color:inherit; font-weight:inherit; text-decoration:none; }
+    .activity-copy h3 a:hover { text-decoration:underline; }
     .activity-badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; }.activity-badges img { width:30px; height:30px; object-fit:contain; }
     .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }
+    .activity-indicators { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:10px; color:#374151; font-size:13px; }
+    .activity-files,.activity-at-home { display:flex; align-items:center; gap:6px; }
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
     .activity-description { grid-column:1/-1; border-top:1px solid #d8dee9; padding-top:14px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
     .attendance-limit { margin:12px 0 0; }
@@ -72,6 +89,8 @@ import type { UpcomingScoutsActivity } from '../../core/api-contract';
 export class ScoutsActivityCardComponent {
   readonly activity = input.required<UpcomingScoutsActivity>();
   readonly detail = input(false);
+  readonly hasFiles = input(false);
+  readonly atHomeEnabled = input(false);
   readonly description = input<string | null>(null);
   readonly maximumAttendees = input<number | null>(null);
   readonly attendanceLimitUnavailable = input(false);

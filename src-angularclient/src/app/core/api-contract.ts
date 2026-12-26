@@ -71,6 +71,8 @@ export interface ApiClient {
   updateService(id: string, update: Pick<ServiceEntry, 'name' | 'displayOrder' | 'audience'>): Promise<ServiceEntry>;
   startOsmAuthorization(): Promise<string>;
   listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]>;
+  listUpcomingActivitiesWithFiles(): Promise<UpcomingActivityWithFiles[]>;
+  listUpcomingAtHome(): Promise<UpcomingActivityAtHome[]>;
   getUpcomingScoutsActivity(type: 'meeting' | 'event', id: string): Promise<UpcomingScoutsActivityDetail>;
   listUpcomingScoutsFiles(type: 'meeting' | 'event', id: string): Promise<ScoutsSectionFile[]>;
   getUpcomingScoutsFile(type: 'meeting' | 'event', id: string, fileId: string): Promise<Blob>;
@@ -88,6 +90,15 @@ export interface ScoutsSectionFile {
   sizeBytes: number;
 }
 
+export interface UpcomingActivityWithFiles {
+  type: 'meeting' | 'event';
+  id: string;
+}
+
+export interface UpcomingActivityAtHome extends UpcomingActivityWithFiles {
+  enabled: boolean | null;
+}
+
 export interface UpcomingScoutsActivity {
   id: string;
   type: 'meeting' | 'event';
@@ -98,6 +109,7 @@ export interface UpcomingScoutsActivity {
   needsHelpers: boolean | null;
   badges: UpcomingScoutsBadge[] | null;
   durationDays: number | null;
+  atHomeEnabled?: boolean | null;
 }
 
 export interface UpcomingScoutsActivityDetail {

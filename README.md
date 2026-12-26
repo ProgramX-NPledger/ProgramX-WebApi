@@ -109,6 +109,10 @@ The Scouts dashboard requests upcoming meetings and events across available curr
 
 The API container includes Alpine's `tzdata` package so the dashboard can determine today's date in `Europe/London`, including daylight saving time. Rebuild and redeploy the API image after changing its time-zone data.
 
+Activity cards show a paperclip when files are available. File availability is checked separately from the activity list; if the check fails, the dashboard offers a retry.
+
+Cards also show “Participate at home” when OSM reports that feature enabled. The dashboard checks this separately and reports unknown or unavailable statuses; meeting and event settings are read from their respective OSM detail endpoints.
+
 Event details show a maximum attendee count when OSM sets a limit. If the limit includes leaders, confirmed adult and Young Leaders are deducted; this count can change as their attendance changes. When the limit or required leader counts are unavailable, the page directs users to Parent Portal instead of guessing.
 
 Event detail pages also show OSM's booking confirmation deadline and whether parents may change their response before that deadline. Missing settings are shown as unavailable.

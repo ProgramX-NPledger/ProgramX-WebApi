@@ -49,6 +49,7 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | Method and route | Purpose | Success |
 |---|---|---|
 | `GET /api/scouts/upcoming` | Public live meetings and events across available current and future terms, ascending by local date. | `200` with an array of `{ "id", "type", "title", "date", "startTime", "endTime", "needsHelpers" }`; time and helper fields can be null |
+| `GET /api/scouts/upcoming/at-home` | At-home availability for upcoming meetings and events. | `200` array of `{ "type", "id", "enabled" }`; enabled is null if unknown |
 | `GET /api/scouts/upcoming/{type}/{id}` | Public detail for an activity in the current upcoming list. | `200` with `{ "activity": {...}, "description": "...", "kitList": {...} }`; description and kit list may be null; `404` if not upcoming |
 | `GET /api/scouts/upcoming/{type}/{id}/files` | Public file metadata from the upcoming activity's attachment manifest. | `200` array of `{ "id", "name", "sizeBytes" }`; `404` if not upcoming |
 | `GET /api/scouts/upcoming/{type}/{id}/files/{fileId}` | Download a file currently in that upcoming activity's manifest. | `200` attachment; `404` if not found |
@@ -92,6 +93,8 @@ Null means unavailable or not applicable; do not infer `false` or an empty attac
 The live upcoming endpoint returns titles, dates, times and helper status without an automated publication flag. It retrieves meeting details when the summary has no start time, and returns helper status only when required and accepted counts are both available. The section owner is responsible for ensuring published content contains no restricted or personal information. The detailed fixture-backed representation and proposed attachment publication checks above are not implemented.
 
 Meeting badges are read from the programme summary. Event badges are fetched from `v3/events/event/{id}/badges`, with only validated badge names and OSM CDN image URLs published. Badge lookup failures are logged and leave the activity visible with unavailable badges; they are not represented as a confirmed empty badge list. Lookups run in batches of at most three and stop after an OSM rate limit. Activity membership checks for downloads and share previews do not request event badges. Live OAuth access to this endpoint is unverified.
+
+At-home availability is checked independently of the activity list. Meeting settings come from `getProgramme`'s `config.programmes_at_home.enabled`; event settings come from `basic_details`'s `data.extra.at_home.enabled`. The detail endpoint reads the event status from its summary's `data.at_home.enabled`. Missing or invalid settings remain unknown rather than being treated as disabled. These extra requests may increase upstream traffic and are subject to OSM rate limits.
 
 ### Errors and verification
 

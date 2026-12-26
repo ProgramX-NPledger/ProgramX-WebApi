@@ -6,6 +6,12 @@ using ProgramX.Api.Osm;
 
 namespace ProgramX.Api.Scouts;
 
+/// <summary>Identifies an upcoming activity with attached files.</summary>
+public sealed record UpcomingActivityWithFiles(string Type, string Id);
+
+/// <summary>At-home availability for an upcoming activity; null indicates an unknown status.</summary>
+public sealed record UpcomingActivityAtHome(string Type, string Id, bool? Enabled);
+
 [ApiController]
 [Route("api/scouts")]
 public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient upcoming, IScoutsPostsClient posts,
@@ -95,6 +101,46 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
             if (exception.RetryAfter is not null)
                 Response.Headers.RetryAfter = exception.RetryAfter;
             return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Scouts activity details are unavailable.");
+        }
+    }
+
+    [HttpGet("upcoming/at-home")]
+    [EnableRateLimiting("scouts-upcoming")]
+    [ProducesResponseType(typeof(IReadOnlyList<UpcomingActivityAtHome>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetUpcomingAtHome(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            var activities = await upcoming.GetUpcomingWithAtHomeAsync(cancellationToken);
+            return Ok(activities.Select(activity => new UpcomingActivityAtHome(activity.Type, activity.Id, activity.AtHomeEnabled)).ToArray());
+        }
+        catch (OsmTokenException exception)
+        {
+            if (exception.RetryAfter is not null)
+                Response.Headers.RetryAfter = exception.RetryAfter;
+            return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable, "At-home availability is unavailable.");
+        }
+    }
+
+    [HttpGet("upcoming/files")]
+    [EnableRateLimiting("scouts-files")]
+    [ProducesResponseType(typeof(IReadOnlyList<UpcomingActivityWithFiles>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetUpcomingActivitiesWithFiles(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            var activities = await upcoming.GetUpcomingForFilesAsync(cancellationToken);
+            var result = new List<UpcomingActivityWithFiles>();
+            foreach (var activity in activities)
+                if ((await files.GetActivityFilesAsync(activity.Type, activity.Id, cancellationToken)).Count > 0)
+                    result.Add(new UpcomingActivityWithFiles(activity.Type, activity.Id));
+            return Ok(result);
+        }
+        catch (OsmTokenException exception)
+        {
+            return FilesError(exception);
         }
     }
 

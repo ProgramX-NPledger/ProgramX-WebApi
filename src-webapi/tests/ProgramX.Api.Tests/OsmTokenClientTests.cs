@@ -339,6 +339,38 @@ public sealed class OsmTokenClientTests
         Assert.That(result.Select(activity => activity.DurationDays), Is.EqualTo(new int?[] { 4, null, null }));
     }
 
+    [Test]
+    public async Task AtHomeAvailabilityReadsMeetingAndEventSettingsWithoutExposingOtherFields()
+    {
+        var handler = new StubHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
+            if (path == "/api.php") return Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}""");
+            if (path == "/ext/programme/" && query["action"] == "getProgrammeSummary")
+                return Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00"},{"eveningid":"11","title":"Unknown","meetingdate":"2099-06-03","starttime":"19:00"}]}""");
+            if (path == "/ext/programme/")
+                return query["eveningid"] == "10"
+                    ? Json("""{"items":[{"eveningid":"10","config":{"programmes_at_home":{"enabled":true,"introduction":"PRIVATE"}}}]}""")
+                    : Json("""{"items":[{"eveningid":"11","config":{}}]}""");
+            if (path == "/ext/events/summary/")
+                return Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"},{"eventid":"21","name":"Other event","startdate_g":"2099-06-04"}]}""");
+            if (path == "/v3/events/event/20/basic_details")
+                return Json("""{"status":true,"data":{"extra":{"at_home":{"enabled":false,"introduction":"PRIVATE"}}}}""");
+            if (path == "/v3/events/event/21/basic_details")
+                return Json("""{"status":true,"data":{"extra":{"at_home":{"enabled":true}}}}""");
+            throw new AssertionException("Unexpected request");
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var result = await client.GetUpcomingWithAtHomeAsync(CancellationToken.None);
+        Assert.That(result.Select(activity => activity.AtHomeEnabled), Is.EqualTo(new bool?[] { false, true, null, true }));
+        Assert.That(result.Single(activity => activity.Id == "10").StartTime, Is.EqualTo("18:00"));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE"));
+    }
+
     [TestCase("meeting", "10", "<p>Parent meeting notes</p>")]
     [TestCase("event", "20", "<p>Parent event notes</p>")]
     public async Task DetailReturnsOnlyParentFacingNotesForAnUpcomingActivity(string type, string id, string expected)
@@ -349,9 +381,9 @@ public sealed class OsmTokenClientTests
             "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
             "/ext/programme/" when QueryHelpers.ParseQuery(request.RequestUri.Query)["action"] == "getProgrammeSummary" =>
                 Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00"}]}"""),
-            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","prenotes":"PRIVATE_LEADER","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
+            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","config":{"programmes_at_home":{"enabled":true}},"prenotes":"PRIVATE_LEADER","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
             "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
-            "/v3/events/event/20/summary" => Json("""{"status":true,"data":{"members":[{"full_name":"PRIVATE_MEMBER"}]},"meta":{"event":{"eventid":20,"publicnotes":"<p>Parent event notes</p>","kit_list_collection_id":0,"notes":"PRIVATE_LEADER","members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
+            "/v3/events/event/20/summary" => Json("""{"status":true,"data":{"at_home":{"enabled":true},"members":[{"full_name":"PRIVATE_MEMBER"}]},"meta":{"event":{"eventid":20,"publicnotes":"<p>Parent event notes</p>","kit_list_collection_id":0,"notes":"PRIVATE_LEADER","members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
             "/v3/events/event/20/badges" => Json("""{"status":true,"data":[{"badgeLongName":"Orienteer","picture":"sites/onlinescoutmanager.co.uk/badge_images/img_1.png"}]}"""),
             _ => throw new AssertionException("Unexpected request")
         });
@@ -361,6 +393,7 @@ public sealed class OsmTokenClientTests
 
         var result = await client.GetDetailAsync(type, id, CancellationToken.None);
         Assert.That(result!.Activity.Id, Is.EqualTo(id));
+        Assert.That(result.Activity.AtHomeEnabled, Is.True);
         Assert.That(result.Description, Is.EqualTo(expected));
         Assert.That(result.KitList, Is.Null);
         if (type == "meeting") Assert.That(result.BookingSettings, Is.Null);

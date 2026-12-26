@@ -37,9 +37,20 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           } @else if (activities().length === 0) {
             <div class="scouts-result"><strong>No upcoming activities</strong><p>There are no meetings or events to show right now.</p></div>
           } @else {
+            @if (activityFilesError()) {
+              <p class="rss-warning" role="status">Activity file availability is unavailable.
+                <button type="button" (click)="loadActivityFiles()">Try again</button>
+              </p>
+            }
+            @if (atHomeError()) {
+              <p class="rss-warning" role="status">Some at-home availability is unavailable.
+                <button type="button" (click)="loadAtHome()">Try again</button>
+              </p>
+            }
             <div class="activity-list">
               @for (activity of activities(); track activity.type + ':' + activity.id) {
-                <app-scouts-activity-card [activity]="activity" />
+                <app-scouts-activity-card [activity]="activity" [hasFiles]="activitiesWithFiles().has(activity.type + ':' + activity.id)"
+                  [atHomeEnabled]="activitiesAtHome().has(activity.type + ':' + activity.id)" />
               }
             </div>
           }
@@ -108,7 +119,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .scouts-footer p { margin:0 0 8px; }.scouts-footer a { color:inherit; text-decoration:underline; }
     .scouts-section-heading h2 { font-size:17px; margin:0 0 10px; }
     .activity-list { display:flex; flex-direction:column; gap:10px; }
-    .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { display:inline-block; border-radius:999px; padding:3px 8px; background:#5b21b6; color:#fff; font-size:10px; font-weight:700; }.rss-source.bbc { background:#b91c1c; }.rss-source.overseas { background:#166534; }.rss-source.yt { background:#1d4ed8; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time,.rss-warning { color:var(--workspace-muted); font-size:11px; }.rss-warning { overflow-wrap:anywhere; }
+    .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { color:#5b21b6; font-size:10px; font-weight:700; text-transform:uppercase; }.rss-source.bbc { color:#b91c1c; }.rss-source.overseas { color:#166534; }.rss-source.yt { color:#1d4ed8; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time,.rss-warning { color:var(--workspace-muted); font-size:11px; }.rss-warning { overflow-wrap:anywhere; }
     .file-row { width:100%; display:grid; grid-template-columns:25px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; overflow-wrap:anywhere; }.file-row small { color:#667085; font-size:9px; }
     .scouts-loading,.scouts-result { min-height:72px; display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d8dee9; border-radius:10px; background:white; color:#172033; padding:12px; }.scouts-result { flex-direction:column; }.scouts-result p { margin:3px 0 0; color:#667085; font-size:12px; }
     @media(max-width:1100px){ .scouts-grid{grid-template-columns:minmax(0,70fr) 30fr;} .scouts-files{grid-column:1/-1;} }
@@ -117,6 +128,10 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
 })
 export class ScoutsDashboardComponent implements OnInit {
   protected readonly activities = signal<UpcomingScoutsActivity[]>([]);
+  protected readonly activitiesWithFiles = signal<Set<string>>(new Set());
+  protected readonly activityFilesError = signal(false);
+  protected readonly activitiesAtHome = signal<Set<string>>(new Set());
+  protected readonly atHomeError = signal(false);
   protected readonly rssPosts = signal<ScoutsRssPost[]>([]);
   protected readonly files = signal<ScoutsSectionFile[]>([]);
   protected readonly filesState = signal<LoadState>('loading');
@@ -183,9 +198,35 @@ export class ScoutsDashboardComponent implements OnInit {
       const activities = await api.listUpcomingScoutsActivities();
       this.activities.set(activities);
       this.activitiesState.set(activities.length === 0 ? 'empty' : 'data');
+      if (activities.length > 0) {
+        void this.loadActivityFiles();
+        void this.loadAtHome();
+      }
     } catch (error) {
       this.setRateLimitError(error);
       this.activitiesState.set('error');
+    }
+  }
+
+  protected async loadActivityFiles(): Promise<void> {
+    this.activityFilesError.set(false);
+    try {
+      const activities = await api.listUpcomingActivitiesWithFiles();
+      this.activitiesWithFiles.set(new Set(activities.map(activity => `${activity.type}:${activity.id}`)));
+    } catch {
+      this.activityFilesError.set(true);
+    }
+  }
+
+  protected async loadAtHome(): Promise<void> {
+    this.atHomeError.set(false);
+    try {
+      const activities = await api.listUpcomingAtHome();
+      this.activitiesAtHome.set(new Set(activities.filter(activity => activity.enabled === true)
+        .map(activity => `${activity.type}:${activity.id}`)));
+      this.atHomeError.set(activities.some(activity => activity.enabled === null));
+    } catch {
+      this.atHomeError.set(true);
     }
   }
 

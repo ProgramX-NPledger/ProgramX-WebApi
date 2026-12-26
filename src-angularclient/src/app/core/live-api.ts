@@ -134,6 +134,10 @@ function parseUpcomingActivity(item: unknown): UpcomingScoutsActivity {
   if (needsHelpers !== null && typeof needsHelpers !== 'boolean') {
     throw new Error('Invalid Scouts activity helper status.');
   }
+  const atHomeEnabled = value['atHomeEnabled'] ?? null;
+  if (atHomeEnabled !== null && typeof atHomeEnabled !== 'boolean') {
+    throw new Error('Invalid Scouts at-home status.');
+  }
   const durationDays = value['durationDays'] ?? null;
   if (durationDays !== null && (typeof durationDays !== 'number' || !Number.isSafeInteger(durationDays) || durationDays < 1)) {
     throw new Error('Invalid Scouts activity duration.');
@@ -152,7 +156,8 @@ function parseUpcomingActivity(item: unknown): UpcomingScoutsActivity {
   });
   return {
     id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date,
-    startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges, durationDays
+    startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges, durationDays,
+    atHomeEnabled
   };
 }
 
@@ -360,6 +365,32 @@ export class LiveApiClient implements ApiClient {
 
   async listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]> {
     return asArray(await this.request('/scouts/upcoming'), 'upcoming Scouts activities').map(parseUpcomingActivity);
+  }
+
+  async listUpcomingActivitiesWithFiles(): Promise<{ type: 'meeting' | 'event'; id: string }[]> {
+    return asArray(await this.request('/scouts/upcoming/files'), 'upcoming activity files').map(item => {
+      const value = asRecord(item, 'upcoming activity files');
+      const type = value['type'];
+      const id = value['id'];
+      if ((type !== 'meeting' && type !== 'event') || typeof id !== 'string' || !/^\d{1,20}$/.test(id)) {
+        throw new Error('Invalid upcoming activity files.');
+      }
+      return { type, id };
+    });
+  }
+
+  async listUpcomingAtHome(): Promise<{ type: 'meeting' | 'event'; id: string; enabled: boolean | null }[]> {
+    return asArray(await this.request('/scouts/upcoming/at-home'), 'upcoming at-home availability').map(item => {
+      const value = asRecord(item, 'upcoming at-home availability');
+      const type = value['type'];
+      const id = value['id'];
+      const enabled = value['enabled'];
+      if ((type !== 'meeting' && type !== 'event') || typeof id !== 'string' || !/^\d{1,20}$/.test(id) ||
+          (enabled !== null && typeof enabled !== 'boolean')) {
+        throw new Error('Invalid upcoming at-home availability.');
+      }
+      return { type, id, enabled };
+    });
   }
 
   async getUpcomingScoutsActivity(type: 'meeting' | 'event', id: string): Promise<UpcomingScoutsActivityDetail> {
