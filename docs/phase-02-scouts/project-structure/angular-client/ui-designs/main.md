@@ -12,7 +12,7 @@ The detail page reuses the dashboard card and displays the parent-facing descrip
 
 An enabled meeting or event has a **Participate at Home** card in the main column. It shows the introduction as text and lists the selected at-home activities. Each link opens `/scouts/upcoming/{type}/{id}/at-home/{activityId}` in ProgramX, where the title, description, resources and instructions are displayed as text. The page reloads the upcoming detail and only displays an activity selected for at-home use; it does not link to Parent Portal. Unavailable at-home content is reported with a retry.
 
-The side column shows an activity's files when available, with download errors and retry. A share card provides a copyable public link, a locally generated QR code and a WhatsApp share button. The public link includes `service=1stmarown-scouts`, which selects the dashboard but does not activate the Scouting navigation links. Add `app=scouting` when a shared URL should also activate those links in the recipient's session. The WhatsApp link uses a public Open Graph preview; WhatsApp controls whether and when it displays that preview.
+The side column shows an activity's files when available, with download errors and retry. A share card provides a copyable public link, a locally generated QR code and a WhatsApp share button. The public link includes `service=1stmarown-scouts`, which selects the dashboard but does not activate the Scouting navigation links. The WhatsApp link uses `https://apps.programx.co.uk` and includes `app=scouting` to activate those links in the recipient's session, as well as `service=1stmarown-scouts`. WhatsApp may display a generic site preview instead of activity-specific metadata.
 
 ## Additional proposals
 

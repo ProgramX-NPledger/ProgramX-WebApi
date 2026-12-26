@@ -5,7 +5,7 @@ import { LucideExternalLink, LucideFileText } from '@lucide/angular';
 import qrcode from 'qrcode-generator';
 import { api } from '../../core/api';
 import type { ScoutsSectionFile, UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
-import { apiBaseUrl, ApiRequestError } from '../../core/live-api';
+import { ApiRequestError } from '../../core/live-api';
 import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 import { plainText } from './plain-text';
 
@@ -221,15 +221,14 @@ export class UpcomingActivityDetailComponent implements OnInit {
   protected readonly whatsAppUrl = computed(() => {
     const item = this.activity()?.activity;
     if (!item) return '';
-    const preview = new URL(`${apiBaseUrl}/scouts/share/${item.type}/${encodeURIComponent(item.id)}`, window.location.origin);
-    preview.searchParams.set('service', '1stmarown-scouts');
-    preview.searchParams.set('src', 'whatsapp');
-    preview.searchParams.set('typ', 'vanilla');
-    preview.searchParams.set('origin', window.location.origin);
+    const path = this.router.serializeUrl(this.router.createUrlTree(
+      ['/scouts/upcoming', item.type, item.id],
+      { queryParams: { app: 'scouting', service: '1stmarown-scouts', src: 'whatsapp', typ: 'vanilla' } }));
+    const url = new URL(path, 'https://apps.programx.co.uk').href;
     const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(item.date));
     const time = item.startTime ? ` ${item.startTime}${item.endTime ? ` – ${item.endTime}` : ''}` : ', time to be confirmed';
     const message = `Our next ${item.type} is *"${item.title}"* on *${date}${time}*.\n\n` +
-      `You can find more details about this ${item.type} by visiting: \n${preview.href}\n\n` +
+      `You can find more details about this ${item.type} by visiting: \n${url}\n\n` +
       'We look forward to seeing your Scout!';
     return `https://wa.me/?text=${encodeURIComponent(message)}`;
   });

@@ -1127,12 +1127,15 @@ describe('App', () => {
       expect(lines[3]).toMatch(/^https?:\/\//);
       expect(lines[4]).toBe('');
       expect(lines[5]).toBe('We look forward to seeing your Scout!');
-      const preview = new URL(lines[3]);
-      expect(preview.pathname).toBe('/api/scouts/share/event/20');
-      expect(preview.searchParams.get('origin')).toBe(window.location.origin);
-      expect(preview.searchParams.get('service')).toBe('1stmarown-scouts');
-      expect(preview.searchParams.get('src')).toBe('whatsapp');
-      expect(preview.searchParams.get('typ')).toBe('vanilla');
+      const whatsAppActivity = new URL(lines[3]);
+      expect(whatsAppActivity.origin).toBe('https://apps.programx.co.uk');
+      expect(whatsAppActivity.pathname).toBe('/scouts/upcoming/event/20');
+      expect(whatsAppActivity.searchParams.get('app')).toBe('scouting');
+      expect(whatsAppActivity.searchParams.get('service')).toBe('1stmarown-scouts');
+      expect(whatsAppActivity.searchParams.get('src')).toBe('whatsapp');
+      expect(whatsAppActivity.searchParams.get('typ')).toBe('vanilla');
+      expect(whatsAppActivity.searchParams.has('extra')).toBe(false);
+      expect(whatsAppActivity.hash).toBe('');
       const svg = root.querySelector<SVGElement>('.share-qr svg')!;
       const size = Number(svg.getAttribute('viewBox')!.split(' ')[2]);
       const scale = 4;
@@ -1170,7 +1173,11 @@ describe('App', () => {
       const meetingMessage = new URL(root.querySelector<HTMLAnchorElement>('.whatsapp-share')!.href).searchParams.get('text')!;
       expect(meetingMessage).toContain('Our next meeting is *"Camp"* on *1 January 2099 18:30 – 20:00*.');
       expect(meetingMessage).toContain('You can find more details about this meeting by visiting: \nhttp');
-      expect(meetingMessage).toContain('/api/scouts/share/meeting/21');
+      const meetingUrl = new URL(meetingMessage.split('\n')[3]);
+      expect(meetingUrl.origin).toBe('https://apps.programx.co.uk');
+      expect(meetingUrl.pathname).toBe('/scouts/upcoming/meeting/21');
+      expect(meetingUrl.searchParams.get('app')).toBe('scouting');
+      expect(meetingUrl.searchParams.get('service')).toBe('1stmarown-scouts');
       expect(root.querySelector('.share-card [role="alert"]')).toBeNull();
     } finally {
       if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
