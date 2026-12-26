@@ -9,8 +9,8 @@ public sealed class CachedOsmUpcomingClient(OsmUpcomingClient live, OsmCache cac
         TimeZoneInfo.ConvertTimeBySystemTimeZoneId(clock.GetUtcNow(), "Europe/London").DateTime);
 
     public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken) =>
-        Current(await cache.GetOrLoadAsync($"{Prefix}:upcoming", live.GetUpcomingAsync,
-            activities => activities.All(item => item.Type != "event" || item.Badges is not null), cancellationToken));
+        Current(await cache.GetOrLoadAsync($"{Prefix}:upcoming-with-descriptions", live.GetUpcomingAsync,
+            activities => activities.All(item => !item.DescriptionUnavailable && (item.Type != "event" || item.Badges is not null)), cancellationToken));
 
     public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingForFilesAsync(CancellationToken cancellationToken) =>
         Current(await cache.GetOrLoadAsync($"{Prefix}:upcoming-files", live.GetUpcomingForFilesAsync, _ => true, cancellationToken));

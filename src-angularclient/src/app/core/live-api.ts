@@ -138,6 +138,9 @@ function parseUpcomingActivity(item: unknown): UpcomingScoutsActivity {
   if (atHomeEnabled !== null && typeof atHomeEnabled !== 'boolean') {
     throw new Error('Invalid Scouts at-home status.');
   }
+  const description = value['description'] == null ? null : asString(value['description'], 'activity description');
+  const descriptionUnavailable = value['descriptionUnavailable'] ?? false;
+  if (typeof descriptionUnavailable !== 'boolean') throw new Error('Invalid Scouts activity description status.');
   const durationDays = value['durationDays'] ?? null;
   if (durationDays !== null && (typeof durationDays !== 'number' || !Number.isSafeInteger(durationDays) || durationDays < 1)) {
     throw new Error('Invalid Scouts activity duration.');
@@ -157,7 +160,7 @@ function parseUpcomingActivity(item: unknown): UpcomingScoutsActivity {
   return {
     id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date,
     startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges, durationDays,
-    atHomeEnabled
+    atHomeEnabled, description, descriptionUnavailable
   };
 }
 

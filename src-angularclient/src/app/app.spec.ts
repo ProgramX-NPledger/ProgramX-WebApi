@@ -695,6 +695,34 @@ describe('App', () => {
     expect(errors.textContent).toContain('BBC News');
   });
 
+  it('reports unavailable tags and retries without hiding activities', async () => {
+    const activity = {
+      id: '10', type: 'meeting' as const, title: 'Meeting', date: '2099-01-02',
+      startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
+    };
+    vi.spyOn(api, 'listUpcomingScoutsActivities')
+      .mockResolvedValueOnce([{ ...activity, descriptionUnavailable: true }])
+      .mockResolvedValueOnce([{ ...activity, description: '[Outdoors]' }]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.activity-card')?.textContent).toContain('Meeting');
+    expect(root.querySelector('.activity-tags')).toBeNull();
+    expect(root.querySelector('.scouts-errors')?.textContent).toContain('Some activity tags are unavailable.');
+    (root.querySelector('.scouts-errors button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.activity-tags')?.textContent).toContain('Outdoors');
+    expect(root.querySelector('.scouts-errors')).toBeNull();
+  });
+
   it('shows activity cards and their live details', async () => {
     vi.mocked(api.listUpcomingActivitiesWithFiles).mockResolvedValue([{ type: 'meeting', id: '10' }]);
     vi.mocked(api.listUpcomingAtHome).mockResolvedValue([
@@ -704,15 +732,17 @@ describe('App', () => {
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([
       { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true,
-        badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }], durationDays: null },
+        badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }], durationDays: null,
+        description: '<p>[Outdoor fun] [ CAMP ] [camp] [More info](https://example.org/[section])</p>' },
       { id: '20', type: 'event', title: 'Event', date: '2099-01-01', startTime: null, endTime: null, needsHelpers: null,
-        badges: [{ name: 'Orienteer', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_2.png' }], durationDays: 4 }
+        badges: [{ name: 'Orienteer', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_2.png' }], durationDays: 4,
+        description: '[camp]' }
     ]);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const getDetail = vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
       activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true,
         badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }], durationDays: null },
-      description: '<p>Bring a coat.</p><p>Meet at 6.<br>Be ready.</p><script>unsafe()</script><img src="https://invalid.example/tracker">',
+      description: '<p>Bring a coat.</p><p>Meet at 6.<br>Be ready.</p><p>[Outdoor fun] [ CAMP ] [camp] [More info](https://example.org/[section]) [Details](https://example.org/a(b))</p><script>unsafe()</script><img src="https://invalid.example/tracker">',
       kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
     });
     const router = TestBed.inject(Router);
@@ -739,6 +769,10 @@ describe('App', () => {
     expect(cards[1].querySelector('.activity-duration')?.previousElementSibling?.classList.contains('activity-date')).toBe(true);
     expect(cards[0].querySelector('.activity-duration')).toBeNull();
     expect(cards[0].querySelectorAll('.activity-tags span')).toHaveLength(2);
+    const tags = cards[0].querySelectorAll<HTMLElement>('.activity-tags span');
+    expect(Array.from(tags, tag => tag.textContent?.trim())).toEqual(['Outdoor fun', 'CAMP']);
+    expect(tags[1].style.color).toBe((cards[1].querySelector('.activity-tags span') as HTMLElement).style.color);
+    expect(tags[0].style.color).not.toBe('');
     expect(cards[0].querySelector('.activity-files')?.textContent).toContain('Downloadable files');
     expect(cards[0].querySelector('.activity-indicators')?.previousElementSibling?.classList.contains('activity-tags')).toBe(true);
     expect(cards[0].querySelector('.activity-at-home')?.textContent).toContain('Participate at home');
@@ -763,6 +797,11 @@ describe('App', () => {
     expect(detail.querySelector('.activity-copy h1 a')).toBeNull();
     expect(detail.querySelector('.activity-description')?.textContent).toContain('Bring a coat.\nMeet at 6.\nBe ready.');
     expect(detail.querySelector('.activity-description')?.textContent).not.toContain('unsafe()');
+    expect(detail.querySelector('.activity-description')?.textContent).not.toContain('[Outdoor fun]');
+    expect(detail.querySelector('.activity-description')?.textContent).toContain('[More info](https://example.org/[section])');
+    expect(detail.querySelector('.activity-description')?.textContent).toContain('[Details](https://example.org/a(b))');
+    expect(detail.querySelectorAll('.activity-tags span')).toHaveLength(2);
+    expect((detail.querySelector('.activity-tags span') as HTMLElement).style.color).toBe(tags[0].style.color);
     expect(detail.querySelector('.activity-description img')).toBeNull();
     expect(detail.querySelector('.activity-help')).not.toBeNull();
     expect(detail.querySelector('.kit-card')).toBeNull();
@@ -1403,12 +1442,13 @@ describe('App', () => {
       new Response(JSON.stringify([activity]), { status: 200 })
     );
     const client = new LiveApiClient();
-    expect(await client.listUpcomingScoutsActivities()).toEqual([{ ...activity, atHomeEnabled: null }]);
+    expect(await client.listUpcomingScoutsActivities()).toEqual([{ ...activity, atHomeEnabled: null, description: null, descriptionUnavailable: false }]);
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{
       id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02'
     }]), { status: 200 }));
     expect(await client.listUpcomingScoutsActivities()).toEqual([{
-      ...activity, startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null, atHomeEnabled: null
+      ...activity, startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null, atHomeEnabled: null,
+      description: null, descriptionUnavailable: false
     }]);
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, startTime: '25:00' }]), { status: 200 }));
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity time.');
@@ -1416,6 +1456,10 @@ describe('App', () => {
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity helper status.');
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, atHomeEnabled: 'yes' }]), { status: 200 }));
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts at-home status.');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, description: 1 }]), { status: 200 }));
+    await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid activity description response.');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, descriptionUnavailable: 'yes' }]), { status: 200 }));
+    await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity description status.');
     for (const durationDays of [0, -1, 1.5, '4']) {
       fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, durationDays }]), { status: 200 }));
       await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity duration.');

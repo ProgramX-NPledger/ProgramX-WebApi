@@ -11,10 +11,11 @@ namespace ProgramX.Api.Scouts;
 /// <summary>A badge linked to an upcoming meeting or event.</summary>
 public sealed record UpcomingScoutsBadge(string Name, string ImageUrl);
 
-/// <summary>One upcoming event or meeting with local date, time, duration, helper status and linked badges.</summary>
+/// <summary>One upcoming event or meeting with local date, time, duration, helper status, linked badges and public description.</summary>
 public sealed record UpcomingScoutsActivity(
     string Id, string Type, string Title, DateOnly Date, string? StartTime, string? EndTime, bool? NeedsHelpers,
-    IReadOnlyList<UpcomingScoutsBadge>? Badges, int? DurationDays, bool? AtHomeEnabled = null);
+    IReadOnlyList<UpcomingScoutsBadge>? Badges, int? DurationDays, bool? AtHomeEnabled = null, string? Description = null,
+    bool DescriptionUnavailable = false);
 
 /// <summary>An item in the kit list for an upcoming event.</summary>
 public sealed record UpcomingScoutsKitItem(string Heading, string Name, string? Description, int Quantity);
@@ -137,6 +138,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                 }
                 detail = new UpcomingScoutsActivityDetail(selected.Activity, description, kitList, maximumAttendees, limitUnavailable, bookingSettings, atHome, atHomeUnavailable);
             }
+            var rateLimited = false;
             if (includeEventBadges)
             {
                 var eventIds = results.Keys
@@ -154,7 +156,35 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                             detail = detail with { Activity = activity };
                     }
                     if (badges.Any(result => result.RateLimited))
+                    {
+                        rateLimited = true;
                         break;
+                    }
+                }
+            }
+            if (includeEventBadges && selectedType is null)
+            {
+                foreach (var key in results.Keys.ToArray())
+                {
+                    var entry = results[key];
+                    try
+                    {
+                        if (rateLimited)
+                        {
+                            results[key] = (entry.Activity with { DescriptionUnavailable = true }, entry.Term, entry.Leaders, entry.YoungLeaders);
+                            continue;
+                        }
+                        using var document = await GetDetailDocumentAsync(key.Type, key.Id, section, entry.Term, token, cancellationToken);
+                        var record = DetailRecord(document, key.Type, key.Id);
+                        var description = OptionalText(record, key.Type == "meeting" ? "notesforparents" : "publicnotes", 100_000);
+                        results[key] = (entry.Activity with { Description = description }, entry.Term, entry.Leaders, entry.YoungLeaders);
+                    }
+                    catch (OsmTokenException exception)
+                    {
+                        logger.LogWarning("OSM activity description is unavailable. Type: {Type}, status: {StatusCode}", key.Type, exception.StatusCode);
+                        rateLimited = exception.StatusCode == StatusCodes.Status429TooManyRequests;
+                        results[key] = (entry.Activity with { DescriptionUnavailable = true }, entry.Term, entry.Leaders, entry.YoungLeaders);
+                    }
                 }
             }
             return (results.Values.Select(x => x.Activity).OrderBy(x => x.Date).ThenBy(x => x.Type, StringComparer.Ordinal)
@@ -292,32 +322,9 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
     private async Task<(string? Description, string? KitListId, int? Limit, bool? IncludesLeaders, UpcomingScoutsBookingSettings? BookingSettings, bool? AtHomeEnabled, UpcomingScoutsAtHome? AtHome, bool AtHomeUnavailable)> GetDetailFieldsAsync(string type, string id, string section, string term, string token,
         CancellationToken cancellationToken)
     {
-        JsonElement record;
-        using var document = type == "meeting"
-            ? await GetAsync("ext/programme/", new()
-            {
-                ["action"] = "getProgramme", ["sectionid"] = section, ["termid"] = term, ["eveningid"] = id
-            }, token, "meeting_details", cancellationToken)
-            : await GetAsync($"v3/events/event/{id}/summary", new(), token, "event_details", cancellationToken);
+        using var document = await GetDetailDocumentAsync(type, id, section, term, token, cancellationToken);
         var root = document.RootElement;
-        if (type == "meeting")
-        {
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("items", out var items) ||
-                items.ValueKind != JsonValueKind.Array)
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
-            var matches = items.EnumerateArray().Where(x => Required(x, "eveningid") == id).ToArray();
-            if (matches.Length != 1)
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
-            record = matches[0];
-        }
-        else
-        {
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
-                status.ValueKind != JsonValueKind.True || !root.TryGetProperty("meta", out var meta) ||
-                meta.ValueKind != JsonValueKind.Object || !meta.TryGetProperty("event", out record) ||
-                record.ValueKind != JsonValueKind.Object || Required(record, "eventid") != id)
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
-        }
+        var record = DetailRecord(document, type, id);
 
         var description = OptionalText(record, type == "meeting" ? "notesforparents" : "publicnotes", 100_000);
         string? kitListId = null;
@@ -369,6 +376,40 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
         return (description, kitListId, type == "event" ? Count(record, "attendancelimit") : null,
             type == "event" ? OptionalBoolean(record, "limitincludesleaders") : null, bookingSettings,
             atHomeEnabled, atHome, atHomeUnavailable);
+    }
+
+    private Task<JsonDocument> GetDetailDocumentAsync(string type, string id, string section, string term, string token,
+        CancellationToken cancellationToken) => type == "meeting"
+            ? GetAsync("ext/programme/", new()
+            {
+                ["action"] = "getProgramme", ["sectionid"] = section, ["termid"] = term, ["eveningid"] = id
+            }, token, "meeting_details", cancellationToken)
+            : GetAsync($"v3/events/event/{id}/summary", new(), token, "event_details", cancellationToken);
+
+    private static JsonElement DetailRecord(JsonDocument document, string type, string id)
+    {
+        JsonElement record;
+        var root = document.RootElement;
+        if (type == "meeting")
+        {
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("items", out var items) ||
+                items.ValueKind != JsonValueKind.Array)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            var matches = items.EnumerateArray().Where(x => Required(x, "eveningid") == id).ToArray();
+            if (matches.Length != 1)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            record = matches[0];
+        }
+        else
+        {
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
+                status.ValueKind != JsonValueKind.True || !root.TryGetProperty("meta", out var meta) ||
+                meta.ValueKind != JsonValueKind.Object || !meta.TryGetProperty("event", out record) ||
+                record.ValueKind != JsonValueKind.Object || Required(record, "eventid") != id)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        }
+
+        return record;
     }
 
     private async Task<UpcomingScoutsAtHome> GetAtHomeAsync(JsonElement record, string type, string section, string token,

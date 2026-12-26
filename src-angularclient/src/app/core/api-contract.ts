@@ -111,6 +111,8 @@ export interface UpcomingScoutsActivity {
   badges: UpcomingScoutsBadge[] | null;
   durationDays: number | null;
   atHomeEnabled?: boolean | null;
+  description?: string | null;
+  descriptionUnavailable?: boolean;
 }
 
 export interface UpcomingScoutsActivityDetail {

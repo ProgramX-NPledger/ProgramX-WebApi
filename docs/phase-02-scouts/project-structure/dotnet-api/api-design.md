@@ -7,7 +7,7 @@
 
 ## Scouts API
 
-The dashboard's upcoming list retrieves titles, dates, times and helper status from OSM for the configured Scout section. Upcoming detail pages also retrieve the parent-facing meeting or event description and any event kit list. Kit items are restricted to the event's assigned collection; other collections are not returned. The OSM event summary can contain member records, which are processed transiently and never returned or logged. The Files panel reads the section attachment manifest and downloads files on demand. ProgramX is the only API client of OSM. Older activity and attachment routes remain fixture-backed; the detailed design below remains proposed.
+The dashboard's upcoming list retrieves titles, dates, times, helper status and parent-facing descriptions from OSM for the configured Scout section. Descriptions provide tags to the dashboard. Upcoming detail pages also retrieve any event kit list. Kit items are restricted to the event's assigned collection; other collections are not returned. The OSM event summary can contain member records, which are processed transiently and never returned or logged. The Files panel reads the section attachment manifest and downloads files on demand. ProgramX is the only API client of OSM. Older activity and attachment routes remain fixture-backed; the detailed design below remains proposed.
 
 Event details include `maximumAttendees` and `attendanceLimitUnavailable`. A zero OSM limit means unlimited; where the limit includes leaders, the API subtracts confirmed adult and Young Leaders from the event summary, with a minimum of zero. Missing limit or necessary leader data is marked unavailable rather than treated as unlimited.
 
@@ -50,7 +50,7 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 
 | Method and route | Purpose | Success |
 |---|---|---|
-| `GET /api/scouts/upcoming` | Public meetings and events across available current and future terms, ascending by local date, subject to the SQL cache policy. | `200` with an array of `{ "id", "type", "title", "date", "startTime", "endTime", "needsHelpers" }`; time and helper fields can be null |
+| `GET /api/scouts/upcoming` | Public meetings and events across available current and future terms, ascending by local date, subject to the SQL cache policy. | `200` with activity details including `description` and `descriptionUnavailable`; descriptions that could not be retrieved are reported as unavailable and incomplete lists are not cached |
 | `GET /api/scouts/upcoming/at-home` | At-home availability for upcoming meetings and events. | `200` array of `{ "type", "id", "enabled" }`; enabled is null if unknown |
 | `GET /api/scouts/upcoming/files` | Identify upcoming meetings and events with at least one file. | `200` array of `{ "type", "id" }`; failed checks return an error rather than a partial list |
 | `GET /api/scouts/upcoming/{type}/{id}` | Public detail for an activity in the current upcoming list. | `200` with `activity`, `description`, `kitList`, attendance and booking settings, `atHome` and `atHomeUnavailable`; `404` if not upcoming |

@@ -78,14 +78,37 @@ public sealed class OsmCacheTests
         var live = new OsmUpcomingClient(new HttpClient(handler), tokens, config, NullLogger<OsmUpcomingClient>.Instance);
         var client = new CachedOsmUpcomingClient(live, new OsmCache(db, clock, NullLogger<OsmCache>.Instance), config, clock);
 
-        Assert.That(await client.GetUpcomingAsync(CancellationToken.None), Has.Count.EqualTo(1));
-        Assert.That(await client.GetUpcomingAsync(CancellationToken.None), Has.Count.EqualTo(1));
-        Assert.That(handler.Count, Is.EqualTo(3));
+        Assert.That((await client.GetUpcomingAsync(CancellationToken.None)).Single().Description, Is.EqualTo("[Camp] Bring a coat"));
+        Assert.That((await client.GetUpcomingAsync(CancellationToken.None)).Single().Description, Is.EqualTo("[Camp] Bring a coat"));
+        Assert.That(handler.Count, Is.EqualTo(4));
         var entry = await db.OsmCacheEntries.SingleAsync();
         Assert.That(entry.Json, Does.Not.Contain("private-member").And.Not.Contain("synthetic-token"));
         clock.Now = clock.Now.AddMinutes(40);
         Assert.That(await client.GetUpcomingAsync(CancellationToken.None), Is.Empty);
-        Assert.That(handler.Count, Is.EqualTo(3));
+        Assert.That(handler.Count, Is.EqualTo(4));
+    }
+
+    [Test]
+    public async Task UnavailableDescriptionsAreReportedAndRetriedInsteadOfCached()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var handler = new UpcomingHandler { FailDescription = true };
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
+        var clock = new TestClock();
+        var live = new OsmUpcomingClient(new HttpClient(handler), tokens, config, NullLogger<OsmUpcomingClient>.Instance);
+        var client = new CachedOsmUpcomingClient(live, new OsmCache(db, clock, NullLogger<OsmCache>.Instance), config, clock);
+
+        Assert.That((await client.GetUpcomingAsync(CancellationToken.None)).Single().DescriptionUnavailable, Is.True);
+        Assert.That(await db.OsmCacheEntries.CountAsync(), Is.Zero);
+        handler.FailDescription = false;
+        var recovered = (await client.GetUpcomingAsync(CancellationToken.None)).Single();
+        Assert.That(recovered.DescriptionUnavailable, Is.False);
+        Assert.That(recovered.Description, Is.EqualTo("[Camp] Bring a coat"));
+        Assert.That(await db.OsmCacheEntries.CountAsync(), Is.EqualTo(1));
     }
 
     [Test]
@@ -192,13 +215,18 @@ public sealed class OsmCacheTests
     private sealed class UpcomingHandler : HttpMessageHandler
     {
         public int Count { get; private set; }
+        public bool FailDescription { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Count++;
+            if (FailDescription && request.RequestUri!.AbsolutePath == "/ext/programme/" &&
+                request.RequestUri.Query.Contains("action=getProgramme&", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
             var body = request.RequestUri!.AbsolutePath switch
             {
                 "/api.php" => """{"123":[{"termid":"1","enddate":"2099-12-31"}]}""",
-                "/ext/programme/" => """{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-01-02","starttime":"18:00","endtime":"19:00","member":"private-member"}]}""",
+                "/ext/programme/" when request.RequestUri.Query.Contains("getProgrammeSummary", StringComparison.Ordinal) => """{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-01-02","starttime":"18:00","endtime":"19:00","member":"private-member"}]}""",
+                "/ext/programme/" => """{"items":[{"eveningid":"10","notesforparents":"[Camp] Bring a coat","member":"private-member"}]}""",
                 "/ext/events/summary/" => """{"items":[]}""",
                 _ => throw new AssertionException("Unexpected OSM request.")
             };

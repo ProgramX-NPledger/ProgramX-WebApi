@@ -2,7 +2,7 @@
 
 ## Dashboard display
 
-Upcoming meetings and events are ordered by ascending date. Each rounded card shows its type, date, title, time, available badges and example tags. The title and "More details" link open the ProgramX detail page. Multi-day events show their inclusive duration when available. A helper banner appears when the required helper count exceeds the accepted count.
+Upcoming meetings and events are ordered by ascending date. Each rounded card shows its type, date, title, time, available badges and tags extracted from square brackets in its description. The title and "More details" link open the ProgramX detail page. Multi-day events show their inclusive duration when available. A helper banner appears when the required helper count exceeds the accepted count.
 
 The card shows a dark-grey paperclip with "Downloadable files" when files are available and a home icon with "Participate at home" when the feature is enabled. Availability is checked independently; see the [dashboard design](dashboard.md).
 

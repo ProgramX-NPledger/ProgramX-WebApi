@@ -169,13 +169,17 @@ public sealed class OsmTokenClientTests
             }
             if (path == "/v3/events/event/30/badges")
                 return Json("""{"status":true,"data":[]}""");
+            if (path == "/v3/events/event/20/summary")
+                return Json("""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"[Event tag] Event details","private":"private"}}}""");
+            if (path == "/v3/events/event/30/summary")
+                return Json("""{"status":true,"meta":{"event":{"eventid":30,"publicnotes":"Later event"}}}""");
             var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
             var term = query["termid"].ToString();
             if (path == "/ext/programme/")
             {
                 if (query["action"] == "getProgramme")
                     return term == "1"
-                        ? Json("""{"items":[{"eveningid":"10","starttime":"18:30:00","endtime":"20:00:00","help":[{"scout":"private"}]}]}""")
+                        ? Json("""{"items":[{"eveningid":"10","starttime":"18:30:00","endtime":"20:00:00","notesforparents":"[Meeting tag] Meeting details","help":[{"scout":"private"}]}]}""")
                         : Json("""{"items":[{"eveningid":"11","starttime":null,"endtime":null}]}""");
                 Assert.That(query["verbose"].ToString(), Is.EqualTo("1"));
                 return term == "1"
@@ -209,7 +213,9 @@ public sealed class OsmTokenClientTests
         Assert.That(result[2].Badges, Is.Empty);
         Assert.That(result[0].Badges, Is.EqualTo(new[] { new UpcomingScoutsBadge("Orienteer", "https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png") }));
         Assert.That(result[3].Badges, Is.Empty);
-        Assert.That(handler.Count, Is.EqualTo(9));
+        Assert.That(handler.Count, Is.EqualTo(13));
+        Assert.That(result[0].Description, Is.EqualTo("[Event tag] Event details"));
+        Assert.That(result[1].Description, Is.EqualTo("[Meeting tag] Meeting details"));
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("private"));
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE_DETAIL"));
     }
@@ -258,6 +264,7 @@ public sealed class OsmTokenClientTests
                   {"badgeLongName":"Missing image"}
                 ]}
                 """),
+            "/v3/events/event/20/summary" => Json("""{"status":true,"meta":{"event":{"eventid":20,"publicnotes":"[Tag] Public","other":"PRIVATE_DETAIL"}}}"""),
             _ => throw new AssertionException("Unexpected request")
         });
         var token = Substitute.For<IOsmTokenClient>();
@@ -296,6 +303,7 @@ public sealed class OsmTokenClientTests
         var result = await client.GetUpcomingAsync(CancellationToken.None);
         Assert.That(result, Has.Count.EqualTo(4));
         Assert.That(result.All(item => item.Badges is null), Is.True);
+        Assert.That(result.All(item => item.DescriptionUnavailable), Is.True);
         Assert.That(badgeRequests, Is.EqualTo(3));
         Assert.That(logger.Messages.Any(message => message.Contains("event badges are unavailable", StringComparison.Ordinal)), Is.True);
         Assert.That(await client.FindUpcomingAsync("event", "20", CancellationToken.None), Is.Not.Null);

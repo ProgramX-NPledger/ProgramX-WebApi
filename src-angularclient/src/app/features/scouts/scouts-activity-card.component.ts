@@ -34,9 +34,13 @@ import { plainText } from './plain-text';
               }
             </div>
           }
-          <div class="activity-tags" aria-label="Example tags">
-            <span>Example tag</span><span>Example tag</span>
-          </div>
+          @if (descriptionContent().tags.length) {
+            <div class="activity-tags" role="group" aria-label="Activity tags">
+              @for (tag of descriptionContent().tags; track tag.toLowerCase()) {
+                <span [style.color]="tagColour(tag)">{{ tag }}</span>
+              }
+            </div>
+          }
           @if (hasFiles() || atHomeEnabled()) {
             <div class="activity-indicators">
               @if (hasFiles()) {
@@ -76,7 +80,7 @@ import { plainText } from './plain-text';
     .activity-copy h3 a { color:inherit; font-weight:inherit; text-decoration:none; }
     .activity-copy h3 a:hover { text-decoration:underline; }
     .activity-badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; }.activity-badges img { width:30px; height:30px; object-fit:contain; }
-    .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; color:#475569; font-size:11px; }
+    .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid currentColor; border-radius:999px; padding:3px 8px; font-size:11px; overflow-wrap:anywhere; }
     .activity-indicators { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:10px; color:#374151; font-size:13px; }
     .activity-files,.activity-at-home { display:flex; align-items:center; gap:6px; }
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
@@ -96,7 +100,26 @@ export class ScoutsActivityCardComponent {
   readonly maximumAttendees = input<number | null>(null);
   readonly attendanceLimitUnavailable = input(false);
 
-  protected readonly descriptionText = computed(() => plainText(this.description()));
+  protected readonly descriptionContent = computed(() => {
+    const tags = new Map<string, string>();
+    const text = plainText(this.detail() ? this.description() : this.activity().description ?? null)
+      .replace(/\[[^\[\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)|\[([^\[\]\r\n]+)\]/g, (match, content: string | undefined) => {
+        if (content === undefined) return match;
+        const tag = content.trim();
+        if (!tag) return match;
+        if (!tags.has(tag.toLowerCase())) tags.set(tag.toLowerCase(), tag);
+        return '';
+      }).trim();
+    return { text, tags: [...tags.values()] };
+  });
+  protected readonly descriptionText = computed(() => this.descriptionContent().text);
+
+  protected tagColour(tag: string): string {
+    const colours = ['#1d4ed8', '#047857', '#7e22ce', '#b45309', '#be123c', '#0e7490'];
+    let hash = 0;
+    for (const char of tag.toLowerCase()) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+    return colours[hash % colours.length];
+  }
 
   protected day(value: string): string { return new Intl.DateTimeFormat('en-GB', { day: '2-digit', timeZone: 'UTC' }).format(new Date(value)); }
   protected weekday(value: string): string { return ['SUN', 'MON', 'TUES', 'WED', 'THUR', 'FRI', 'SAT'][new Date(value).getUTCDay()]; }

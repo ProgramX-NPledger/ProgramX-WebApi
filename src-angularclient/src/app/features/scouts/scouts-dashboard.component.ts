@@ -1,4 +1,4 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, computed, OnInit, signal } from '@angular/core';
 import {
   LucideExternalLink
 } from '@lucide/angular';
@@ -82,7 +82,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <p>Displayed events are not Member-specific and may not be available to book. Please use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for more accurate and detailed information.</p>
         <p>No personal data is stored for provision of this data. Use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for an experience specifically for a Member.</p>
       </footer>
-      @if (activitiesState() === 'error' || (activitiesState() === 'data' && (activityFilesError() || atHomeError())) ||
+      @if (activitiesState() === 'error' || (activitiesState() === 'data' && (activityFilesError() || atHomeError() || descriptionsUnavailable())) ||
            rssState() === 'error' || rssUnavailableSources().length > 0 || filesState() === 'error' || fileError()) {
         <section class="scouts-errors" aria-label="Dashboard errors">
           @if (activitiesState() === 'error') {
@@ -95,6 +95,12 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
             <div class="scouts-error">
               <span role="status"><app-status-indicator status="failure" label="Activity file availability is unavailable." /></span>
               <button class="btn btn-sm" type="button" (click)="loadActivityFiles()">Try again</button>
+            </div>
+          }
+          @if (activitiesState() === 'data' && descriptionsUnavailable()) {
+            <div class="scouts-error">
+              <span role="status"><app-status-indicator status="failure" label="Some activity tags are unavailable." /></span>
+              <button class="btn btn-sm" type="button" (click)="loadActivities()">Try again</button>
             </div>
           }
           @if (activitiesState() === 'data' && atHomeError()) {
@@ -143,6 +149,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
 })
 export class ScoutsDashboardComponent implements OnInit {
   protected readonly activities = signal<UpcomingScoutsActivity[]>([]);
+  protected readonly descriptionsUnavailable = computed(() => this.activities().some(activity => activity.descriptionUnavailable));
   protected readonly activitiesWithFiles = signal<Set<string>>(new Set());
   protected readonly activityFilesError = signal(false);
   protected readonly activitiesAtHome = signal<Set<string>>(new Set());
