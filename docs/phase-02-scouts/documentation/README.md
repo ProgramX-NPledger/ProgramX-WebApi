@@ -51,11 +51,36 @@ You can also open the dashboard directly at `/?service=1stmarown-scouts`; this s
 
 ## Meetings and events
 
-Upcoming activities are ordered by date. A card can show the date, time, linked badges and whether helpers are needed. A multi-day event shows its duration when available. Meeting and event descriptions support Markdown, including links, lists and code. Links open in the current tab; Markdown images are not loaded. Text inside square brackets becomes a coloured tag on the dashboard and detail page, except inside links or code. For example, `[Outdoors] [Bring a coat]` produces two tags; the bracketed text is omitted from the displayed description. Tag colours are assigned consistently. If a description cannot be retrieved, the dashboard shows a warning and offers a retry.
+Upcoming activities are ordered by date. A card can show the date, time, linked badges and whether helpers are needed. A multi-day event shows its duration when available. If a description cannot be retrieved, the dashboard shows a warning and offers a retry.
 
 Select the activity title or **More details** to open its details. Depending on the information available, the page can include a description, attendance limit, kit list and booking information. A **Downloadable files** indicator means files are available; **Participate at home** indicates at-home activities are enabled.
 
 For booking, attendance or the most accurate member-specific information, use **Parent Portal**. An event appearing here does not guarantee it is available for a particular member to book.
+
+### Formatting descriptions and adding tags
+
+Meeting and event descriptions support **Markdown**, a way to format ordinary text using simple symbols. Enter it in the parent-facing description in OSM; Program.X displays the resulting formatting on the activity detail page. For example, `**important**` makes **important** bold, `*note*` makes *note* italic, and `[Scouts website](https://www.scouts.org.uk/)` creates a link. See the [Markdown basic syntax guide](https://www.markdownguide.org/basic-syntax/) for more examples.
+
+For example, enter:
+
+```text
+[Outdoors] [Bring a coat]
+
+## What to bring
+
+Please bring **warm clothes** and:
+
+- A waterproof coat
+- A water bottle
+
+See the [Scouts website](https://www.scouts.org.uk/) for more information.
+```
+
+Program.X shows the heading, bold text, list and clickable link in the description. Links open in the current tab. Markdown images are not loaded, and raw HTML is not supported as formatting.
+
+Text enclosed in square brackets, such as `[Outdoors]`, becomes a coloured tag on the dashboard and activity detail page instead of appearing in the description. You can add multiple tags, including tags containing spaces; the same tag is assigned a consistent colour. Brackets in Markdown links and code are not treated as tags. To display literal brackets in ordinary text, escape them with backslashes, for example `\[example\]`.
+
+Save changes in OSM. After one hour, the next request normally reloads the cached description; an administrator can use **Flush OSM cache** to request a refresh sooner. As with all published descriptions, do not include PII.
 
 ## Participate at home
 
