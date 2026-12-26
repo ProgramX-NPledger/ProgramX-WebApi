@@ -105,46 +105,61 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
         {
             using var document = JsonDocument.Parse(bytes);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
-                status.ValueKind != JsonValueKind.True || !root.TryGetProperty("data", out var data) ||
-                data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("manifest", out var manifest))
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status))
+                throw InvalidManifest("missing status");
+            if (status.ValueKind != JsonValueKind.True)
+            {
+                throw InvalidManifest(status.ValueKind == JsonValueKind.False ? $"status false\n{document.RootElement.GetRawText()}" : "invalid status");
+            }
+            if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object ||
+                !data.TryGetProperty("manifest", out var manifest))
+                throw InvalidManifest("missing manifest");
             if (manifest.ValueKind == JsonValueKind.Array && manifest.GetArrayLength() == 0)
                 return [];
             if (manifest.ValueKind != JsonValueKind.Object)
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                throw InvalidManifest("invalid manifest type");
 
             var files = new List<ManifestFile>();
             var ids = new HashSet<long>();
             foreach (var item in manifest.EnumerateObject())
             {
                 var value = item.Value;
-                if (files.Count >= 1000 || value.ValueKind != JsonValueKind.Object ||
-                    !value.TryGetProperty("upload_id", out var id) || !id.TryGetInt64(out var number) || number <= 0 || !ids.Add(number) ||
-                    !value.TryGetProperty("path", out var pathValue) || pathValue.ValueKind != JsonValueKind.String ||
-                    !value.TryGetProperty("name", out var nameValue) || nameValue.ValueKind != JsonValueKind.String ||
-                    !value.TryGetProperty("bytes", out var sizeValue) || !sizeValue.TryGetInt64(out var size) || size < 0)
-                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                if (files.Count >= 1000)
+                    throw InvalidManifest("file limit exceeded");
+                if (value.ValueKind != JsonValueKind.Object)
+                    throw InvalidManifest("invalid entry");
+                if (!value.TryGetProperty("upload_id", out var id) || id.ValueKind != JsonValueKind.Number ||
+                    !id.TryGetInt64(out var number) || number <= 0)
+                    throw InvalidManifest("invalid upload id");
+                if (!ids.Add(number))
+                    throw InvalidManifest("duplicate upload id");
+                if (!value.TryGetProperty("path", out var pathValue) || pathValue.ValueKind != JsonValueKind.String ||
+                    !value.TryGetProperty("name", out var nameValue) || nameValue.ValueKind != JsonValueKind.String)
+                    throw InvalidManifest("invalid path or name");
+                if (!value.TryGetProperty("bytes", out var sizeValue) || sizeValue.ValueKind != JsonValueKind.Number ||
+                    !sizeValue.TryGetInt64(out var size) || size < 0)
+                    throw InvalidManifest("invalid file size");
                 var path = pathValue.GetString()!;
                 var name = nameValue.GetString()!;
                 if (path != item.Name || !path.StartsWith('/') || path.Contains('\\') ||
                     path.Split('/').Skip(1).Any(part => string.IsNullOrEmpty(part) || part is "." or "..") ||
                     path.Any(char.IsControl) || name != path.Split('/')[^1] || name.Length > 255)
-                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                    throw InvalidManifest("path or name did not pass validation");
                 files.Add(new ManifestFile(new ScoutsSectionFile(number.ToString(System.Globalization.CultureInfo.InvariantCulture), name, size), path));
             }
             return files;
-        }
-        catch (OsmTokenException)
-        {
-            logger.LogWarning("OSM files manifest was invalid or access was denied.");
-            throw;
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             logger.LogWarning("OSM files manifest was invalid.");
             throw new OsmTokenException(StatusCodes.Status502BadGateway);
         }
+    }
+
+    private OsmTokenException InvalidManifest(string reason)
+    {
+        logger.LogWarning("OSM files manifest was invalid: {Reason}.", reason);
+        return new OsmTokenException(StatusCodes.Status502BadGateway);
     }
 
     private async Task<byte[]> RequestAsync(string endpoint, Dictionary<string, string?> query, string token, string operation, int maximum, bool isDownload,

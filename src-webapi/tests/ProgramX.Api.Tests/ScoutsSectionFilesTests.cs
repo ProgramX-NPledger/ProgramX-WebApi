@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using ProgramX.Api.Osm;
@@ -58,6 +59,19 @@ public sealed class ScoutsSectionFilesTests
         var client = CreateClient(_ => Json(manifest));
         var error = await Assert.ThrowsAsync<OsmTokenException>(() => client.GetFilesAsync(CancellationToken.None));
         Assert.That(error!.StatusCode, Is.EqualTo(502));
+    }
+
+    [TestCase("""{"status":false,"error":"private detail"}""", "status false")]
+    [TestCase("""{"status":true,"data":{"manifest":{"/private":{"upload_id":"42"}}}}""", "invalid upload id")]
+    [TestCase("""{"status":true,"data":{"manifest":{"/private":{"upload_id":42,"path":"/../private","name":"private","bytes":1}}}}""", "path or name did not pass validation")]
+    public async Task LogsManifestFailureCategoryWithoutResponseData(string manifest, string reason)
+    {
+        var logger = new RecordingLogger();
+        var client = CreateClient(_ => Json(manifest), logger);
+        Assert.That((await Assert.ThrowsAsync<OsmTokenException>(() => client.GetFilesAsync(CancellationToken.None)))!.StatusCode,
+            Is.EqualTo(502));
+        Assert.That(logger.Warnings, Has.Some.Contains(reason));
+        Assert.That(string.Join(" ", logger.Warnings), Does.Not.Contain("private"));
     }
 
     [Test]
@@ -306,12 +320,13 @@ public sealed class ScoutsSectionFilesTests
         Assert.That(missing.StatusCode, Is.EqualTo(404));
     }
 
-    private static OsmSectionFilesClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> respond)
+    private static OsmSectionFilesClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> respond,
+        ILogger<OsmSectionFilesClient>? logger = null)
     {
         var tokens = Substitute.For<IOsmTokenClient>();
         tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
-        return new OsmSectionFilesClient(new HttpClient(new StubHandler(respond)), tokens, config, NullLogger<OsmSectionFilesClient>.Instance);
+        return new OsmSectionFilesClient(new HttpClient(new StubHandler(respond)), tokens, config, logger ?? NullLogger<OsmSectionFilesClient>.Instance);
     }
 
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)
@@ -323,5 +338,18 @@ public sealed class ScoutsSectionFilesTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
+    }
+
+    private sealed class RecordingLogger : ILogger<OsmSectionFilesClient>
+    {
+        public List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+                Warnings.Add(formatter(state, exception));
+        }
     }
 }
