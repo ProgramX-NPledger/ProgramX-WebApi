@@ -4,10 +4,18 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { api } from './core/api';
 import { ApiRequestError, LiveApiClient } from './core/live-api';
+import { githubStatus } from './core/github-status';
 import jsQR from 'jsqr';
 
 describe('App', () => {
   beforeEach(async () => {
+    window.localStorage.removeItem('programx.accessToken');
+    vi.spyOn(api, 'getHealth').mockResolvedValue({ status: 'healthy', services: { database: 'healthy' } });
+    vi.spyOn(githubStatus, 'getWorkflow').mockResolvedValue({
+      runId: '123', commit: 'b'.repeat(40), status: 'success', frontendBuild: 'success', apiBuild: 'success'
+    });
+    vi.spyOn(githubStatus, 'getDeployment').mockResolvedValue(null);
+    vi.spyOn(githubStatus, 'getDeploymentTime').mockResolvedValue(null);
     vi.spyOn(api, 'listScoutsFiles').mockRejectedValue(new Error('Files unavailable'));
     vi.spyOn(api, 'listUpcomingScoutsFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingActivitiesWithFiles').mockResolvedValue([]);
@@ -34,6 +42,231 @@ describe('App', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    window.localStorage.removeItem('programx.accessToken');
+  });
+
+  it('shows the home page to guests without requesting the protected catalog', async () => {
+    vi.mocked(api.getHealth).mockRestore();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ status: 'healthy', services: { database: 'healthy' } }), { status: 200 }));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#welcome-heading')?.textContent).toContain('Welcome, Guest');
+    expect(root.textContent).not.toMatch(/district|programme resources/i);
+    expect(root.querySelector('app-home-page')?.textContent).not.toMatch(/services/i);
+    expect(root.querySelector('app-home-page a[href="/signin"]')?.textContent).toContain('Sign in');
+    expect(root.querySelector('app-home-page a[href="/administration"]')).toBeNull();
+    expect(root.querySelector('#service-catalog')).toBeNull();
+    expect(root.querySelector('app-home-page [role="alert"]')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/health');
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/home'))).toBe(false);
+    expect(root.querySelector('.health-panel dd[role="status"]')?.textContent).toContain('Healthy');
+    expect(root.querySelector('.health-panel')?.textContent).toContain('database');
+    expect(root.querySelectorAll('.health-panel .px-status--success')).toHaveLength(3);
+  });
+
+  it('shows loading while the health check is pending', async () => {
+    let resolveHealth!: (result: { status: string; services: Record<string, string> }) => void;
+    vi.mocked(api.getHealth).mockReturnValue(new Promise(resolve => { resolveHealth = resolve; }));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('.health-panel');
+    expect(panel?.textContent).toContain('Checking health');
+    expect((panel?.querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+    resolveHealth({ status: 'healthy', services: { database: 'healthy' } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(panel?.querySelector('dd[role="status"]')?.textContent).toContain('Healthy');
+  });
+
+  it('shows the guest home with a notice when a session expires', async () => {
+    window.localStorage.setItem('programx.accessToken', 'expired-test-token');
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 401 }));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#welcome-heading')?.textContent).toContain('Welcome, Guest');
+    expect(root.querySelector('app-home-page [role="status"]')?.textContent).toContain('session has expired');
+    expect(root.querySelector('app-home-page [role="alert"]')).toBeNull();
+    expect(window.localStorage.getItem('programx.accessToken')).toBeNull();
+  });
+
+  it('still reports failures loading an authenticated home page', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getHome').mockRejectedValue(new Error('Home service unavailable'));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-home-page [role="alert"]')?.textContent)
+      .toContain('Home service unavailable');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.health-panel dd[role="status"]')?.textContent)
+      .toContain('Healthy');
+  });
+
+  it('keeps the authenticated home catalog available', async () => {
+    const user = { username: 'scout', email: 'scout@example.test', role: 'normal' as const, hasScoutsRole: false };
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(user);
+    vi.spyOn(api, 'getHome').mockResolvedValue({
+      user, context: 'Program.X platform',
+      services: [{ id: 'home', name: 'Home', friendlyName: 'Home service', status: 'Available' }]
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#welcome-heading')?.textContent).toContain('Welcome, scout');
+    expect(root.querySelector('#services-heading')?.textContent).toContain('Your applications');
+    expect(root.querySelector('#service-catalog')?.textContent).toContain('Home service');
+    expect(root.querySelector('.health-panel dd[role="status"]')?.textContent).toContain('Healthy');
+  });
+
+  it('shows GitHub build status and this frontend deployment for guests', async () => {
+    vi.mocked(githubStatus.getWorkflow).mockResolvedValue({
+      runId: '123', commit: 'b'.repeat(40), status: 'in progress', frontendBuild: 'success', apiBuild: 'failure'
+    });
+    vi.mocked(githubStatus.getDeployment).mockResolvedValue({
+      commit: 'a'.repeat(40), branch: 'main', runId: '122', runAttempt: '1'
+    });
+    vi.mocked(githubStatus.getDeploymentTime).mockResolvedValue('2026-12-26T01:04:47Z');
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('.github-panel');
+    expect(panel?.textContent).toContain('Latest main workflow');
+    expect(panel?.textContent).toContain('Frontend build and tests');
+    expect(panel?.textContent).toContain('API build and tests');
+    expect(panel?.textContent).toContain('aaaaaaaaaaaa');
+    expect(panel?.textContent).toContain('bbbbbbbbbbbb');
+    expect(panel?.querySelectorAll('.px-status--pending')).toHaveLength(1);
+    expect(panel?.querySelectorAll('.px-status--success')).toHaveLength(1);
+    expect(panel?.querySelectorAll('.px-status--error')).toHaveLength(1);
+    expect(panel?.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-26T01:04:47Z');
+    expect(panel?.querySelector(`a[href$="/commit/${'a'.repeat(40)}"]`)).not.toBeNull();
+    expect(panel?.querySelector('a[href$="/actions/runs/122"]')).not.toBeNull();
+  });
+
+  it('reports unavailable GitHub status independently and retries', async () => {
+    vi.mocked(githubStatus.getWorkflow).mockRejectedValueOnce(new Error('Rate limited'));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#welcome-heading')?.textContent).toContain('Welcome, Guest');
+    expect(root.querySelector('.github-panel [role="alert"]')?.textContent).toContain('unavailable');
+    expect(root.querySelector('.github-panel')?.textContent).toContain('Deployment details are not available');
+    (root.querySelector('.github-panel button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.github-panel')?.textContent).toContain('Latest main workflow');
+  });
+
+  it('retains the deployed commit if the deployment time cannot be fetched', async () => {
+    vi.mocked(githubStatus.getDeployment).mockResolvedValue({
+      commit: 'a'.repeat(40), branch: 'main', runId: '122', runAttempt: '1'
+    });
+    vi.mocked(githubStatus.getDeploymentTime).mockRejectedValue(new Error('Rate limited'));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('.github-panel');
+    expect(panel?.textContent).toContain('aaaaaaaaaaaa');
+    expect(panel?.textContent).toContain('Unavailable');
+  });
+
+  it('shows an unhealthy result and retries an unavailable health check independently of Home', async () => {
+    vi.mocked(api.getHealth).mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ status: 'unhealthy', services: { database: 'unhealthy' } });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#welcome-heading')?.textContent).toContain('Welcome, Guest');
+    expect(root.querySelector('.health-panel [role="alert"]')?.textContent).toContain('unavailable');
+    expect(root.querySelector('.health-panel [role="alert"] .px-status--unknown')).not.toBeNull();
+    (root.querySelector('.health-panel button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.health-panel dd[role="status"]')?.textContent).toContain('Unhealthy');
+    expect(root.querySelector('.health-panel')?.textContent).toContain('database');
+    expect(root.querySelector('.health-panel')?.textContent).toContain('unhealthy');
+    expect(root.querySelectorAll('.health-panel .px-status--error')).toHaveLength(2);
+    expect(root.querySelectorAll('.health-panel .px-status--success')).toHaveLength(1);
+  });
+
+  it('defers health checks on the Scouts dashboard until returning to Home', async () => {
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.health-panel')).toBeNull();
+    expect(root.querySelector('.github-panel')).toBeNull();
+    expect(api.getHealth).not.toHaveBeenCalled();
+    expect(githubStatus.getWorkflow).not.toHaveBeenCalled();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.getHealth).toHaveBeenCalledOnce();
+    expect(root.querySelector('.health-panel dd[role="status"]')?.textContent).toContain('Healthy');
+  });
+
+  it('validates health responses including structured HTTP 503 results', async () => {
+    const response = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), { status });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      response(200, { status: 'healthy', services: { database: 'healthy' } }));
+    const client = new LiveApiClient();
+    expect(await client.getHealth()).toEqual({ status: 'healthy', services: { database: 'healthy' } });
+    fetchMock.mockResolvedValue(response(503, { status: 'unhealthy', services: { database: 'unhealthy' } }));
+    expect(await client.getHealth()).toEqual({ status: 'unhealthy', services: { database: 'unhealthy' } });
+    fetchMock.mockResolvedValue(response(503, { title: 'Service Unavailable' }));
+    await expect(client.getHealth()).rejects.toThrow();
+    fetchMock.mockResolvedValue(response(503, { status: 'unhealthy', services: {} }));
+    await expect(client.getHealth()).rejects.toThrow();
+    fetchMock.mockResolvedValue(response(503, { status: 'unhealthy', services: { database: 'healthy' } }));
+    await expect(client.getHealth()).rejects.toThrow();
+    fetchMock.mockResolvedValue(response(502, { status: 'unhealthy', services: { database: 'unhealthy' } }));
+    await expect(client.getHealth()).rejects.toThrow('Health check failed (502)');
   });
 
   it('renders the ProgramX shell and its application rail', async () => {
@@ -224,7 +457,9 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(api.getScoutsFile).toHaveBeenCalledWith('42');
-    expect(fixture.nativeElement.textContent).toContain('The file could not be downloaded');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.scouts-errors')?.textContent).toContain('The file could not be downloaded');
+    expect(root.querySelector('.scouts-errors .px-status--error svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('shows an empty files state when the manifest is empty', async () => {
@@ -344,8 +579,78 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('.rss-warning')?.textContent)
+    expect((fixture.nativeElement as HTMLElement).querySelector('.scouts-errors')?.textContent)
       .toContain('British Scouting Overseas');
+  });
+
+  it('places dashboard errors at the bottom with red icons and preserves retry controls', async () => {
+    vi.spyOn(api, 'listUpcomingScoutsActivities')
+      .mockRejectedValueOnce(new ApiRequestError('Busy', 429, '60'))
+      .mockRejectedValueOnce(new Error('OSM unavailable'))
+      .mockResolvedValueOnce([]);
+    vi.spyOn(api, 'listScoutsRss').mockRejectedValue(new Error('Feeds unavailable'));
+    vi.mocked(api.listScoutsFiles).mockRejectedValueOnce(new Error('Files unavailable')).mockResolvedValueOnce([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const page = root.querySelector('.scouts-page')!;
+    const errors = page.querySelector('.scouts-errors')!;
+    expect(page.lastElementChild).toBe(errors);
+    expect(page.querySelector('.scouts-grid')?.textContent).not.toContain('unavailable');
+    expect(errors.textContent).toContain('Rate limit reached: Try again after 60.');
+    expect(errors.textContent).toContain('Posts unavailable: Feeds unavailable');
+    expect(errors.textContent).toContain('Files unavailable.');
+    expect(errors.querySelectorAll('.px-status--error svg[aria-hidden="true"]')).toHaveLength(3);
+    const findError = (text: string) => Array.from(errors.querySelectorAll('.scouts-error'))
+      .find(element => element.textContent?.includes(text));
+    (findError('Rate limit reached')?.querySelector('button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(errors.textContent).toContain('Activities unavailable: OSM unavailable');
+    (findError('Activities unavailable')?.querySelector('button') as HTMLButtonElement).click();
+    (findError('Files unavailable')?.querySelector('button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(errors.textContent).not.toContain('Activities unavailable');
+    expect(errors.textContent).not.toContain('Files unavailable');
+    expect(page.querySelector('.scouts-grid')?.textContent).toContain('No upcoming activities');
+    expect(page.querySelector('.scouts-grid')?.textContent).toContain('No files available');
+  });
+
+  it('keeps content visible while moving partial availability warnings to the bottom', async () => {
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([{
+      id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02',
+      startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
+    }]);
+    vi.mocked(api.listUpcomingActivitiesWithFiles).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce([]);
+    vi.mocked(api.listUpcomingAtHome).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: ['BBC News'] });
+    vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const errors = root.querySelector('.scouts-errors')!;
+    expect(root.querySelector('.activity-card')?.textContent).toContain('Meeting');
+    expect(errors.textContent).toContain('Activity file availability is unavailable');
+    expect(errors.textContent).toContain('Some at-home availability is unavailable');
+    expect(errors.textContent).toContain('BBC News');
+    expect(errors.querySelectorAll('.px-status--error')).toHaveLength(3);
+    for (const button of Array.from(errors.querySelectorAll<HTMLButtonElement>('button'))) button.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(errors.textContent).not.toContain('Activity file availability');
+    expect(errors.textContent).not.toContain('at-home availability');
+    expect(errors.textContent).toContain('BBC News');
   });
 
   it('shows activity cards and their live details', async () => {
@@ -508,7 +813,8 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.activity-card')).not.toBeNull();
     expect(root.querySelector('.activity-files')).toBeNull();
-    const warning = root.querySelector('[aria-labelledby="activities-heading"] [role="status"]');
+    const warning = Array.from(root.querySelectorAll('.scouts-errors .scouts-error'))
+      .find(element => element.textContent?.includes('Activity file availability'));
     expect(warning?.textContent).toContain('Activity file availability is unavailable');
     warning?.querySelector<HTMLButtonElement>('button')?.click();
     await fixture.whenStable();
@@ -539,7 +845,7 @@ describe('App', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.activity-at-home')).toBeNull();
-    const warning = Array.from(root.querySelectorAll('[role="status"]'))
+    const warning = Array.from(root.querySelectorAll('.scouts-errors .scouts-error'))
       .find(element => element.textContent?.includes('at-home availability'));
     expect(warning).toBeDefined();
     warning?.querySelector<HTMLButtonElement>('button')?.click();

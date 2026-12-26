@@ -11,6 +11,8 @@ Dashboard titles, dates, times, helper status and linked badges are retrieved on
 
 Below the tags, a dark-grey paperclip and "Downloadable files" indicate available activity files. A home icon and "Participate at home" appear alongside it when enabled. The dashboard checks file and at-home availability separately after loading activities. An unavailable check or unknown at-home status produces a warning with retry without hiding the activity list. See the [API design](../../dotnet-api/api-design.md#scouts-api) for the upstream requests and OAuth boundary.
 
+Dashboard errors and partial-availability warnings appear together beneath the page content, with red text and an error icon. Existing retry controls remain available alongside the relevant messages.
+
 The loading-state requirement is to show a labelled spinner for each pending ProgramX API request, stopping it on completion, failure, timeout or cancellation and showing the result, empty state or actionable error. Independent requests should have independent accessible loading states and respect reduced-motion preferences. Currently the activity list, recent posts and section files have separate loading states; the subsequent file-availability and at-home checks show warnings on failure but no separate loading spinner.
 
 The rate-limit requirement is to show a message and respect `Retry-After` before allowing a retry, without retrying automatically. Currently the dashboard activity-list error displays the supplied value but does not disable its retry button. The meeting or event detail page blocks retries until a valid future `Retry-After` expires; other retry controls do not yet consistently enforce it.

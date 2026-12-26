@@ -32,7 +32,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
       <div class="page-heading">
         <div>
           <h1>Protected Administration</h1>
-          <p>Manage district accounts, roles, and the service catalog.</p>
+          <p>Manage accounts, roles, and the service catalog.</p>
         </div>
         @if (tab() === 'accounts') {
           <button class="btn btn-primary" type="button" (click)="provisionOpen.update((open) => !open)">
@@ -52,11 +52,11 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
             }
           </span>
           <div>
-            <h2>District administration</h2>
+            <h2>Administration</h2>
             <p>Changes apply to the live service catalog.</p>
           </div>
         </div>
-        <span class="badge badge-outline">NPL District</span>
+        <span class="badge badge-outline">Program.X platform</span>
       </div>
 
       @if (provisionOpen()) {
@@ -132,7 +132,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           <svg lucideInbox aria-hidden="true"></svg>
           <div>
             <h2>{{ tab() === 'accounts' ? 'No accounts yet' : 'No services yet' }}</h2>
-            <p>{{ tab() === 'accounts' ? 'Provision the first account for this district.' : 'The service catalog is ready for its first entry.' }}</p>
+            <p>{{ tab() === 'accounts' ? 'Provision the first account.' : 'The service catalog is ready for its first entry.' }}</p>
             @if (tab() === 'accounts') {
               <button class="btn btn-primary btn-sm" type="button" (click)="provisionOpen.set(true)">
                 <svg lucidePlus [size]="16" aria-hidden="true"></svg>

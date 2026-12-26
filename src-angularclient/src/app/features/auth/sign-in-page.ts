@@ -25,7 +25,7 @@ import type { HealthResponse } from '../../core/api-contract';
           <div class="card-body">
             <span class="section-icon"><svg lucideShieldCheck [size]="19" aria-hidden="true"></svg></span>
             <h1>Sign in</h1>
-            <p class="auth-intro">Access your ProgramX district services with your account.</p>
+            <p class="auth-intro">Sign in to your Program.X account.</p>
             <p class="field-note" role="status">API status: {{ apiStatus() }}</p>
             @if (errorMessage()) {
               <div role="alert" class="alert alert-error mt-3">
@@ -52,7 +52,7 @@ import type { HealthResponse } from '../../core/api-contract';
               </button>
             </form>
             <div class="auth-footer">
-              <span>Need an account? Contact your district administrator.</span>
+              <span>Need an account? Contact your administrator.</span>
             </div>
           </div>
         </section>

@@ -11,7 +11,6 @@
         @if (currentUser(); as identity) {
           <div class="identity-context">
             <strong>{{ identity.username }} · {{ identity.role }}</strong>
-            <span>NPL District</span>
           </div>
         }
         <button class="btn btn-ghost btn-circle" type="button" (click)="toggleTheme()" [attr.aria-label]="isDark() ? 'Use light theme' : 'Use dark theme'">
@@ -35,7 +34,7 @@
                 <span>{{ currentUser()?.email ?? 'Not signed in' }}</span>
               </div>
             </div>
-            <div class="px-3 py-2 text-xs text-base-content/60">NPL District · {{ currentUser()?.role ?? 'visitor' }}</div>
+            <div class="px-3 py-2 text-xs text-base-content/60">{{ currentUser()?.role ?? 'visitor' }}</div>
             @if (signOutError()) {
               <p class="px-3 pb-2 text-xs text-error" role="alert">{{ signOutError() }}</p>
             }

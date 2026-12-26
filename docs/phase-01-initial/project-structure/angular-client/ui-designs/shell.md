@@ -21,3 +21,11 @@ If the user selects a service, its "tab" will be selected with its background se
 
 This area will be the remaining viewport area and will be occupied by the currently selected application. Its use is determined by that application. In Phase 1, Home displays a welcome, the current user's username, email address, and assigned role, and the authorized service catalog.
 
+Guests can open Home without calling the authenticated home API. They see a welcome and a sign-in link, not the protected service catalog. If the home request receives a 401, Home returns to the guest view with a session-expired notice; other API failures remain visible as errors.
+
+Home also shows a health check for guests and signed-in users, independently of the account and catalog. It displays the overall API health and database status, or an unavailable message if the health endpoint cannot be reached or returns an invalid response. A refresh button retries the check. The panel is not displayed on the Scouts dashboard.
+
+The GitHub panel shows the latest main-branch deployment workflow and its frontend and API build jobs, alongside the identity of the frontend actually being viewed. The deployment workflow embeds the frontend commit, branch and run attempt; the successful frontend deployment job's completion time is retrieved from the public GitHub Actions API and shown in the viewer's local timezone. These details do not assert which API version is running. Local and older builds may have no deployment metadata, and GitHub API failures or rate limits are shown as unavailable. Refresh retries the requests.
+
+Health and GitHub status indicators use text, colour and icons: green for success, red for failure, amber for pending, and grey for unknown or unavailable results.
+

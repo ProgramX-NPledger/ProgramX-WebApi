@@ -233,13 +233,38 @@ export class ApiRequestError extends Error {
 
 export class LiveApiClient implements ApiClient {
   async getHealth(): Promise<HealthResponse> {
-    const health = asRecord(await this.request('/health'), 'health');
-    const rawServices = asRecord(health['services'], 'health services');
-    const services: Record<string, string> = {};
-    for (const [service, value] of Object.entries(rawServices)) {
-      services[service] = asString(value, `health service ${service}`);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const response = await fetch(`${apiBaseUrl}/health`, {
+        headers: { Accept: 'application/json' }, signal: controller.signal
+      });
+      if (!response.ok && response.status !== 503) {
+        throw new ApiRequestError(`Health check failed (${response.status}).`, response.status,
+          response.headers.get('Retry-After') ?? undefined);
+      }
+      const health = asRecord(await response.json(), 'health');
+      const status = asString(health['status'], 'health status');
+      if ((response.ok && status !== 'healthy') || (response.status === 503 && status !== 'unhealthy')) {
+        throw new Error('Invalid health status.');
+      }
+      const rawServices = asRecord(health['services'], 'health services');
+      const services: Record<string, string> = {};
+      for (const [service, value] of Object.entries(rawServices)) {
+        const serviceStatus = asString(value, `health service ${service}`);
+        if (serviceStatus !== 'healthy' && serviceStatus !== 'unhealthy') {
+          throw new Error('Invalid health service status.');
+        }
+        services[service] = serviceStatus;
+      }
+      if (!Object.hasOwn(services, 'database') ||
+          (status === 'healthy') !== Object.values(services).every(value => value === 'healthy')) {
+        throw new Error('Invalid health services.');
+      }
+      return { status, services };
+    } finally {
+      clearTimeout(timeout);
     }
-    return { status: asString(health['status'], 'health status'), services };
   }
 
   async getCurrentUser(): Promise<UserIdentity | null> {
@@ -278,11 +303,14 @@ export class LiveApiClient implements ApiClient {
     }
   }
 
-  async getHome(): Promise<HomeResponse> {
+  async getHome(): Promise<HomeResponse | null> {
+    if (!this.getAccessToken()) {
+      return null;
+    }
     const home = parseHome(await this.request('/home'));
     return {
       user: { username: home.username, email: home.email, role: home.role, hasScoutsRole: home.hasScoutsRole },
-      context: 'NPL District',
+      context: 'Program.X platform',
       services: home.services.map((service) => ({
         id: service.id,
         name: service.name,

@@ -61,7 +61,7 @@ export interface ApiClient {
   getCurrentUser(): Promise<UserIdentity | null>;
   signIn(request: SignInRequest): Promise<UserIdentity>;
   signOut(): Promise<void>;
-  getHome(): Promise<HomeResponse>;
+  getHome(): Promise<HomeResponse | null>;
   listAccounts(): Promise<Account[]>;
   provisionAccount(request: CreateAccountRequest): Promise<Account>;
   updateAccountRole(id: string, role: UserRole): Promise<Account>;

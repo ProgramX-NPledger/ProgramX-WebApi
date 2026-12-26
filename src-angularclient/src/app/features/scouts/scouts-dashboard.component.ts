@@ -5,13 +5,14 @@ import {
 import { api } from '../../core/api';
 import type { UpcomingScoutsActivity, ScoutsRssPost, ScoutsSectionFile } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
+import { StatusIndicatorComponent } from '../../shared/status-indicator.component';
 import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
 @Component({
   selector: 'app-scouts-dashboard',
-  imports: [ScoutsActivityCardComponent, LucideExternalLink],
+  imports: [ScoutsActivityCardComponent, LucideExternalLink, StatusIndicatorComponent],
   template: `
     <div class="scouts-page">
       <header class="scouts-heading">
@@ -29,24 +30,9 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           <div class="scouts-section-heading"><h2 id="activities-heading">Activities</h2></div>
           @if (activitiesState() === 'loading') {
             <div class="scouts-loading" role="status" aria-label="Loading activities"><span class="loading loading-spinner loading-md"></span><span>Loading activities…</span></div>
-          } @else if (activitiesState() === 'error') {
-            <div class="scouts-result alert alert-error" role="alert">
-              <div><strong>{{ activitiesErrorTitle() }}</strong><p>{{ activitiesError() }}</p></div>
-              @if (activitiesState() !== 'loading') { <button class="btn btn-sm" type="button" (click)="loadActivities()">Try again</button> }
-            </div>
-          } @else if (activities().length === 0) {
+          } @else if (activitiesState() === 'empty') {
             <div class="scouts-result"><strong>No upcoming activities</strong><p>There are no meetings or events to show right now.</p></div>
-          } @else {
-            @if (activityFilesError()) {
-              <p class="rss-warning" role="status">Activity file availability is unavailable.
-                <button type="button" (click)="loadActivityFiles()">Try again</button>
-              </p>
-            }
-            @if (atHomeError()) {
-              <p class="rss-warning" role="status">Some at-home availability is unavailable.
-                <button type="button" (click)="loadAtHome()">Try again</button>
-              </p>
-            }
+          } @else if (activitiesState() === 'data') {
             <div class="activity-list">
               @for (activity of activities(); track activity.type + ':' + activity.id) {
                 <app-scouts-activity-card [activity]="activity" [hasFiles]="activitiesWithFiles().has(activity.type + ':' + activity.id)"
@@ -58,16 +44,11 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
         <aside class="scouts-rss" aria-labelledby="rss-heading">
           <div class="scouts-section-heading"><h2 id="rss-heading">Recent posts</h2></div>
-          @if (rssUnavailableSources().length > 0) {
-            <p class="rss-warning" role="status">Some sources are unavailable: {{ rssUnavailableSources().join(', ') }}.</p>
-          }
           @if (rssState() === 'loading') {
             <div class="scouts-loading" role="status" aria-label="Loading RSS posts"><span class="loading loading-spinner loading-sm"></span><span>Loading posts…</span></div>
-          } @else if (rssState() === 'error') {
-            <div class="scouts-result alert alert-warning" role="alert"><strong>Posts unavailable</strong><p>{{ rssError() }}</p></div>
-          } @else if (rssPosts().length === 0) {
+          } @else if (rssState() === 'empty') {
             <div class="scouts-result"><strong>No recent posts</strong></div>
-          } @else {
+          } @else if (rssState() === 'data') {
             @for (post of rssPosts(); track post.source + post.title + post.published) {
               <article class="rss-post">
                 <span class="rss-source" [class.bbc]="post.source === 'BBC News'"
@@ -84,15 +65,9 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           <div class="scouts-section-heading"><h2 id="files-heading">Files</h2></div>
           @if (filesState() === 'loading') {
             <div class="scouts-loading" role="status"><span class="loading loading-spinner loading-sm"></span><span>Loading files…</span></div>
-          } @else if (filesState() === 'error') {
-            <div class="scouts-result alert alert-warning" role="alert">
-              <strong>Files unavailable</strong><p>Open Parent Portal to view files.</p>
-              <button class="btn btn-sm" type="button" (click)="loadFiles()">Try again</button>
-            </div>
-          } @else if (files().length === 0) {
+          } @else if (filesState() === 'empty') {
             <div class="scouts-result"><strong>No files available</strong></div>
-          } @else {
-            @if (fileError()) { <p class="rss-warning" role="alert">{{ fileError() }}</p> }
+          } @else if (filesState() === 'data') {
             @for (file of files(); track file.id) {
               <button class="file-row" type="button" [disabled]="downloadingFile() !== null" (click)="downloadFile(file)">
                 <span aria-hidden="true">{{ fileExtension(file.name) }}</span>
@@ -107,6 +82,44 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <p>Displayed events are not Member-specific and may not be available to book. Please use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for more accurate and detailed information.</p>
         <p>No personal data is stored for provision of this data. Use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for an experience specifically for a Member.</p>
       </footer>
+      @if (activitiesState() === 'error' || (activitiesState() === 'data' && (activityFilesError() || atHomeError())) ||
+           rssState() === 'error' || rssUnavailableSources().length > 0 || filesState() === 'error' || fileError()) {
+        <section class="scouts-errors" aria-label="Dashboard errors">
+          @if (activitiesState() === 'error') {
+            <div class="scouts-error">
+              <span role="alert"><app-status-indicator status="failure" [label]="activitiesErrorTitle() + ': ' + activitiesError()" /></span>
+              <button class="btn btn-sm" type="button" (click)="loadActivities()">Try again</button>
+            </div>
+          }
+          @if (activitiesState() === 'data' && activityFilesError()) {
+            <div class="scouts-error">
+              <span role="status"><app-status-indicator status="failure" label="Activity file availability is unavailable." /></span>
+              <button class="btn btn-sm" type="button" (click)="loadActivityFiles()">Try again</button>
+            </div>
+          }
+          @if (activitiesState() === 'data' && atHomeError()) {
+            <div class="scouts-error">
+              <span role="status"><app-status-indicator status="failure" label="Some at-home availability is unavailable." /></span>
+              <button class="btn btn-sm" type="button" (click)="loadAtHome()">Try again</button>
+            </div>
+          }
+          @if (rssState() === 'error') {
+            <div class="scouts-error" role="alert"><app-status-indicator status="failure" [label]="'Posts unavailable: ' + rssError()" /></div>
+          }
+          @if (rssUnavailableSources().length > 0) {
+            <div class="scouts-error" role="status"><app-status-indicator status="failure" [label]="'Some sources are unavailable: ' + rssUnavailableSources().join(', ') + '.'" /></div>
+          }
+          @if (filesState() === 'error') {
+            <div class="scouts-error">
+              <span role="alert"><app-status-indicator status="failure" label="Files unavailable. Open Parent Portal to view files." /></span>
+              <button class="btn btn-sm" type="button" (click)="loadFiles()">Try again</button>
+            </div>
+          }
+          @if (fileError()) {
+            <div class="scouts-error" role="alert"><app-status-indicator status="failure" [label]="fileError()" /></div>
+          }
+        </section>
+      }
     </div>
   `,
   styles: [`
@@ -119,7 +132,9 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .scouts-footer p { margin:0 0 8px; }.scouts-footer a { color:inherit; text-decoration:underline; }
     .scouts-section-heading h2 { font-size:17px; margin:0 0 10px; }
     .activity-list { display:flex; flex-direction:column; gap:10px; }
-    .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { color:#5b21b6; font-size:10px; font-weight:700; text-transform:uppercase; }.rss-source.bbc { color:#b91c1c; }.rss-source.overseas { color:#166534; }.rss-source.yt { color:#1d4ed8; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time,.rss-warning { color:var(--workspace-muted); font-size:11px; }.rss-warning { overflow-wrap:anywhere; }
+    .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { color:#5b21b6; font-size:10px; font-weight:700; text-transform:uppercase; }.rss-source.bbc { color:#b91c1c; }.rss-source.overseas { color:#166534; }.rss-source.yt { color:#1d4ed8; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time { color:var(--workspace-muted); font-size:11px; }
+    .scouts-errors { display:flex; flex-direction:column; gap:8px; margin-top:16px; }
+    .scouts-error { display:flex; align-items:center; flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; }
     .file-row { width:100%; display:grid; grid-template-columns:25px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; overflow-wrap:anywhere; }.file-row small { color:#667085; font-size:9px; }
     .scouts-loading,.scouts-result { min-height:72px; display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d8dee9; border-radius:10px; background:white; color:#172033; padding:12px; }.scouts-result { flex-direction:column; }.scouts-result p { margin:3px 0 0; color:#667085; font-size:12px; }
     @media(max-width:1100px){ .scouts-grid{grid-template-columns:minmax(0,70fr) 30fr;} .scouts-files{grid-column:1/-1;} }
@@ -194,6 +209,7 @@ export class ScoutsDashboardComponent implements OnInit {
   protected async loadActivities(): Promise<void> {
     this.activitiesState.set('loading');
     this.activitiesError.set('');
+    this.activitiesErrorTitle.set('Activities unavailable');
     try {
       const activities = await api.listUpcomingScoutsActivities();
       this.activities.set(activities);

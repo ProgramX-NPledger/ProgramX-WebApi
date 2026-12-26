@@ -215,6 +215,19 @@ jobs:
         env:
           API_ORIGIN: ${{ vars.API_BASE_URL }}
         run: echo "window.programxApiOrigin = '${API_ORIGIN}';" > dist/config.js
+      - name: Record frontend deployment identity
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          with open("dist/deployment.json", "w", encoding="utf-8") as file:
+              json.dump({
+                  "commit": os.environ["GITHUB_SHA"],
+                  "branch": os.environ["GITHUB_REF_NAME"],
+                  "runId": os.environ["GITHUB_RUN_ID"],
+                  "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              }, file)
+          PY
       - uses: Azure/static-web-apps-deploy@v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}

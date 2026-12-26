@@ -13,6 +13,8 @@ Service metadata, including display order, is stored in the database and managed
 
 The Phase 1 Home page displays a welcome, the current user's username, email address, and assigned role, and the authorized service catalog.
 
+Home is also accessible without authentication. A guest sees a welcome and sign-in link; the authenticated catalog is not requested or displayed until sign-in.
+
 The API uses .NET authorization policies to determine service access from the roles and claims in a valid JWT. The initial roles are `admin` and `normal`: `admin` can access all services, including account, role, and service catalog administration; `normal` can access Home and non-administrative services allowed by policy, but not account, role, or catalog administration. Suspended users cannot obtain new JWTs; already-issued tokens remain valid until expiry.
 
 Some services may require an application context to be enabled for navigation. When an incoming URL contains an `app` query parameter with the service/application ID, the API must validate that ID and add the corresponding application context to the consumer's session for the remainder of that session's configured JWT lifetime. An application-context claim is a candidate representation for both authenticated and unauthenticated sessions; for unauthenticated consumers, it must not imply an authenticated identity. The query parameter or claim does not grant authorization: a service is returned only when its application context is enabled and the consumer's authorization policy permits it.
