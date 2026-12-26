@@ -21,7 +21,7 @@ The dashboard's **Recent posts** are an exception: they come from external feeds
 
 ## Privacy and Parent Portal
 
-The information published by Program.X is intended to contain no personally identifiable information (PII). The section owner must ensure that the following contain no PII before publishing:
+The Scouts information published by Program.X is intended to contain no personally identifiable information (PII). Page-visit records are separate and may contain personal data, as described below. The section owner must ensure that the following contain no PII before publishing:
 
 - All title fields, including meeting, event and activity titles.
 - All description fields, including introductions, instructions and resources.
@@ -30,6 +30,14 @@ The information published by Program.X is intended to contain no personally iden
 The section owner must also ensure that published files and other content are suitable for public access. Program.X does not automatically filter all published text or files for PII, so this depends on checking the source content in OSM.
 
 For other OSM information not published by Program.X, including member-specific details, attendance and booking, open **Parent Portal** and sign in.
+
+## Page visits and privacy
+
+The site reports page views, including in-app navigation, to the API for storage in SQL. Records include the UTC recording time, a keyed fingerprint of the visitor's IP address when it can be verified, browser user agent, referrer origin, requested page, and the complete query string. For the initial page load, the browser also reports the HTTP status and request/response timing when available; these are not applicable to in-app navigation.
+
+IP fingerprints are pseudonymous, not anonymous. Query strings can contain personal information or credentials and are stored without redaction; avoid placing sensitive information in URLs. Limit SQL access to authorised operators and provide an appropriate privacy notice. Records older than three days are deleted by an hourly cleanup while the API is running. If the API is stopped or SQL is unavailable, deletion is delayed until cleanup succeeds.
+
+Page-view reporting depends on browser JavaScript and network access. Blocked requests, navigation away before reporting, failures before the application loads and rate limiting can prevent a visit from being recorded.
 
 ## Open Scouts
 

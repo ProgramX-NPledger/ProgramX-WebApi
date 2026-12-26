@@ -6,7 +6,7 @@ Validation must be performed at all ingress points for the UI and/or API. It mus
 
 ## Error handling
 
-Exceptions must be logged with a correlation ID (see below), a route template and a bounded failure category. Stack traces may be stored provided they contain no PII, credentials or other secrets. Do not store PII, full URLs, IP addresses, user identifiers, credentials or tokens, or log raw exception messages or details that could contain sensitive data.
+Exceptions must be logged with a correlation ID (see below), a route template and a bounded failure category. Stack traces may be stored provided they contain no PII, credentials or other secrets. Do not put PII, full URLs, IP addresses, user identifiers, credentials or tokens in exception logs, or log raw exception messages or details that could contain sensitive data. Page-visit records are a separate SQL dataset; see the [user guide](../documentation/README.md#page-visits-and-privacy).
 
 No stack trace or exception information must be returned in any response, it is only acceptable to indicate failure, providing a correlation ID if available.
 

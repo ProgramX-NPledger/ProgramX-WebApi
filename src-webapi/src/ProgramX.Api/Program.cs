@@ -15,6 +15,7 @@ using ProgramX.Api.Scouts;
 using ProgramX.Api.Logging;
 using ProgramX.Api.Bootstrap;
 using ProgramX.Api.Osm;
+using ProgramX.Api.Visits;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,6 +30,10 @@ builder.Services.AddControllers(options =>
     options.Filters.Add<ControllerActionLoggingFilter>();
 });
 builder.Services.AddOpenApi();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ClientIpFingerprint>();
+builder.Services.AddScoped<IPageVisitService, PageVisitService>();
+builder.Services.AddHostedService<PageVisitRetentionService>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? @"Server=(localdb)\MSSQLLocalDB;Database=ProgramX;Trusted_Connection=True";
@@ -163,6 +168,16 @@ builder.Services.AddRateLimiter(options =>
         limiter.QueueLimit = 0;
         limiter.AutoReplenishment = true;
     });
+    options.AddPolicy("page-visits", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.RequestServices.GetRequiredService<ClientIpFingerprint>().Get(context) ?? "unverified",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 600,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
     options.OnRejected = async (context, cancellationToken) =>
     {
         context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;

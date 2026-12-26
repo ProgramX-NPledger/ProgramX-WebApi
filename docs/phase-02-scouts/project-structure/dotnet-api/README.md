@@ -57,7 +57,7 @@ Controllers provide the HTTP API surface, while application use cases coordinate
 - Keep implementation aligned with architecture diagrams.
 - Record and justify any implementation deviation.
 
-Record requests using privacy-safe metadata, including a generated correlation ID, route template, request verb, status and duration. Do not store PII, full URLs, query strings, referrers, IP addresses, user identifiers, credentials or tokens. See [Logging and Observability](logging-and-observability.md) for OSM dependency logging.
+Record operational requests using privacy-safe metadata, including a generated correlation ID, route template, request verb, status and duration. Do not put PII, full URLs, query strings, referrers, IP addresses, user identifiers, credentials or tokens in operational logs. Page-visit records are a separate SQL dataset with the collection and retention described in the [user guide](../../documentation/README.md#page-visits-and-privacy). See [Logging and Observability](logging-and-observability.md) for OSM dependency logging.
 
 ## Services
 

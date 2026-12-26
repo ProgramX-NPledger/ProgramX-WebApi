@@ -12,6 +12,7 @@ import {
 } from '@lucide/angular';
 import { api } from './core/api';
 import type { UserIdentity } from './core/api-contract';
+import { pageVisits } from './core/page-visits';
 
 @Component({
   selector: 'app-root',
@@ -38,6 +39,7 @@ export class App {
   protected readonly signOutError = signal('');
   protected readonly scoutingActivated = signal(window.sessionStorage.getItem('programx.scoutingActivated') === 'true');
   protected readonly activeService = signal<'home' | 'scouts' | 'scout-scores' | 'other'>('other');
+  private initialNavigation = true;
 
   constructor(private readonly router: Router) {
     this.applySavedTheme();
@@ -48,6 +50,11 @@ export class App {
         this.activateScoutingFromUrl(event.url);
       }
       if (event instanceof NavigationEnd) {
+        const initialNavigation = this.initialNavigation;
+        this.initialNavigation = false;
+        void pageVisits.record(event.url, initialNavigation).catch(() => {
+          console.error('Page visit could not be recorded.');
+        });
         this.isAuthPage.set(this.authRouteFromPath());
         this.signOutError.set('');
         this.updateNavigation(event.urlAfterRedirects);

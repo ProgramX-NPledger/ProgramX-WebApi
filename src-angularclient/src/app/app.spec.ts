@@ -5,15 +5,18 @@ import { routes } from './app.routes';
 import { api } from './core/api';
 import { ApiRequestError, LiveApiClient } from './core/live-api';
 import { githubStatus } from './core/github-status';
+import { pageVisits } from './core/page-visits';
 import jsQR from 'jsqr';
 
 describe('App', () => {
   beforeEach(async () => {
+    vi.spyOn(pageVisits, 'record').mockResolvedValue();
     window.localStorage.removeItem('programx.accessToken');
     vi.spyOn(api, 'getHealth').mockResolvedValue({ status: 'healthy', services: { database: 'healthy' } });
     vi.spyOn(githubStatus, 'getWorkflow').mockResolvedValue({
       runId: '123', commit: 'b'.repeat(40), status: 'success', frontendBuild: 'success', apiBuild: 'success'
     });
+
     vi.spyOn(githubStatus, 'getDeployment').mockResolvedValue(null);
     vi.spyOn(githubStatus, 'getDeploymentTime').mockResolvedValue(null);
     vi.spyOn(api, 'listScoutsFiles').mockRejectedValue(new Error('Files unavailable'));
@@ -43,6 +46,16 @@ describe('App', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     window.localStorage.removeItem('programx.accessToken');
+  });
+
+  it('records initial and subsequent page navigations', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?app=scouting&service=1stmarown-scouts');
+    await router.navigateByUrl('/scout-scores?src=whatsapp');
+    expect(pageVisits.record).toHaveBeenNthCalledWith(1, '/?app=scouting&service=1stmarown-scouts', true);
+    expect(pageVisits.record).toHaveBeenNthCalledWith(2, '/scout-scores?src=whatsapp', false);
   });
 
   it('shows the home page to guests without requesting the protected catalog', async () => {

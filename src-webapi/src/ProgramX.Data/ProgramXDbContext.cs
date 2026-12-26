@@ -14,10 +14,19 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<OsmAuthorizationState> OsmAuthorizationStates => Set<OsmAuthorizationState>();
     public DbSet<OsmCredential> OsmCredentials => Set<OsmCredential>();
+    public DbSet<PageVisit> PageVisits => Set<PageVisit>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<PageVisit>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.IpFingerprint).HasMaxLength(64);
+            entity.Property(x => x.ReferrerOrigin).HasMaxLength(2048);
+            entity.HasIndex(x => x.RecordedAt);
+        });
 
         builder.Entity<OsmAuthorizationState>(entity =>
         {

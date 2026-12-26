@@ -15,6 +15,8 @@ Event details also include `bookingSettings`, derived from the event summary's `
 
 `GET /api/scouts/share/{type}/{id}?origin={frontend-origin}` serves public Open Graph metadata for an upcoming activity and opens its detail page in browsers. The origin must match `Frontend:Origins`; only the title, date and time appear in the preview. Preview links require a publicly reachable API and frontend. WhatsApp may cache previews or decline to display them.
 
+`POST /api/page-visits` accepts an anonymous browser page-view report and returns `204` after storing it in SQL. It stores the complete query string, the referrer origin only, and a keyed client-IP fingerprint when the proxy is verified. Initial document status and timing are browser-reported and may be absent; in-app navigations have no HTTP status or document request timing. Reports are rate-limited and records older than three days are cleaned up hourly while the API and SQL are available. See [page visits and privacy](../../documentation/README.md#page-visits-and-privacy).
+
 The section owner has approved publishing all files returned by the configured section's root manifest, including any not visible to a parent. OSM does not provide a visibility flag in the observed response: the section owner must keep this file area suitable for public access. Folder traversal is not supported; an unrecognized manifest entry is reported as unavailable rather than silently omitted. OAuth access to this endpoint and its required scopes have not yet been verified; authorization failures are reported as unavailable, not as an empty list. Downloads recheck the current manifest, are limited to 25 MiB, and are served as attachments with `nosniff`. ProgramX does not persist the files.
 
 ```mermaid

@@ -1,0 +1,24 @@
+@baseUrl = http://localhost:5202
+
+### Record an initial page view
+POST {{baseUrl}}/api/page-visits
+Content-Type: application/json
+
+{
+  "page": "/scouts/upcoming/event/20",
+  "queryString": "?app=scouting&service=1stmarown-scouts&src=whatsapp",
+  "referrerOrigin": "https://example.test",
+  "statusCode": 200,
+  "requestStartedAt": "2026-01-01T12:00:00Z",
+  "responseCompletedAt": "2026-01-01T12:00:00.150Z",
+  "responseDurationMs": 150
+}
+
+### Invalid referrer path is rejected
+POST {{baseUrl}}/api/page-visits
+Content-Type: application/json
+
+{
+  "page": "/",
+  "referrerOrigin": "https://example.test/private"
+}
