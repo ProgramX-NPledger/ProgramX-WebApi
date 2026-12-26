@@ -109,7 +109,7 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
                 throw InvalidManifest("missing status");
             if (status.ValueKind != JsonValueKind.True)
             {
-                throw InvalidManifest(status.ValueKind == JsonValueKind.False ? $"status false\n{document.RootElement.GetRawText()}" : "invalid status");
+                throw InvalidManifest(status.ValueKind == JsonValueKind.False ? "status false" : "invalid status");
             }
             if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object ||
                 !data.TryGetProperty("manifest", out var manifest))
