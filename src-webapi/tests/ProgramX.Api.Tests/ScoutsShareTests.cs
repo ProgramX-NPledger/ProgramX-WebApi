@@ -49,6 +49,24 @@ public sealed class ScoutsShareTests
         await upcoming.Received(1).FindUpcomingAsync("event", "20", Arg.Any<CancellationToken>());
     }
 
+    [TestCase("https://apps.programx.co.uk")]
+    [TestCase("https://zealous-coast-09063a10f.5.azurestaticapps.net")]
+    public async Task AcceptsConfiguredFrontendOriginsForSharePreviews(string origin)
+    {
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.FindUpcomingAsync("event", "20", Arg.Any<CancellationToken>()).Returns(
+            new UpcomingScoutsActivity("20", "event", "Camp", new DateOnly(2099, 1, 1),
+                null, null, null, null, null));
+        var controller = CreateController(upcoming,
+            "https://zealous-coast-09063a10f.5.azurestaticapps.net, https://apps.programx.co.uk");
+
+        var result = (ContentResult)await controller.Get("event", "20", origin, CancellationToken.None);
+
+        Assert.That(result.Content, Does.Contain($"{origin}/scouts/upcoming/event/20"));
+        Assert.That(await controller.Get("event", "20", "https://example.com", CancellationToken.None),
+            Is.InstanceOf<BadRequestResult>());
+    }
+
     [Test]
     public async Task PropagatesUpstreamFailure()
     {
@@ -61,11 +79,11 @@ public sealed class ScoutsShareTests
         Assert.That(result.Content, Does.Contain("unavailable"));
     }
 
-    private static ScoutsShareController CreateController(IOsmUpcomingClient upcoming)
+    private static ScoutsShareController CreateController(IOsmUpcomingClient upcoming, string origins = "https://scouts.example")
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Frontend:Origins"] = "https://scouts.example"
+            ["Frontend:Origins"] = origins
         }).Build();
         var context = new DefaultHttpContext();
         context.Request.Host = new HostString("api.example");

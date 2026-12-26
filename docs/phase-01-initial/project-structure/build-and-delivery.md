@@ -44,6 +44,8 @@ Workflow: `.github/workflows/deploy-to-azure.yml`. Azure authentication uses OID
 
 Secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_ADMIN_USER`, `AZURE_SQL_ADMIN_PASSWORD` (migrations), `AZURE_SQL_APP_USER`, `AZURE_SQL_APP_PASSWORD` (running API), `JWT_SIGNING_KEY`, `GHCR_PULL_USERNAME`, `GHCR_PULL_TOKEN` (`read:packages`), `AZURE_STATIC_WEB_APPS_API_TOKEN`, optional `BOOTSTRAP_SECRET` (first administrator only).
 
-Variables: `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVER_NAME`, `AZURE_SQL_DATABASE_NAME`, `AZURE_WEBAPP_NAME`, `API_BASE_URL` (for example `https://<app>.azurewebsites.net`), `FRONTEND_ORIGIN` (the Static Web App URL, used for CORS), `JWT_ISSUER`, `JWT_AUDIENCE`.
+Variables: `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVER_NAME`, `AZURE_SQL_DATABASE_NAME`, `AZURE_WEBAPP_NAME`, `API_BASE_URL` (for example `https://<app>.azurewebsites.net`), `FRONTEND_ORIGIN` (the existing Static Web App origin, or a comma-separated list of origins), `JWT_ISSUER`, `JWT_AUDIENCE`.
+
+The workflow adds `https://apps.programx.co.uk` to `FRONTEND_ORIGIN` when setting the API's `Frontend__Origins`; both the Static Web App and custom domains remain allowed for CORS and activity share previews. Origins must include the scheme and host, without a path or trailing slash. The deployment checks a CORS preflight for each configured origin after the API restarts. To repair an existing deployment before the workflow runs, update the API Web App's `Frontend__Origins` setting to include both origins, separated by a comma.
 
 The Angular client reads the API origin from `config.js`, which the workflow overwrites with `API_BASE_URL` before publishing. The Azure SQL server, Web App (Linux, container) and Static Web App must exist before the first run, and the app SQL user must have `db_datareader`, `db_datawriter` on the database. The migration job temporarily adds a firewall rule for the runner and removes it afterwards.

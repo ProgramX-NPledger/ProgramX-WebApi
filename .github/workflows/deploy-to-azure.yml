@@ -153,7 +153,13 @@ jobs:
             --container-registry-password "${{ secrets.GHCR_PULL_TOKEN }}" \
             --output none
       - name: Configure runtime settings
+        env:
+          FRONTEND_ORIGINS: ${{ vars.FRONTEND_ORIGIN }}
         run: |
+          if [ -z "${FRONTEND_ORIGINS// /}" ]; then
+            echo "FRONTEND_ORIGIN must contain the existing frontend origin." >&2
+            exit 1
+          fi
           az webapp config appsettings set \
             --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
             --name "${{ vars.AZURE_WEBAPP_NAME }}" \
@@ -163,7 +169,7 @@ jobs:
               APPLICATIONINSIGHTS_CONNECTION_STRING="${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}" \
               Database__AutoMigrate=false \
               Bootstrap__Secret="${{ secrets.BOOTSTRAP_SECRET }}" \
-              Frontend__Origins="${{ vars.FRONTEND_ORIGIN }}" \
+              "Frontend__Origins=${FRONTEND_ORIGINS},https://apps.programx.co.uk" \
               Jwt__Issuer="${{ vars.JWT_ISSUER }}" \
               Jwt__Audience="${{ vars.JWT_AUDIENCE }}" \
               Jwt__SigningKey="${{ secrets.JWT_SIGNING_KEY }}" \
@@ -199,6 +205,36 @@ jobs:
           done
           echo "API did not become healthy" >&2
           exit 1
+      - name: Verify frontend CORS
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          FRONTEND_ORIGINS: ${{ vars.FRONTEND_ORIGIN }}
+        run: |
+          IFS=',' read -r -a origins <<< "$FRONTEND_ORIGINS"
+          origins+=("https://apps.programx.co.uk")
+          for origin in "${origins[@]}"; do
+            origin="${origin#"${origin%%[![:space:]]*}"}"
+            origin="${origin%"${origin##*[![:space:]]}"}"
+            [ -n "$origin" ] || continue
+            headers=$(curl -fsS --max-time 20 -D - -o /dev/null -X OPTIONS \
+              -H "Origin: $origin" \
+              -H "Access-Control-Request-Method: GET" \
+              -H "Access-Control-Request-Headers: authorization" \
+              "${API_BASE_URL%/}/api/health")
+            allowed=false
+            while IFS= read -r header; do
+              header="${header%$'\r'}"
+              if [[ "${header,,}" == "access-control-allow-origin: ${origin,,}" ]]; then
+                allowed=true
+                break
+              fi
+            done <<< "$headers"
+            if [ "$allowed" != true ]; then
+              echo "CORS preflight did not allow $origin" >&2
+              exit 1
+            fi
+            echo "CORS preflight allowed $origin"
+          done
 
   deploy-frontend:
     name: Deploy Angular client to Static Web Apps
