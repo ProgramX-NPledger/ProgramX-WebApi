@@ -2,7 +2,7 @@
 
 This is a list of recent blog posts from the following sites:
 
-| Site name | URL | Short pill text | Pill colour |
+| Site name | URL | Source label | Text colour |
 |---|---|---|---|
 | 1st Marown Scouts | https://1stmarown.manxscouts.org.uk/feed/ | 1st Marown Scouts | Purple |
 | BBC News | https://feeds.bbci.co.uk/news/topics/cjx6ypzym3rt/rss.xml | BBC News | Red |
@@ -13,7 +13,7 @@ The API reads the RSS feeds and YouTube's Atom feed. The British Scouting Overse
 
 Show up to 10 items in descending publication date order.
 
-Each item displays its source pill, title and date. The title links to the original post.
+Each item displays its source as plain uppercase coloured text, followed by its title and date. The title links to the original post.
 
 Links open in a new tab.
 

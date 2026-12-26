@@ -12,6 +12,8 @@ The .NET API will provide the functionality for the [../angular-client](../angul
 
 The API targets .NET 10 LTS, using current supported servicing updates. Use matching Alpine-based .NET 10 SDK images for containerized development and build, and a compatible Alpine ASP.NET 10 runtime image to host the API. The API must remain cross-platform and must not depend on Windows-only hosting.
 
+The Alpine API image includes `tzdata` so upcoming activity dates can be evaluated in `Europe/London`, including daylight saving time. Rebuild and redeploy the image after changing its time-zone data.
+
 The production API container image will be published to GitHub Container Registry and run in Azure Container Apps. The API will authenticate to Azure SQL using SQL username/password credentials supplied through secure runtime configuration. Azure SQL is outside the API container. LocalDB is used only for development when the API is run natively on Windows; containerized development uses a network-reachable database outside the container.
 
 ## Architecture
@@ -69,4 +71,4 @@ The API will provide services over and above the core services required. These s
 
 This is not an exhaustive list.
 
-See the [Scouts API design](api-design.md#scouts-api) for the proposed contract, access flow and OSM integration constraints.
+See the [Scouts API design](api-design.md#scouts-api) for implemented and proposed contracts, access flow and OSM integration constraints.

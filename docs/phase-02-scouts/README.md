@@ -15,9 +15,10 @@ This is a Service that has the following attributes:
 
 - Highlight the active application in the navigation rail and use a pale Scouts theme for the dashboard and activity pages.
 - Use a green theme for the Scout scores navigation tab and workspace.
-- Display upcoming meeting and event cards in ascending date order, with time and helper status when available. Detail pages show the parent-facing description; activity attachments and shareable links with QR codes remain proposed.
+- Display upcoming meeting and event cards in ascending date order, with time, badges and helper status when available. Cards indicate downloadable files and at-home participation. Detail pages show the parent-facing description, activity files, shareable links and QR codes; events also show booking and kit-list information when available.
+- When at-home participation is enabled, show its introduction and selected activities on the meeting or event detail page. Activity links open ProgramX pages with their description, resources and instructions, not Parent Portal.
 - Display downloadable files and recent posts from the configured feeds. See the [dashboard](project-structure/angular-client/ui-designs/dashboard.md), [meeting and event](project-structure/angular-client/ui-designs/main.md), [files](project-structure/angular-client/ui-designs/files.md) and [syndication](project-structure/angular-client/ui-designs/syndication.md) designs.
-- Show an accessible spinner for each pending ProgramX API request. Stop it on completion, failure, timeout or cancellation and show the appropriate result, empty state or error. For `429`, display a rate-limit message and respect `Retry-After` before allowing a retry; do not retry automatically.
+- The loading and rate-limit requirements are described in the [dashboard design](project-structure/angular-client/ui-designs/dashboard.md); the current implementation does not yet enforce `Retry-After` for every retry.
 
 ### Scouting application activation
 
@@ -47,10 +48,10 @@ Activation deliverables:
 
 ### OSM integration and privacy
 
-- The Angular client calls the ProgramX API, which retrieves upcoming titles, dates, times and helper status from OSM on demand. Dashboard content is not persisted or cached.
+- The Angular client calls the ProgramX API, which retrieves upcoming titles, dates, times and helper status from OSM on demand. OSM dashboard content is not persisted or cached; recent posts are cached in memory for two minutes.
 - An administrator authorizes OSM through the authorization-code flow. Tokens are encrypted using data-protection keys stored alongside them in SQL and never sent to the client. Secure database access and backups because the keys have no separate encryption.
-- Titles, dates, times, helper status, parent-facing descriptions and assigned event kit lists are public without an automatic restriction filter; the section owner must remove restricted or personal content in OSM before publication. Do not expose member information or precise locations. The OSM event detail response may include member records, which are discarded without logging or returning them. Log request metadata without bodies or credentials.
-- Relay OSM `429` responses to Angular, including `Retry-After` when supplied.
+- Titles, dates, times, helper status, parent-facing descriptions, assigned event kit lists and selected at-home content are public without an automatic restriction filter; the section owner must remove restricted or personal content in OSM before publication. Do not expose member information or precise locations. The OSM event detail response may include member records, which are discarded without logging or returning them. Log request metadata without bodies or credentials.
+- Required OSM request failures, including `429` and any `Retry-After`, are relayed to Angular. Optional badge and at-home detail lookup failures leave the main activity available; see [error handling](project-structure/dotnet-api/api-design.md#errors-and-verification).
 
 See the [API design](project-structure/dotnet-api/api-design.md) and [logging requirements](project-structure/dotnet-api/logging-and-observability.md) for details.
 
