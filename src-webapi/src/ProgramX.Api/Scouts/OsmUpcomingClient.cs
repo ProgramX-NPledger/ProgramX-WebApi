@@ -44,6 +44,7 @@ public interface IOsmUpcomingClient
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingWithAtHomeAsync(CancellationToken cancellationToken);
     Task<UpcomingScoutsActivityDetail?> GetDetailAsync(string type, string id, CancellationToken cancellationToken);
     Task<UpcomingScoutsActivity?> FindUpcomingAsync(string type, string id, CancellationToken cancellationToken);
+    Task<UpcomingScoutsActivity?> FindUpcomingForDownloadAsync(string type, string id, CancellationToken cancellationToken);
 }
 
 public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tokens, IConfiguration configuration,
@@ -67,6 +68,9 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
     public async Task<UpcomingScoutsActivity?> FindUpcomingAsync(string type, string id, CancellationToken cancellationToken) =>
         (await LoadAsync(null, null, false, cancellationToken)).Activities.FirstOrDefault(x => x.Type == type && x.Id == id);
 
+    public Task<UpcomingScoutsActivity?> FindUpcomingForDownloadAsync(string type, string id, CancellationToken cancellationToken) =>
+        FindUpcomingAsync(type, id, cancellationToken);
+
     private async Task<(IReadOnlyList<UpcomingScoutsActivity> Activities, UpcomingScoutsActivityDetail? Detail)> LoadAsync(
         string? selectedType, string? selectedId, bool includeEventBadges, CancellationToken cancellationToken, bool includeAtHome = false)
     {
@@ -74,7 +78,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
         if (string.IsNullOrWhiteSpace(section) || !section.All(char.IsAsciiDigit))
             throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
         if (!await Limit.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken))
-            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
         try
         {
             var token = await tokens.GetAccessTokenAsync(cancellationToken);
@@ -182,7 +186,8 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             {
                 retryAfter = response.StatusCode == HttpStatusCode.TooManyRequests ? response.Headers.RetryAfter?.ToString() : null;
                 throw new OsmTokenException(response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway, retryAfter);
+                    ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway, retryAfter,
+                    response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500);
             }
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
@@ -197,12 +202,12 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
         catch (HttpRequestException)
         {
             outcome = "transport_error";
-            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             outcome = "timeout";
-            throw new OsmTokenException(StatusCodes.Status504GatewayTimeout);
+            throw new OsmTokenException(StatusCodes.Status504GatewayTimeout, transient: true);
         }
         catch (OperationCanceledException)
         {

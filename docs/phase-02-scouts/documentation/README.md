@@ -19,6 +19,8 @@ Scouts programme and event information is maintained in OSM and read by Program.
 
 The dashboard's **Recent posts** are an exception: they come from external feeds, not OSM.
 
+Program.X caches public programme details and file lists in SQL for one hour. If OSM is temporarily unavailable, it may show cached information up to seven days old; removals and edits might not appear until the cache is refreshed. Downloads are fetched from OSM and checked against the current file manifest. An administrator can select **Flush OSM cache** in Administration to clear the cache; subsequent requests reload data from OSM. Reconnecting OSM also clears it.
+
 ## Privacy and Parent Portal
 
 The Scouts information published by Program.X is intended to contain no personally identifiable information (PII). Page-visit records are separate and may contain personal data, as described below. The section owner must ensure that the following contain no PII before publishing:
@@ -27,7 +29,7 @@ The Scouts information published by Program.X is intended to contain no personal
 - All description fields, including introductions, instructions and resources.
 - Activities, including those selected for participation at home.
 
-The section owner must also ensure that published files and other content are suitable for public access. Program.X does not automatically filter all published text or files for PII, so this depends on checking the source content in OSM.
+The section owner must also ensure that published files and other content are suitable for public access. Program.X does not automatically filter all published text or files for PII, so this depends on checking the source content in OSM. Cached content remains in SQL until flushed or removed by the seven-day cleanup, and stale content can remain visible during a temporary OSM outage.
 
 For other OSM information not published by Program.X, including member-specific details, attendance and booking, open **Parent Portal** and sign in.
 

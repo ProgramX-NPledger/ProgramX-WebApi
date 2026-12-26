@@ -70,6 +70,7 @@ export interface ApiClient {
   listServices(): Promise<ServiceEntry[]>;
   updateService(id: string, update: Pick<ServiceEntry, 'name' | 'displayOrder' | 'audience'>): Promise<ServiceEntry>;
   startOsmAuthorization(): Promise<string>;
+  flushOsmCache(): Promise<void>;
   listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]>;
   listUpcomingActivitiesWithFiles(): Promise<UpcomingActivityWithFiles[]>;
   listUpcomingAtHome(): Promise<UpcomingActivityAtHome[]>;

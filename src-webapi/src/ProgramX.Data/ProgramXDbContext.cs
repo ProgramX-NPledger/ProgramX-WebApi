@@ -15,10 +15,28 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
     public DbSet<OsmAuthorizationState> OsmAuthorizationStates => Set<OsmAuthorizationState>();
     public DbSet<OsmCredential> OsmCredentials => Set<OsmCredential>();
     public DbSet<PageVisit> PageVisits => Set<PageVisit>();
+    public DbSet<OsmCacheGeneration> OsmCacheGenerations => Set<OsmCacheGeneration>();
+    public DbSet<OsmCacheEntry> OsmCacheEntries => Set<OsmCacheEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<OsmCacheGeneration>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.HasAlternateKey(x => x.Token);
+            entity.HasData(new OsmCacheGeneration { Id = 1, Token = new Guid("2f84199f-7d25-4334-a84d-2ac0c9622e01") });
+        });
+        builder.Entity<OsmCacheEntry>(entity =>
+        {
+            entity.HasKey(x => x.Key);
+            entity.Property(x => x.Key).HasMaxLength(64).IsUnicode(false);
+            entity.HasIndex(x => x.StoredAt);
+            entity.HasOne<OsmCacheGeneration>().WithMany().HasForeignKey(x => x.Generation)
+                .HasPrincipalKey(x => x.Token).OnDelete(DeleteBehavior.Cascade);
+        });
 
         builder.Entity<PageVisit>(entity =>
         {

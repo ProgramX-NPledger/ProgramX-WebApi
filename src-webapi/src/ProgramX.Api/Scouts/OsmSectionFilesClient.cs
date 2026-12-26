@@ -85,7 +85,7 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
         if (string.IsNullOrWhiteSpace(section) || !section.All(char.IsAsciiDigit))
             throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
         if (!await Limit.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken))
-            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
         try
         {
             var token = await tokens.GetAccessTokenAsync(cancellationToken);
@@ -168,7 +168,8 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
             {
                 retryAfter = response.StatusCode == HttpStatusCode.TooManyRequests ? response.Headers.RetryAfter?.ToString() : null;
                 throw new OsmTokenException(response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway, retryAfter);
+                    ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway, retryAfter,
+                    response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500);
             }
             if (response.Content.Headers.ContentLength > maximum)
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
@@ -203,17 +204,17 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
         catch (HttpRequestException)
         {
             outcome = "transport_error";
-            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
         }
         catch (IOException)
         {
             outcome = "transport_error";
-            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             outcome = "timeout";
-            throw new OsmTokenException(StatusCodes.Status504GatewayTimeout);
+            throw new OsmTokenException(StatusCodes.Status504GatewayTimeout, transient: true);
         }
         catch (OperationCanceledException)
         {

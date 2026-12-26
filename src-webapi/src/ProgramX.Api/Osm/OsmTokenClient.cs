@@ -11,10 +11,11 @@ public interface IOsmTokenClient
     Task<string> GetAccessTokenAsync(CancellationToken cancellationToken);
 }
 
-public sealed class OsmTokenException(int statusCode, string? retryAfter = null) : Exception("OSM authorization is unavailable.")
+public sealed class OsmTokenException(int statusCode, string? retryAfter = null, bool transient = false) : Exception("OSM authorization is unavailable.")
 {
     public int StatusCode { get; } = statusCode;
     public string? RetryAfter { get; } = retryAfter;
+    public bool Transient { get; } = transient;
 }
 
 public sealed record OsmTokens(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAt);
@@ -84,7 +85,8 @@ public sealed class OsmTokenEndpoint(HttpClient httpClient, IConfiguration confi
             {
                 retryAfter = response.StatusCode == HttpStatusCode.TooManyRequests ? response.Headers.RetryAfter?.ToString() : null;
                 throw new OsmTokenException(response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway, retryAfter);
+                    ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway, retryAfter,
+                    response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500);
             }
             var token = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken: cancellationToken);
             if (string.IsNullOrWhiteSpace(token?.AccessToken) ||
@@ -104,12 +106,12 @@ public sealed class OsmTokenEndpoint(HttpClient httpClient, IConfiguration confi
         catch (HttpRequestException)
         {
             outcome = "transport_error";
-            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             outcome = "timeout";
-            throw new OsmTokenException(StatusCodes.Status504GatewayTimeout);
+            throw new OsmTokenException(StatusCodes.Status504GatewayTimeout, transient: true);
         }
         catch (OperationCanceledException)
         {

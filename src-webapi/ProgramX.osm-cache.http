@@ -1,0 +1,6 @@
+@baseUrl = http://localhost:5202
+@adminToken = replace-with-admin-token
+
+### Clear the OSM cache (administrator only)
+DELETE {{baseUrl}}/api/admin/osm/cache
+Authorization: Bearer {{adminToken}}

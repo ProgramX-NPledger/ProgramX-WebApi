@@ -107,6 +107,8 @@ Press `Ctrl+C` in each application terminal to stop it. The SQL container is for
 
 The Scouts dashboard requests upcoming meetings and events across available current and future terms from OSM for section `54338`, earliest date first. Titles, dates, times, helper status, parent-facing descriptions and assigned event kit lists are **public**, including for guests; there is no automatic restriction or review filter. The section owner must remove restricted or personal content from OSM before it appears. Today's activities are included; unavailable times are marked as such. Meeting details are requested when the programme summary omits a start time. Cards use example tags; their detail pages show the parent-facing description as text. Event detail responses from OSM may contain member information, which is not returned or logged. OSM's unofficial API and its future-term coverage require live verification.
 
+Processed public OSM data and file lists are cached in SQL for one hour; during a transient OSM outage cached data up to seven days old may be served. Administrators can use **Flush OSM cache** to force the next request to reload. File downloads and their authorization checks remain live. A complete SQL outage can also prevent live OSM access because OSM credentials are stored in SQL.
+
 The API container includes Alpine's `tzdata` package so the dashboard can determine today's date in `Europe/London`, including daylight saving time. Rebuild and redeploy the API image after changing its time-zone data.
 
 Activity cards show a paperclip when files are available. File availability is checked separately from the activity list; if the check fails, the dashboard offers a retry.

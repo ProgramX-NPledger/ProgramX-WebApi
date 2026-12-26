@@ -1,0 +1,230 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Configuration;
+using NSubstitute;
+using ProgramX.Api.Controllers;
+using ProgramX.Api.Osm;
+using ProgramX.Api.Scouts;
+using ProgramX.Data;
+
+namespace ProgramX.Api.Tests;
+
+[TestFixture]
+public sealed class OsmCacheTests
+{
+    [Test]
+    public async Task UsesFreshDataRefreshesExpiredDataAndServesStaleOnlyForTransientFailures()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var clock = new TestClock();
+        var cache = new OsmCache(db, clock, NullLogger<OsmCache>.Instance);
+        var calls = 0;
+        Task<string> Load(CancellationToken _) => Task.FromResult($"version-{++calls}");
+        Task<string> Unavailable(CancellationToken _) => throw new OsmTokenException(503, transient: true);
+        Task<string> Unauthorized(CancellationToken _) => throw new OsmTokenException(502);
+
+        Assert.That(await cache.GetOrLoadAsync("section:list", Load, _ => true, CancellationToken.None), Is.EqualTo("version-1"));
+        Assert.That(await cache.GetOrLoadAsync("section:list", Load, _ => true, CancellationToken.None), Is.EqualTo("version-1"));
+        Assert.That(calls, Is.EqualTo(1));
+        clock.Now = clock.Now.AddHours(1);
+        Assert.That(await cache.GetOrLoadAsync("section:list", Unavailable, _ => true, CancellationToken.None), Is.EqualTo("version-1"));
+        await Assert.ThrowsAsync<OsmTokenException>(async () =>
+            await cache.GetOrLoadAsync("section:list", Unauthorized, _ => true, CancellationToken.None));
+        Assert.That(await cache.GetOrLoadAsync("section:list", Load, _ => true, CancellationToken.None), Is.EqualTo("version-2"));
+        clock.Now = clock.Now.AddDays(7);
+        await Assert.ThrowsAsync<OsmTokenException>(async () =>
+            await cache.GetOrLoadAsync("section:list", Unavailable, _ => true, CancellationToken.None));
+        await cache.DeleteExpiredAsync(CancellationToken.None);
+        clock.Now = clock.Now.AddSeconds(1);
+        await cache.DeleteExpiredAsync(CancellationToken.None);
+        Assert.That(await db.OsmCacheEntries.CountAsync(), Is.Zero);
+    }
+
+    [Test]
+    public async Task SkipsIncompleteAndMissingResultsAndFallsBackWhenCacheIsNotInitialized()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var cache = new OsmCache(db, new TestClock(), NullLogger<OsmCache>.Instance);
+        var calls = 0;
+        Task<string?> Load(CancellationToken _) => Task.FromResult<string?>(++calls == 1 ? null : "partial");
+        Assert.That(await cache.GetOrLoadAsync("one", Load, _ => false, CancellationToken.None), Is.Null);
+        Assert.That(await cache.GetOrLoadAsync("one", Load, _ => false, CancellationToken.None), Is.EqualTo("partial"));
+        Assert.That(calls, Is.EqualTo(2));
+        Assert.That(await db.OsmCacheEntries.CountAsync(), Is.Zero);
+        db.OsmCacheGenerations.Remove(await db.OsmCacheGenerations.SingleAsync());
+        await db.SaveChangesAsync();
+        Assert.That(await cache.GetOrLoadAsync("one", Load, _ => true, CancellationToken.None), Is.EqualTo("partial"));
+        Assert.That(await db.OsmCacheEntries.CountAsync(), Is.Zero);
+    }
+
+    [Test]
+    public async Task UpcomingClientCachesOnlyProcessedDataAndFiltersPastActivities()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var clock = new TestClock { Now = new DateTimeOffset(2099, 1, 2, 23, 30, 0, TimeSpan.Zero) };
+        var handler = new UpcomingHandler();
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
+        var live = new OsmUpcomingClient(new HttpClient(handler), tokens, config, NullLogger<OsmUpcomingClient>.Instance);
+        var client = new CachedOsmUpcomingClient(live, new OsmCache(db, clock, NullLogger<OsmCache>.Instance), config, clock);
+
+        Assert.That(await client.GetUpcomingAsync(CancellationToken.None), Has.Count.EqualTo(1));
+        Assert.That(await client.GetUpcomingAsync(CancellationToken.None), Has.Count.EqualTo(1));
+        Assert.That(handler.Count, Is.EqualTo(3));
+        var entry = await db.OsmCacheEntries.SingleAsync();
+        Assert.That(entry.Json, Does.Not.Contain("private-member").And.Not.Contain("synthetic-token"));
+        clock.Now = clock.Now.AddMinutes(40);
+        Assert.That(await client.GetUpcomingAsync(CancellationToken.None), Is.Empty);
+        Assert.That(handler.Count, Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task FileListsAreCachedButDownloadsRecheckTheLiveManifest()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var handler = new FilesHandler();
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
+        var live = new OsmSectionFilesClient(new HttpClient(handler), tokens, config, NullLogger<OsmSectionFilesClient>.Instance);
+        var client = new CachedOsmSectionFilesClient(live, new OsmCache(db, new TestClock(), NullLogger<OsmCache>.Instance), config);
+
+        Assert.That(await client.GetFilesAsync(CancellationToken.None), Has.Count.EqualTo(1));
+        Assert.That(await client.GetFilesAsync(CancellationToken.None), Has.Count.EqualTo(1));
+        Assert.That(handler.Count, Is.EqualTo(1));
+        Assert.That((await client.GetFileAsync("42", CancellationToken.None))!.Content, Is.EqualTo(new byte[] { 1, 2, 3 }));
+        handler.FilePresent = false;
+        Assert.That(await client.GetFileAsync("42", CancellationToken.None), Is.Null);
+        Assert.That(handler.Count, Is.EqualTo(4));
+        Assert.That(await db.OsmCacheEntries.CountAsync(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task FlushMakesAnInFlightStaleResultUnavailable()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await using var otherDb = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var clock = new TestClock();
+        var cache = new OsmCache(db, clock, NullLogger<OsmCache>.Instance);
+        var other = new OsmCache(otherDb, clock, NullLogger<OsmCache>.Instance);
+        await cache.GetOrLoadAsync("one", _ => Task.FromResult("old"), _ => true, CancellationToken.None);
+        clock.Now = clock.Now.AddHours(2);
+        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = cache.GetOrLoadAsync("one", _ => pending.Task, _ => true, CancellationToken.None);
+        await other.FlushAsync(CancellationToken.None);
+        pending.SetException(new OsmTokenException(503, transient: true));
+        await Assert.ThrowsAsync<OsmTokenException>(async () => await request);
+        Assert.That(await cache.GetOrLoadAsync("one", _ => Task.FromResult("new"), _ => true, CancellationToken.None), Is.EqualTo("new"));
+    }
+
+    [Test]
+    public async Task FlushEndpointIsAdministratorOnlyAndClearsEntries()
+    {
+        var authorization = (AuthorizeAttribute)Attribute.GetCustomAttribute(typeof(AdminOsmCacheController), typeof(AuthorizeAttribute))!;
+        Assert.That(authorization.Roles, Is.EqualTo("admin"));
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var cache = new OsmCache(db, new TestClock(), NullLogger<OsmCache>.Instance);
+        await cache.GetOrLoadAsync("one", _ => Task.FromResult("value"), _ => true, CancellationToken.None);
+        var controller = new AdminOsmCacheController(cache)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() }
+        };
+        Assert.That(await controller.Flush(CancellationToken.None), Is.InstanceOf<NoContentResult>());
+        Assert.That(await db.OsmCacheEntries.CountAsync(), Is.Zero);
+    }
+
+    [Test]
+    public async Task SqlFlushPreventsInFlightFetchFromRepopulatingOldGeneration()
+    {
+        var source = Environment.GetEnvironmentVariable("OSM_TEST_SQL");
+        if (string.IsNullOrWhiteSpace(source))
+            Assert.Ignore("Set OSM_TEST_SQL to a SQL Server connection with permission to create a temporary database.");
+        var connection = new SqlConnectionStringBuilder(source) { InitialCatalog = "ProgramXOsmCacheTest_" + Guid.NewGuid().ToString("N") };
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>()
+            .UseSqlServer(connection.ConnectionString, sql => sql.EnableRetryOnFailure()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await using var otherDb = new ProgramXDbContext(options);
+        try
+        {
+            await db.Database.MigrateAsync();
+            var clock = new TestClock();
+            var cache = new OsmCache(db, clock, NullLogger<OsmCache>.Instance);
+            var other = new OsmCache(otherDb, clock, NullLogger<OsmCache>.Instance);
+            var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var request = cache.GetOrLoadAsync("one", _ => pending.Task, _ => true, CancellationToken.None);
+            await other.FlushAsync(CancellationToken.None);
+            pending.SetResult("old");
+            Assert.That(await request, Is.EqualTo("old"));
+            Assert.That(await otherDb.OsmCacheEntries.CountAsync(), Is.Zero);
+            Assert.That(await other.GetOrLoadAsync("one", _ => Task.FromResult("new"), _ => true, CancellationToken.None), Is.EqualTo("new"));
+            Assert.That(await otherDb.OsmCacheEntries.CountAsync(), Is.EqualTo(1));
+            await otherDb.Database.ExecuteSqlRawAsync("DROP TABLE [OsmCacheEntries]; DROP TABLE [OsmCacheGenerations];");
+            Assert.That(await other.GetOrLoadAsync("one", _ => Task.FromResult("live"), _ => true, CancellationToken.None), Is.EqualTo("live"));
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class UpcomingHandler : HttpMessageHandler
+    {
+        public int Count { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Count++;
+            var body = request.RequestUri!.AbsolutePath switch
+            {
+                "/api.php" => """{"123":[{"termid":"1","enddate":"2099-12-31"}]}""",
+                "/ext/programme/" => """{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-01-02","starttime":"18:00","endtime":"19:00","member":"private-member"}]}""",
+                "/ext/events/summary/" => """{"items":[]}""",
+                _ => throw new AssertionException("Unexpected OSM request.")
+            };
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    private sealed class FilesHandler : HttpMessageHandler
+    {
+        public int Count { get; private set; }
+        public bool FilePresent { get; set; } = true;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Count++;
+            if (request.RequestUri!.Query.Contains("action=get", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) });
+            var manifest = FilePresent
+                ? """{"status":true,"data":{"manifest":{"/sample.txt":{"upload_id":42,"path":"/sample.txt","name":"sample.txt","bytes":3}}}}"""
+                : """{"status":true,"data":{"manifest":[]}}""";
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(manifest, System.Text.Encoding.UTF8, "application/json")
+            });
+        }
+    }
+}

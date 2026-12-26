@@ -108,6 +108,7 @@ public sealed class OsmTokenClientTests
             await Endpoint(handler).ExchangeAsync("authorization_code", "code", CancellationToken.None));
         Assert.That(error!.StatusCode, Is.EqualTo(expected));
         Assert.That(error.RetryAfter, Is.EqualTo(status == HttpStatusCode.TooManyRequests ? "30" : null));
+        Assert.That(error.Transient, Is.EqualTo(status == HttpStatusCode.TooManyRequests));
     }
 
     [Test]
@@ -120,6 +121,7 @@ public sealed class OsmTokenClientTests
         await using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ProgramXDbContext>();
+        await db.Database.EnsureCreatedAsync();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<Account>>();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         var admin = new Account { Id = Guid.NewGuid(), UserName = "admin", Status = ProgramXConstants.ActiveStatus };
@@ -138,7 +140,8 @@ public sealed class OsmTokenClientTests
         var store = new MemoryStore();
         var handler = new StubHandler((_, _) => Json("""{"access_token":"token","refresh_token":"refresh","token_type":"Bearer","expires_in":3600}"""));
         var controller = new AdminOsmController(db, users, Config(), Endpoint(handler), store,
-            Substitute.For<IOsmTokenClient>(), new RecordingLogger<AdminOsmController>());
+            Substitute.For<IOsmTokenClient>(), new OsmCache(db, TimeProvider.System,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<OsmCache>.Instance), new RecordingLogger<AdminOsmController>());
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         Assert.That(await controller.Callback(state, "code", CancellationToken.None), Is.TypeOf<BadRequestResult>());
         controller.HttpContext.Request.Headers.Cookie = $"__Secure-ProgramXOsm={state}";

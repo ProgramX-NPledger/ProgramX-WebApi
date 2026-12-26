@@ -371,12 +371,41 @@ describe('App', () => {
       role: 'normal',
       hasScoutsRole: true
     });
+
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.scouts-rail-link')).not.toBeNull();
     expect((fixture.nativeElement as HTMLElement).querySelector('.scout-scores-rail-link')).not.toBeNull();
+  });
+
+  it('lets an administrator flush the OSM cache and reports success or failure', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'admin', email: 'admin@example.test', role: 'admin', hasScoutsRole: true
+    });
+    vi.spyOn(api, 'listAccounts').mockResolvedValue([]);
+    vi.spyOn(api, 'listServices').mockResolvedValue([]);
+    const flush = vi.spyOn(api, 'flushOsmCache').mockResolvedValueOnce().mockRejectedValueOnce(new Error('Cache unavailable'));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/administration');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const button = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+      .find(item => item.textContent?.includes('Flush OSM cache'))!;
+    expect(button).toBeTruthy();
+    button.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(flush).toHaveBeenCalledOnce();
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('OSM cache cleared');
+    button.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Cache unavailable');
   });
 
   it('restores both applications from the session', async () => {

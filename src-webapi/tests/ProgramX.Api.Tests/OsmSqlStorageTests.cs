@@ -95,6 +95,8 @@ public sealed class OsmSqlStorageTests
         services.AddDataProtection().SetApplicationName("ProgramX-Osm-Storage-Test")
             .PersistKeysToDbContext<ProgramXDbContext>();
         services.AddScoped<IOsmTokenStore, OsmTokenStore>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<OsmCache>();
         return services.BuildServiceProvider();
     }
 
@@ -111,7 +113,8 @@ public sealed class OsmSqlStorageTests
         var endpoint = new OsmTokenEndpoint(new HttpClient(handler), services.GetRequiredService<IConfiguration>(),
             NullLogger<OsmTokenEndpoint>.Instance);
         var controller = new AdminOsmController(db, users, services.GetRequiredService<IConfiguration>(), endpoint,
-            services.GetRequiredService<IOsmTokenStore>(), Substitute.For<IOsmTokenClient>(), NullLogger<AdminOsmController>.Instance);
+            services.GetRequiredService<IOsmTokenStore>(), Substitute.For<IOsmTokenClient>(), services.GetRequiredService<OsmCache>(),
+            NullLogger<AdminOsmController>.Instance);
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext

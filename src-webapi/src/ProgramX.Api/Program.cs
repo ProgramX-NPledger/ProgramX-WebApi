@@ -87,6 +87,8 @@ builder.Services.AddHttpClient("scouts-posts", client =>
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<IOsmTokenStore, OsmTokenStore>();
 builder.Services.AddScoped<IOsmTokenClient, OsmTokenClient>();
+builder.Services.AddScoped<OsmCache>();
+builder.Services.AddHostedService<OsmCacheRetentionService>();
 builder.Services.AddHttpClient<OsmTokenEndpoint>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(15);
@@ -94,19 +96,21 @@ builder.Services.AddHttpClient<OsmTokenEndpoint>(client =>
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
     .RemoveAllLoggers();
-builder.Services.AddHttpClient<IOsmUpcomingClient, OsmUpcomingClient>(client =>
+builder.Services.AddHttpClient<OsmUpcomingClient>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(15);
         client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
     .RemoveAllLoggers();
-builder.Services.AddHttpClient<IOsmSectionFilesClient, OsmSectionFilesClient>(client =>
+builder.Services.AddHttpClient<OsmSectionFilesClient>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(15);
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
     .RemoveAllLoggers();
+builder.Services.AddScoped<IOsmUpcomingClient, CachedOsmUpcomingClient>();
+builder.Services.AddScoped<IOsmSectionFilesClient, CachedOsmSectionFilesClient>();
 
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 var issuer = builder.Configuration["Jwt:Issuer"];
@@ -200,6 +204,11 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+if (string.Equals(app.Configuration["Database:Provider"], "InMemory", StringComparison.OrdinalIgnoreCase))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<ProgramXDbContext>().Database.EnsureCreatedAsync();
+}
 var startupLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ProgramX.Api.Startup");
 startupLogger.LogInformation(
     "Web application starting. Environment: {EnvironmentName}",

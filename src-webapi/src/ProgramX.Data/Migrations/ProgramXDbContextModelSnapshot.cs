@@ -268,6 +268,52 @@ namespace ProgramX.Data.Migrations
                     b.ToTable("OsmAuthorizationStates");
                 });
 
+            modelBuilder.Entity("ProgramX.Model.OsmCacheEntry", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<Guid>("Generation")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("StoredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("Generation");
+
+                    b.HasIndex("StoredAt");
+
+                    b.ToTable("OsmCacheEntries");
+                });
+
+            modelBuilder.Entity("ProgramX.Model.OsmCacheGeneration", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("Token")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OsmCacheGenerations");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Token = new Guid("2f84199f-7d25-4334-a84d-2ac0c9622e01")
+                        });
+                });
+
             modelBuilder.Entity("ProgramX.Model.OsmCredential", b =>
                 {
                     b.Property<int>("Id")
@@ -435,6 +481,16 @@ namespace ProgramX.Data.Migrations
                     b.HasOne("ProgramX.Model.Account", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ProgramX.Model.OsmCacheEntry", b =>
+                {
+                    b.HasOne("ProgramX.Model.OsmCacheGeneration", null)
+                        .WithMany()
+                        .HasForeignKey("Generation")
+                        .HasPrincipalKey("Token")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

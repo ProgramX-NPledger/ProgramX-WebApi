@@ -105,10 +105,17 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <div class="card-body">
           <h2 id="osm-heading">Online Scout Manager</h2>
           <p>Authorize ProgramX to read the Scouts programme and events.</p>
-          <div><button class="btn btn-outline btn-sm" type="button" (click)="authorizeOsm()" [disabled]="osmAuthorizing()">
-            {{ osmAuthorizing() ? 'Connecting…' : 'Connect OSM' }}
-          </button></div>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn btn-outline btn-sm" type="button" (click)="authorizeOsm()" [disabled]="osmAuthorizing()">
+              {{ osmAuthorizing() ? 'Connecting…' : 'Connect OSM' }}
+            </button>
+            <button class="btn btn-outline btn-sm" type="button" (click)="flushOsmCache()" [disabled]="osmFlushing()">
+              {{ osmFlushing() ? 'Flushing…' : 'Flush OSM cache' }}
+            </button>
+          </div>
           @if (osmError()) { <p class="text-sm text-error" role="alert">{{ osmError() }}</p> }
+          @if (osmCacheMessage()) { <p class="text-sm" role="status">{{ osmCacheMessage() }}</p> }
+          @if (osmCacheError()) { <p class="text-sm text-error" role="alert">{{ osmCacheError() }}</p> }
         </div>
       </section>
 
@@ -227,6 +234,9 @@ export class AdministrationPageComponent implements OnInit {
   protected readonly actionError = signal('');
   protected readonly osmAuthorizing = signal(false);
   protected readonly osmError = signal('');
+  protected readonly osmFlushing = signal(false);
+  protected readonly osmCacheMessage = signal('');
+  protected readonly osmCacheError = signal('');
   protected newUsername = '';
   protected newEmail = '';
   protected newPassword = '';
@@ -243,6 +253,20 @@ export class AdministrationPageComponent implements OnInit {
     } catch (error) {
       this.osmError.set(error instanceof Error ? error.message : 'OSM authorization could not be started.');
       this.osmAuthorizing.set(false);
+    }
+  }
+
+  protected async flushOsmCache(): Promise<void> {
+    this.osmCacheMessage.set('');
+    this.osmCacheError.set('');
+    this.osmFlushing.set(true);
+    try {
+      await api.flushOsmCache();
+      this.osmCacheMessage.set('OSM cache cleared. Data will be reloaded when requested.');
+    } catch (error) {
+      this.osmCacheError.set(error instanceof Error ? error.message : 'OSM cache could not be cleared.');
+    } finally {
+      this.osmFlushing.set(false);
     }
   }
 

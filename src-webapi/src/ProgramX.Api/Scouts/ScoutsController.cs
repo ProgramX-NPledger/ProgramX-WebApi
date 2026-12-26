@@ -178,7 +178,7 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
             return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid activity or file ID.");
         try
         {
-            if (await upcoming.FindUpcomingAsync(type, id, cancellationToken) is null)
+            if (await upcoming.FindUpcomingForDownloadAsync(type, id, cancellationToken) is null)
                 return Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming activity was not found.");
             var file = await files.GetActivityFileAsync(type, id, fileId, cancellationToken);
             return file is null

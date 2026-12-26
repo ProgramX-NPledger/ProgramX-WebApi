@@ -391,6 +391,10 @@ export class LiveApiClient implements ApiClient {
     return url.toString();
   }
 
+  async flushOsmCache(): Promise<void> {
+    await this.request('/admin/osm/cache', { method: 'DELETE' });
+  }
+
   async listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]> {
     return asArray(await this.request('/scouts/upcoming'), 'upcoming Scouts activities').map(parseUpcomingActivity);
   }

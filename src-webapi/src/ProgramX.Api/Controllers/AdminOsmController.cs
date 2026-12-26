@@ -17,7 +17,7 @@ namespace ProgramX.Api.Controllers;
 [Route("api/admin/osm")]
 public sealed class AdminOsmController(
     ProgramXDbContext db, UserManager<Account> users, IConfiguration configuration,
-    OsmTokenEndpoint endpoint, IOsmTokenStore tokenStore, IOsmTokenClient tokenClient,
+    OsmTokenEndpoint endpoint, IOsmTokenStore tokenStore, IOsmTokenClient tokenClient, OsmCache cache,
     ILogger<AdminOsmController> logger) : ControllerBase
 {
     private const string CookieName = "__Secure-ProgramXOsm";
@@ -109,11 +109,13 @@ public sealed class AdminOsmController(
 
         try
         {
+            await cache.FlushAsync(cancellationToken);
             await tokenStore.ExecuteAsync(async _ =>
             {
                 var tokens = await endpoint.ExchangeAsync("authorization_code", code, cancellationToken);
                 return (tokens, true);
             }, cancellationToken);
+            await cache.FlushAsync(cancellationToken);
             logger.LogInformation("OSM authorization completed.");
             return Content("OSM authorization completed. You may return to ProgramX.", "text/plain");
         }
