@@ -742,7 +742,7 @@ describe('App', () => {
     const getDetail = vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
       activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30', endTime: '20:00', needsHelpers: true,
         badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }], durationDays: null },
-      description: '<p>Bring a coat.</p><p>Meet at 6.<br>Be ready.</p><p>[Outdoor fun] [ CAMP ] [camp] [More info](https://example.org/[section]) [Details](https://example.org/a(b))</p><script>unsafe()</script><img src="https://invalid.example/tracker">',
+      description: '<p>Bring a coat.</p><p>Meet at 6.<br>Be ready.</p><p>[Outdoor fun] [ CAMP ] [camp] [More info](https://example.org/[section]) [Details](https://example.org/a(b)) [Unsafe](javascript:alert(1)) ![Remote](https://invalid.example/photo.png)</p><script>unsafe()</script><img src="https://invalid.example/tracker">',
       kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
     });
     const router = TestBed.inject(Router);
@@ -795,11 +795,17 @@ describe('App', () => {
     expect(getDetail).toHaveBeenCalledWith('meeting', '10');
     expect(detail.querySelector('.activity-copy h1')?.textContent).toBe('Meeting');
     expect(detail.querySelector('.activity-copy h1 a')).toBeNull();
-    expect(detail.querySelector('.activity-description')?.textContent).toContain('Bring a coat.\nMeet at 6.\nBe ready.');
+    expect(detail.querySelector('.activity-description')?.textContent).toContain('Bring a coat.');
+    expect(detail.querySelector('.activity-description')?.textContent).toContain('Meet at 6.');
+    expect(detail.querySelector('.activity-description')?.textContent).toContain('Be ready.');
     expect(detail.querySelector('.activity-description')?.textContent).not.toContain('unsafe()');
     expect(detail.querySelector('.activity-description')?.textContent).not.toContain('[Outdoor fun]');
-    expect(detail.querySelector('.activity-description')?.textContent).toContain('[More info](https://example.org/[section])');
-    expect(detail.querySelector('.activity-description')?.textContent).toContain('[Details](https://example.org/a(b))');
+    const links = detail.querySelectorAll<HTMLAnchorElement>('.activity-description a');
+    expect(links[0].textContent).toBe('More info');
+    expect(links[0].getAttribute('href')).toBe('https://example.org/%5Bsection%5D');
+    expect(links[1].getAttribute('href')).toBe('https://example.org/a(b)');
+    expect(links[0].getAttribute('target')).toBeNull();
+    expect(links[2].getAttribute('href')).not.toMatch(/^javascript:/i);
     expect(detail.querySelectorAll('.activity-tags span')).toHaveLength(2);
     expect((detail.querySelector('.activity-tags span') as HTMLElement).style.color).toBe(tags[0].style.color);
     expect(detail.querySelector('.activity-description img')).toBeNull();

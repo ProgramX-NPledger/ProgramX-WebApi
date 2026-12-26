@@ -8,7 +8,7 @@ The card shows a dark-grey paperclip with "Downloadable files" when files are av
 
 ## Detail display
 
-The detail page reuses the dashboard card and displays the parent-facing description as text. Events can also show the maximum attendees, an assigned kit list, and a "How to book" card with the confirmation deadline and change settings. Missing attendance or booking information is identified as unavailable.
+The detail page reuses the dashboard card and displays the parent-facing description as sanitised Markdown. Links open in the current tab and images are not loaded. Bracketed text in links and code remains literal instead of becoming a tag. Events can also show the maximum attendees, an assigned kit list, and a "How to book" card with the confirmation deadline and change settings. Missing attendance or booking information is identified as unavailable.
 
 An enabled meeting or event has a **Participate at Home** card in the main column. It shows the introduction as text and lists the selected at-home activities. Each link opens `/scouts/upcoming/{type}/{id}/at-home/{activityId}` in ProgramX, where the title, description, resources and instructions are displayed as text. The page reloads the upcoming detail and only displays an activity selected for at-home use; it does not link to Parent Portal. Unavailable at-home content is reported with a retry.
 

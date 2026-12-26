@@ -51,7 +51,7 @@ You can also open the dashboard directly at `/?service=1stmarown-scouts`; this s
 
 ## Meetings and events
 
-Upcoming activities are ordered by date. A card can show the date, time, linked badges and whether helpers are needed. A multi-day event shows its duration when available. Text inside square brackets in a meeting or event description becomes a coloured tag on the dashboard and detail page, except when part of a Markdown-style link such as `[More info](https://example.org)`. For example, `[Outdoors] [Bring a coat]` produces two tags; the bracketed text is omitted from the displayed description. Tag colours are assigned consistently. If a description cannot be retrieved, the dashboard shows a warning and offers a retry.
+Upcoming activities are ordered by date. A card can show the date, time, linked badges and whether helpers are needed. A multi-day event shows its duration when available. Meeting and event descriptions support Markdown, including links, lists and code. Links open in the current tab; Markdown images are not loaded. Text inside square brackets becomes a coloured tag on the dashboard and detail page, except inside links or code. For example, `[Outdoors] [Bring a coat]` produces two tags; the bracketed text is omitted from the displayed description. Tag colours are assigned consistently. If a description cannot be retrieved, the dashboard shows a warning and offers a retry.
 
 Select the activity title or **More details** to open its details. Depending on the information available, the page can include a description, attendance limit, kit list and booking information. A **Downloadable files** indicator means files are available; **Participate at home** indicates at-home activities are enabled.
 

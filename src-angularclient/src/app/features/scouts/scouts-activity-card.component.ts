@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideHouse, LucidePaperclip } from '@lucide/angular';
 import type { UpcomingScoutsActivity } from '../../core/api-contract';
-import { plainText } from './plain-text';
+import { activityDescription } from './activity-description';
 
 @Component({
   selector: 'app-scouts-activity-card',
@@ -53,7 +53,11 @@ import { plainText } from './plain-text';
           }
         </div>
         @if (detail()) {
-          <div class="activity-description">{{ descriptionText() || 'No description available. Please use Parent Portal for further details.' }}@if (maximumAttendees() !== null) {
+          <div class="activity-description">@if (descriptionContent().html) {
+            <div class="activity-description-markdown" [innerHTML]="descriptionContent().html"></div>
+          } @else {
+            No description available. Please use Parent Portal for further details.
+          }@if (maximumAttendees() !== null) {
             <p class="attendance-limit"><strong>Maximum attendees: {{ maximumAttendees() }}</strong></p>
           } @else if (attendanceLimitUnavailable()) {
             <p class="attendance-limit" role="status">Attendance limit information is unavailable. Please use Parent Portal.</p>
@@ -84,7 +88,7 @@ import { plainText } from './plain-text';
     .activity-indicators { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:10px; color:#374151; font-size:13px; }
     .activity-files,.activity-at-home { display:flex; align-items:center; gap:6px; }
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
-    .activity-description { grid-column:1/-1; border-top:1px solid #d8dee9; padding-top:14px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
+    .activity-description { grid-column:1/-1; border-top:1px solid #d8dee9; padding-top:14px; overflow-wrap:anywhere; line-height:1.5; }
     .attendance-limit { margin:12px 0 0; }
     .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }
     .activity-help span { font-weight:400; }
@@ -100,19 +104,8 @@ export class ScoutsActivityCardComponent {
   readonly maximumAttendees = input<number | null>(null);
   readonly attendanceLimitUnavailable = input(false);
 
-  protected readonly descriptionContent = computed(() => {
-    const tags = new Map<string, string>();
-    const text = plainText(this.detail() ? this.description() : this.activity().description ?? null)
-      .replace(/\[[^\[\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)|\[([^\[\]\r\n]+)\]/g, (match, content: string | undefined) => {
-        if (content === undefined) return match;
-        const tag = content.trim();
-        if (!tag) return match;
-        if (!tags.has(tag.toLowerCase())) tags.set(tag.toLowerCase(), tag);
-        return '';
-      }).trim();
-    return { text, tags: [...tags.values()] };
-  });
-  protected readonly descriptionText = computed(() => this.descriptionContent().text);
+  protected readonly descriptionContent = computed(() =>
+    activityDescription(this.detail() ? this.description() : this.activity().description ?? null));
 
   protected tagColour(tag: string): string {
     const colours = ['#1d4ed8', '#047857', '#7e22ce', '#b45309', '#be123c', '#0e7490'];

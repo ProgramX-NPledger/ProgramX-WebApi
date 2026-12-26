@@ -47,6 +47,24 @@
   box-sizing: border-box;
 }
 
+.activity-description-markdown p { margin: 0 0 .75em; }
+.activity-description-markdown p:last-child { margin-bottom: 0; }
+.activity-description-markdown a { color: #1d4ed8; text-decoration: underline; }
+.activity-description-markdown ul, .activity-description-markdown ol { margin: .5em 0; padding-left: 1.5em; }
+.activity-description-markdown ul { list-style: disc; }
+.activity-description-markdown ol { list-style: decimal; }
+.activity-description-markdown h1, .activity-description-markdown h2, .activity-description-markdown h3,
+.activity-description-markdown h4, .activity-description-markdown h5, .activity-description-markdown h6 { font-weight: 700; margin: .75em 0 .35em; }
+.activity-description-markdown h1 { font-size: 1.5em; }
+.activity-description-markdown h2 { font-size: 1.3em; }
+.activity-description-markdown h3 { font-size: 1.15em; }
+.activity-description-markdown blockquote { border-left: 3px solid #94a3b8; margin: .75em 0; padding-left: 1em; }
+.activity-description-markdown pre { overflow-x: auto; white-space: pre; margin: .75em 0; }
+.activity-description-markdown code { font-family: monospace; }
+.activity-description-markdown hr { border: 0; border-top: 1px solid #cbd5e1; margin: .75em 0; }
+.activity-description-markdown table { border-collapse: collapse; }
+.activity-description-markdown th, .activity-description-markdown td { border: 1px solid #cbd5e1; padding: .25em .5em; }
+
 html,
 body {
   min-width: 320px;
