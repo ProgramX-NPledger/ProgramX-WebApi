@@ -7,6 +7,7 @@ import { api } from '../../core/api';
 import type { ScoutsSectionFile, UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
 import { apiBaseUrl, ApiRequestError } from '../../core/live-api';
 import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
+import { plainText } from './plain-text';
 
 @Component({
   selector: 'app-upcoming-activity-detail',
@@ -32,6 +33,25 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
             <app-scouts-activity-card [activity]="item.activity" [detail]="true" [hasFiles]="files().length > 0"
               [atHomeEnabled]="item.activity.atHomeEnabled === true" [description]="item.description"
               [maximumAttendees]="item.maximumAttendees" [attendanceLimitUnavailable]="item.attendanceLimitUnavailable" />
+            @if (item.activity.atHomeEnabled === true) {
+              <section class="at-home-card" aria-labelledby="at-home-heading">
+                <h2 id="at-home-heading">Participate at Home</h2>
+                @if (item.atHome; as home) {
+                  @if (home.introduction) { <p class="at-home-introduction">{{ plainText(home.introduction) }}</p> }
+                  <ul>
+                    @for (activity of home.activities; track activity.id) {
+                      <li><a [routerLink]="['/scouts/upcoming', item.activity.type, item.activity.id, 'at-home', activity.id]"
+                        [queryParams]="{ service: '1stmarown-scouts' }">{{ activity.title }}</a></li>
+                    } @empty {
+                      <li>No activities listed.</li>
+                    }
+                  </ul>
+                } @else {
+                  <p role="alert">At-home activities are unavailable. Please try again.</p>
+                  <button class="btn btn-sm" type="button" [disabled]="retryBlocked()" (click)="load()">Try again</button>
+                }
+              </section>
+            }
             @if (item.kitList; as kit) {
               <section class="kit-card" aria-labelledby="kit-heading">
                 <h2 id="kit-heading">Kit list</h2>
@@ -142,8 +162,11 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
     .back-link { color:var(--workspace-accent-text); text-decoration:underline; }
     .detail-grid { display:grid; grid-template-columns:minmax(0,70fr) minmax(0,30fr); gap:16px; align-items:start; }
     .detail-main,.detail-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
-    .share-card,.kit-card,.booking-card,.files-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
-    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2 { margin:0; font-size:17px; }
+    .share-card,.kit-card,.booking-card,.files-card,.at-home-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
+    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2 { margin:0; font-size:17px; }
+    .at-home-card p { margin:10px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .at-home-card ul { margin:10px 0 0; padding-left:20px; }
+    .at-home-card a { color:#315ca8; text-decoration:underline; }
     .files-card p { margin:10px 0; font-size:13px; }
     .files-card ul { margin:10px 0 0; padding:0; list-style:none; }
     .files-card li + li { margin-top:8px; }
@@ -179,6 +202,7 @@ import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
   `]
 })
 export class UpcomingActivityDetailComponent implements OnInit {
+  protected readonly plainText = plainText;
   protected formatBookingDate(date: string): string {
     return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
   }

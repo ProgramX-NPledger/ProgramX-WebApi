@@ -449,10 +449,41 @@ export class LiveApiClient implements ApiClient {
       }
       bookingSettings = { confirmationDeadline: deadline, confirmationDeadlineAvailable: available, allowChanges };
     }
+    let atHome: UpcomingScoutsActivityDetail['atHome'] = null;
+    const rawAtHome = value['atHome'];
+    const atHomeUnavailable = value['atHomeUnavailable'];
+    if (atHomeUnavailable !== undefined && typeof atHomeUnavailable !== 'boolean') {
+      throw new Error('Invalid at-home availability.');
+    }
+    if (rawAtHome !== undefined && rawAtHome !== null) {
+      if (activity.atHomeEnabled !== true || atHomeUnavailable === true) throw new Error('Invalid at-home details.');
+      const home = asRecord(rawAtHome, 'at-home details');
+      const introduction = home['introduction'];
+      if (introduction !== null && typeof introduction !== 'string') throw new Error('Invalid at-home introduction.');
+      const seen = new Set<string>();
+      const activities = asArray(home['activities'], 'at-home activities').map(entry => {
+        const item = asRecord(entry, 'at-home activity');
+        const id = asString(item['id'], 'at-home activity id');
+        const title = asString(item['title'], 'at-home activity title');
+        const description = item['description'];
+        const resources = item['resources'];
+        const instructions = item['instructions'];
+        if (!/^[0-9]{1,20}$/.test(id) || !title.trim() || seen.has(id) ||
+            (description !== null && typeof description !== 'string') ||
+            (resources !== null && typeof resources !== 'string') ||
+            (instructions !== null && typeof instructions !== 'string')) {
+          throw new Error('Invalid at-home activity.');
+        }
+        seen.add(id);
+        return { id, title, description, resources, instructions };
+      });
+      atHome = { introduction, activities };
+    }
     return {
       activity, description, kitList, kitListUnavailable: activity.type === 'event' && rawKitList === undefined,
       maximumAttendees: typeof maximumAttendees === 'number' ? maximumAttendees : null,
-      attendanceLimitUnavailable: oldResponse ? activity.type === 'event' : limitUnavailable === true, bookingSettings
+      attendanceLimitUnavailable: oldResponse ? activity.type === 'event' : limitUnavailable === true, bookingSettings,
+      atHome, atHomeUnavailable: atHomeUnavailable === true || (activity.atHomeEnabled === true && !atHome)
     };
   }
 

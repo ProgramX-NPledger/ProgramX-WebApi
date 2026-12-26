@@ -429,6 +429,66 @@ describe('App', () => {
     expect(portal?.getAttribute('rel')).toContain('noreferrer');
   });
 
+  it('shows selected at-home activities and opens their ProgramX detail page', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30',
+        endTime: '20:00', needsHelpers: null, badges: null, durationDays: null, atHomeEnabled: true },
+      description: 'Meeting notes', kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false,
+      bookingSettings: null, atHome: { introduction: '<p>Take part at home.</p><script>unsafe()</script>',
+        activities: [{ id: '201', title: 'Build a shelter', description: '<p>Description</p>',
+          resources: '<p>Resources</p>', instructions: '<p>Instructions</p><script>unsafe()</script>' }] }
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const card = root.querySelector('.detail-main .at-home-card');
+    expect(card?.querySelector('h2')?.textContent).toBe('Participate at Home');
+    expect(card?.textContent).toContain('Take part at home.');
+    expect(card?.textContent).not.toContain('unsafe()');
+    const link = card?.querySelector<HTMLAnchorElement>('a');
+    expect(link?.getAttribute('href')).toBe('/scouts/upcoming/meeting/10/at-home/201?service=1stmarown-scouts');
+    link!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('app-at-home-activity h1')?.textContent).toBe('Build a shelter');
+    expect(root.querySelector('app-at-home-activity')?.textContent).toContain('Description');
+    expect(root.querySelector('app-at-home-activity')?.textContent).toContain('Resources');
+    expect(root.querySelector('app-at-home-activity')?.textContent).toContain('Instructions');
+    expect(root.querySelector('app-at-home-activity')?.textContent).not.toContain('unsafe()');
+
+    await router.navigateByUrl('/scouts/upcoming/meeting/10/at-home/999?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('app-at-home-activity [role="alert"]')?.textContent)
+      .toContain('not available for participation at home');
+    expect(root.querySelector('app-at-home-activity')?.textContent).not.toContain('Build a shelter');
+  });
+
+  it('keeps the meeting visible when its at-home content is unavailable', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null, atHomeEnabled: true },
+      description: 'Meeting notes', kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false,
+      bookingSettings: null, atHome: null, atHomeUnavailable: true
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.activity-copy h1')?.textContent).toBe('Meeting');
+    expect(root.querySelector('.at-home-card [role="alert"]')?.textContent).toContain('unavailable');
+  });
+
   it('keeps activities visible and retries when file availability fails', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
@@ -950,6 +1010,31 @@ describe('App', () => {
       activity, description: null, kitList: { ...kitList, items: [{ ...kitList.items[0], quantity: 0 }] }
     }), { status: 200 }));
     await expect(client.getUpcomingScoutsActivity('event', '20')).rejects.toThrow('Invalid Scouts kit item.');
+  });
+
+  it('validates at-home details from the API', async () => {
+    const activity = {
+      id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', atHomeEnabled: true
+    };
+    const selected = { id: '201', title: 'Activity', description: null, resources: 'Resources', instructions: 'Instructions' };
+    const atHome = { introduction: 'Welcome', activities: [selected] };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ activity, description: null, atHome, atHomeUnavailable: false }), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect((await client.getUpcomingScoutsActivity('meeting', '10')).atHome).toEqual(atHome);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      activity, description: null, atHome: { ...atHome, activities: [selected, selected] }, atHomeUnavailable: false
+    }), { status: 200 }));
+    await expect(client.getUpcomingScoutsActivity('meeting', '10')).rejects.toThrow('Invalid at-home activity.');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      activity: { ...activity, atHomeEnabled: false }, description: null, atHome, atHomeUnavailable: false
+    }), { status: 200 }));
+    await expect(client.getUpcomingScoutsActivity('meeting', '10')).rejects.toThrow('Invalid at-home details.');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      activity, description: null, atHome: null, atHomeUnavailable: true
+    }), { status: 200 }));
+    expect((await client.getUpcomingScoutsActivity('meeting', '10')).atHomeUnavailable).toBe(true);
   });
 
   it('validates upcoming activity times and helper status from the API', async () => {

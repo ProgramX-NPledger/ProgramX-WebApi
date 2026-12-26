@@ -25,10 +25,17 @@ public sealed record UpcomingScoutsKitList(string Name, string? Instructions, IR
 /// <summary>Parent-facing confirmation deadline and change settings for an event.</summary>
 public sealed record UpcomingScoutsBookingSettings(DateOnly? ConfirmationDeadline, bool ConfirmationDeadlineAvailable, bool? AllowChanges);
 
+/// <summary>Parent-facing content for an activity selected for participation at home.</summary>
+public sealed record UpcomingScoutsAtHomeActivity(string Id, string Title, string? Description, string? Resources, string? Instructions);
+
+/// <summary>At-home introduction and selected activities.</summary>
+public sealed record UpcomingScoutsAtHome(string? Introduction, IReadOnlyList<UpcomingScoutsAtHomeActivity> Activities);
+
 /// <summary>An upcoming activity and its parent-facing event details.</summary>
 public sealed record UpcomingScoutsActivityDetail(
     UpcomingScoutsActivity Activity, string? Description, UpcomingScoutsKitList? KitList,
-    int? MaximumAttendees, bool AttendanceLimitUnavailable, UpcomingScoutsBookingSettings? BookingSettings);
+    int? MaximumAttendees, bool AttendanceLimitUnavailable, UpcomingScoutsBookingSettings? BookingSettings,
+    UpcomingScoutsAtHome? AtHome = null, bool AtHomeUnavailable = false);
 
 public interface IOsmUpcomingClient
 {
@@ -108,7 +115,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             if (selectedType is not null && selectedId is not null &&
                 results.TryGetValue((selectedType, selectedId), out var selected))
             {
-                var (description, kitListId, limit, includesLeaders, bookingSettings, atHomeEnabled) = await GetDetailFieldsAsync(selectedType, selectedId, section, selected.Term, token, cancellationToken);
+                var (description, kitListId, limit, includesLeaders, bookingSettings, atHomeEnabled, atHome, atHomeUnavailable) = await GetDetailFieldsAsync(selectedType, selectedId, section, selected.Term, token, cancellationToken);
                 selected.Activity = selected.Activity with { AtHomeEnabled = atHomeEnabled };
                 results[(selectedType, selectedId)] = selected;
                 var kitList = kitListId is null ? null : await GetKitListAsync(section, kitListId, token, cancellationToken);
@@ -124,7 +131,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                             ? (int)Math.Max(0L, (long)limit.Value - selected.Leaders!.Value - selected.YoungLeaders!.Value)
                             : limit;
                 }
-                detail = new UpcomingScoutsActivityDetail(selected.Activity, description, kitList, maximumAttendees, limitUnavailable, bookingSettings);
+                detail = new UpcomingScoutsActivityDetail(selected.Activity, description, kitList, maximumAttendees, limitUnavailable, bookingSettings, atHome, atHomeUnavailable);
             }
             if (includeEventBadges)
             {
@@ -277,7 +284,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
         }
     }
 
-    private async Task<(string? Description, string? KitListId, int? Limit, bool? IncludesLeaders, UpcomingScoutsBookingSettings? BookingSettings, bool? AtHomeEnabled)> GetDetailFieldsAsync(string type, string id, string section, string term, string token,
+    private async Task<(string? Description, string? KitListId, int? Limit, bool? IncludesLeaders, UpcomingScoutsBookingSettings? BookingSettings, bool? AtHomeEnabled, UpcomingScoutsAtHome? AtHome, bool AtHomeUnavailable)> GetDetailFieldsAsync(string type, string id, string section, string term, string token,
         CancellationToken cancellationToken)
     {
         JsonElement record;
@@ -338,11 +345,104 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             }
             bookingSettings = new UpcomingScoutsBookingSettings(deadline, deadlineAvailable, OptionalBoolean(record, "allowchanges"));
         }
+        var atHomeEnabled = type == "meeting" ? NestedBoolean(record, "config", "programmes_at_home", "enabled")
+            : NestedBoolean(root, "data", "at_home", "enabled");
+        UpcomingScoutsAtHome? atHome = null;
+        var atHomeUnavailable = false;
+        if (atHomeEnabled == true)
+        {
+            try
+            {
+                atHome = await GetAtHomeAsync(record, type, section, token, cancellationToken);
+            }
+            catch (OsmTokenException exception)
+            {
+                logger.LogWarning("OSM at-home activities are unavailable. Status: {StatusCode}", exception.StatusCode);
+                atHomeUnavailable = true;
+            }
+        }
         return (description, kitListId, type == "event" ? Count(record, "attendancelimit") : null,
             type == "event" ? OptionalBoolean(record, "limitincludesleaders") : null, bookingSettings,
-            type == "meeting" ? NestedBoolean(record, "config", "programmes_at_home", "enabled")
-                : NestedBoolean(root, "data", "at_home", "enabled"));
+            atHomeEnabled, atHome, atHomeUnavailable);
     }
+
+    private async Task<UpcomingScoutsAtHome> GetAtHomeAsync(JsonElement record, string type, string section, string token,
+        CancellationToken cancellationToken)
+    {
+        if (!record.TryGetProperty(type == "meeting" ? "config" : "extra", out var container) ||
+            container.ValueKind != JsonValueKind.Object ||
+            !container.TryGetProperty(type == "meeting" ? "programmes_at_home" : "at_home", out var settings) ||
+            settings.ValueKind != JsonValueKind.Object)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        var introduction = OptionalText(settings, "introduction", 100_000);
+        if (!record.TryGetProperty("activities", out var activities) || activities.ValueKind != JsonValueKind.Array)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        HashSet<string>? selected = null;
+        if (type == "event")
+        {
+            if (!settings.TryGetProperty("activities", out var selectedItems) || selectedItems.ValueKind != JsonValueKind.Array)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            selected = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var value in selectedItems.EnumerateArray())
+            {
+                var uniqueId = NumericId(value);
+                if (!selected.Add(uniqueId))
+                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            }
+        }
+        var result = new List<UpcomingScoutsAtHomeActivity>();
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var activity in activities.EnumerateArray())
+        {
+            if (activity.ValueKind != JsonValueKind.Object)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            var uniqueId = NumericId(activity, "activity_unique_id");
+            if (type == "meeting")
+            {
+                var enabled = OptionalBoolean(activity, "programmes_at_home");
+                if (enabled is null) throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                if (!enabled.Value) continue;
+            }
+            else if (!selected!.Contains(uniqueId))
+                continue;
+            if (!found.Add(uniqueId))
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            var activityId = NumericId(activity, type == "meeting" ? "activityid" : "activity_id");
+            using var document = await GetAsync("ext/programme/activities/", new()
+            {
+                ["action"] = "getActivity", ["id"] = activityId, ["version"] = "0", ["section"] = "scouts",
+                ["sectionid"] = section, ["activity_unique_id"] = uniqueId
+            }, token, "at_home_activity", cancellationToken);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("details", out var details) ||
+                details.ValueKind != JsonValueKind.Object || NumericId(details, "id") != uniqueId ||
+                NumericId(details, "activityid") != activityId)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            result.Add(new UpcomingScoutsAtHomeActivity(uniqueId, Required(details, "title"),
+                OptionalText(details, "description", 100_000), OptionalText(details, "resources", 100_000),
+                OptionalText(details, "instructions", 100_000)));
+        }
+        if (selected is not null && !selected.SetEquals(found))
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        return new UpcomingScoutsAtHome(introduction, result);
+    }
+
+    private static string NumericId(JsonElement value)
+    {
+        var id = value.ValueKind switch
+        {
+            JsonValueKind.Number => value.GetRawText(),
+            JsonValueKind.String => value.GetString(),
+            _ => null
+        };
+        if (string.IsNullOrEmpty(id) || id.Length > 20 || !id.All(char.IsAsciiDigit) || id.All(c => c == '0'))
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        return id;
+    }
+
+    private static string NumericId(JsonElement value, string field) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(field, out var property)
+            ? NumericId(property) : throw new OsmTokenException(StatusCodes.Status502BadGateway);
 
     private async Task<UpcomingScoutsKitList> GetKitListAsync(string section, string kitListId, string token,
         CancellationToken cancellationToken)

@@ -120,6 +120,21 @@ export interface UpcomingScoutsActivityDetail {
   maximumAttendees: number | null;
   attendanceLimitUnavailable: boolean;
   bookingSettings: UpcomingScoutsBookingSettings | null;
+  atHome?: UpcomingScoutsAtHome | null;
+  atHomeUnavailable?: boolean;
+}
+
+export interface UpcomingScoutsAtHome {
+  introduction: string | null;
+  activities: UpcomingScoutsAtHomeActivity[];
+}
+
+export interface UpcomingScoutsAtHomeActivity {
+  id: string;
+  title: string;
+  description: string | null;
+  resources: string | null;
+  instructions: string | null;
 }
 
 export interface UpcomingScoutsBookingSettings {
