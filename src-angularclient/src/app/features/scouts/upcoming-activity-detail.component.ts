@@ -8,10 +8,11 @@ import type { ScoutsSectionFile, UpcomingScoutsActivityDetail, UpcomingScoutsKit
 import { ApiRequestError } from '../../core/live-api';
 import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 import { plainText } from './plain-text';
+import { ScoutsLoadingComponent } from './scouts-loading.component';
 
 @Component({
   selector: 'app-upcoming-activity-detail',
-  imports: [RouterLink, ScoutsActivityCardComponent, LucideExternalLink, LucideFileText],
+  imports: [RouterLink, ScoutsActivityCardComponent, ScoutsLoadingComponent, LucideExternalLink, LucideFileText],
   template: `
     <div class="detail-page">
       <header class="detail-heading">
@@ -21,7 +22,7 @@ import { plainText } from './plain-text';
         </a>
       </header>
       @if (state() === 'loading') {
-        <div class="detail-loading" role="status"><span class="loading loading-spinner loading-md"></span> Loading activity…</div>
+        <div class="detail-loading"><app-scouts-loading label="Loading activity" /></div>
       } @else if (state() === 'error') {
         <div class="detail-error alert alert-error" role="alert">
           <div><strong>Activity unavailable</strong><p>{{ error() }}</p></div>
@@ -100,7 +101,7 @@ import { plainText } from './plain-text';
             <section class="files-card" aria-labelledby="activity-files-heading">
               <h2 id="activity-files-heading">Files</h2>
               @if (filesState() === 'loading') {
-                <p role="status">Loading files…</p>
+                <app-scouts-loading size="sm" label="Loading files" />
               } @else if (filesState() === 'error') {
                 <p role="alert">Files are unavailable. Please try again or use Parent Portal.</p>
                 <button class="btn btn-sm" type="button" (click)="loadFiles()">Try again</button>

@@ -3,17 +3,18 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LucideArrowLeft, LucideDownload, LucideLink, LucideRefreshCw } from '@lucide/angular';
 import { api } from '../../core/api';
 import type { ScoutsActivity } from '../../core/api-contract';
+import { ScoutsLoadingComponent } from './scouts-loading.component';
 
 @Component({
   selector: 'app-scouts-activity-detail',
-  imports: [RouterLink, LucideArrowLeft, LucideDownload, LucideLink, LucideRefreshCw],
+  imports: [RouterLink, LucideArrowLeft, LucideDownload, LucideLink, LucideRefreshCw, ScoutsLoadingComponent],
   template: `
     <div class="activity-detail-page">
       <a class="btn btn-ghost btn-sm" [routerLink]="['/']" [queryParams]="{ service: '1stmarown-scouts' }">
         <svg lucideArrowLeft [size]="15" aria-hidden="true"></svg> Back to programme
       </a>
       @if (state() === 'loading') {
-        <div class="activity-detail-loading" role="status" aria-label="Loading activity"><span class="loading loading-spinner loading-lg"></span><span>Loading activity…</span></div>
+        <div class="activity-detail-loading"><app-scouts-loading size="lg" label="Loading activity" /></div>
       } @else if (state() === 'error') {
         <div class="alert alert-error mt-4" role="alert"><div><strong>Activity unavailable</strong><p>{{ error() }}</p></div><button class="btn btn-sm" type="button" (click)="load()"><svg lucideRefreshCw [size]="15"></svg>Try again</button></div>
       } @else if (activity(); as item) {
