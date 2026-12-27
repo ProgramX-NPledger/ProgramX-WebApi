@@ -7,12 +7,13 @@ import type { ActivityExtraKind, UpcomingScoutsActivity, ScoutsRssPost, ScoutsSe
 import { ApiRequestError } from '../../core/live-api';
 import { StatusIndicatorComponent } from '../../shared/status-indicator.component';
 import { ScoutsActivityCardComponent, type ActivityExtraState } from './scouts-activity-card.component';
+import { ScoutsLoadingComponent } from './scouts-loading.component';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
 @Component({
   selector: 'app-scouts-dashboard',
-  imports: [ScoutsActivityCardComponent, LucideExternalLink, StatusIndicatorComponent],
+  imports: [ScoutsActivityCardComponent, ScoutsLoadingComponent, LucideExternalLink, StatusIndicatorComponent],
   template: `
     <div class="scouts-page">
       <header class="scouts-heading">
@@ -29,7 +30,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <section aria-labelledby="activities-heading">
           <div class="scouts-section-heading"><h2 id="activities-heading">Activities</h2></div>
           @if (activitiesState() === 'loading') {
-            <div class="scouts-loading" role="status" aria-label="Loading activities"><span class="loading loading-spinner loading-md"></span><span>Loading activities…</span></div>
+            <div class="scouts-loading"><app-scouts-loading label="Loading activities" /></div>
           } @else if (activitiesState() === 'empty') {
             <div class="scouts-result"><strong>No upcoming activities</strong><p>There are no meetings or events to show right now.</p></div>
           } @else if (activitiesState() === 'data') {
@@ -47,7 +48,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <aside class="scouts-rss" aria-labelledby="rss-heading">
           <div class="scouts-section-heading"><h2 id="rss-heading">Recent posts</h2></div>
           @if (rssState() === 'loading') {
-            <div class="scouts-loading" role="status" aria-label="Loading RSS posts"><span class="loading loading-spinner loading-sm"></span><span>Loading posts…</span></div>
+            <div class="scouts-loading"><app-scouts-loading size="sm" label="Loading RSS posts" /></div>
           } @else if (rssState() === 'empty') {
             <div class="scouts-result"><strong>No recent posts</strong></div>
           } @else if (rssState() === 'data') {
@@ -66,7 +67,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <aside class="scouts-files" aria-labelledby="files-heading">
           <div class="scouts-section-heading"><h2 id="files-heading">Files</h2></div>
           @if (filesState() === 'loading') {
-            <div class="scouts-loading" role="status"><span class="loading loading-spinner loading-sm"></span><span>Loading files…</span></div>
+            <div class="scouts-loading"><app-scouts-loading size="sm" label="Loading files" /></div>
           } @else if (filesState() === 'empty') {
             <div class="scouts-result"><strong>No files available</strong></div>
           } @else if (filesState() === 'data') {

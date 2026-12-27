@@ -4,16 +4,17 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { api } from '../../core/api';
 import type { UpcomingScoutsAtHomeActivity } from '../../core/api-contract';
 import { plainText } from './plain-text';
+import { ScoutsLoadingComponent } from './scouts-loading.component';
 
 @Component({
   selector: 'app-at-home-activity',
-  imports: [RouterLink],
+  imports: [RouterLink, ScoutsLoadingComponent],
   template: `
     <div class="page">
       <a class="back-link" [routerLink]="['/scouts/upcoming', type(), parentId()]"
         [queryParams]="{ service: '1stmarown-scouts' }">← Back to meeting or event</a>
       @if (state() === 'loading') {
-        <p role="status">Loading activity…</p>
+        <app-scouts-loading label="Loading activity" />
       } @else if (state() === 'error') {
         <section class="card" role="alert">
           <h1>Activity unavailable</h1>
