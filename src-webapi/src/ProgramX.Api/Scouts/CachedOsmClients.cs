@@ -17,6 +17,7 @@ public sealed class CachedOsmUpcomingClient(OsmUpcomingClient live, OsmCache cac
 
     public async Task<UpcomingActivityExtra?> GetDashboardExtraAsync(string type, string id, string kind, CancellationToken cancellationToken)
     {
+        using var cacheReads = cache.BeginReadScope();
         var item = (await GetDashboardSummaryAsync(cancellationToken)).FirstOrDefault(x => x.Activity.Type == type && x.Activity.Id == id);
         if (item is null)
             return null;

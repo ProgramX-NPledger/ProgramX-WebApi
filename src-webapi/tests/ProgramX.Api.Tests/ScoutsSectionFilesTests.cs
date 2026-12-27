@@ -6,10 +6,12 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 using ProgramX.Api.Osm;
 using ProgramX.Api.Scouts;
 using ProgramX.Contract;
+using ProgramX.Data;
 
 namespace ProgramX.Api.Tests;
 
@@ -35,7 +37,10 @@ public sealed class ScoutsSectionFilesTests
         var correlation = Guid.NewGuid().ToString();
         controller.Request.Headers["X-Correlation-ID"] = correlation;
 
-        var result = (ObjectResult)await controller.GetDashboardExtra("meeting", "10", "description", CancellationToken.None);
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        var cache = new OsmCache(db, TimeProvider.System, NullLogger<OsmCache>.Instance);
+        var result = (ObjectResult)await controller.GetDashboardExtra("meeting", "10", "description", cache, CancellationToken.None);
         Assert.That(result.StatusCode, Is.EqualTo(502));
         var envelope = (ErrorEnvelope)result.Value!;
         Assert.That(((Dictionary<string, string>)envelope.Error.Details!)["correlationId"], Is.EqualTo(correlation));

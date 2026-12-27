@@ -25,6 +25,7 @@ public sealed class ScoutsDashboardExtrasController(
         Response.Headers.CacheControl = "no-store";
         var correlationId = Guid.TryParse(Request.Headers["X-Correlation-ID"].FirstOrDefault(), out var parsed)
             ? parsed.ToString() : HttpContext.TraceIdentifier;
+        using var cacheReads = cache.BeginReadScope();
         IReadOnlyList<UpcomingSummaryItem> summary;
         try
         {
@@ -49,7 +50,7 @@ public sealed class ScoutsDashboardExtrasController(
                 ? $"{section}:files:{item.Activity.Type}:{item.Activity.Id}"
                 : $"{section}:dashboard-extra:{item.Activity.Type}:{item.Activity.Id}:{item.Term}:{kind}")))
             .ToArray();
-        var cached = await cache.GetFreshEntriesAsync(jobs.Select(job => job.Key).ToArray(), cancellationToken);
+        var cached = await cache.GetReadSnapshotAsync(jobs.Select(job => job.Key).ToArray(), cancellationToken);
         Response.ContentType = "application/x-ndjson";
         Response.Headers["X-Accel-Buffering"] = "no";
         await Response.StartAsync(cancellationToken);
@@ -73,7 +74,7 @@ public sealed class ScoutsDashboardExtrasController(
             var job = jobs[index];
             try
             {
-                if (cached.TryGetValue(job.Key, out var json))
+                if (cache.TryGetFreshJson(cached, job.Key, out var json))
                 {
                     var extra = job.Kind == "files"
                         ? JsonSerializer.Deserialize<IReadOnlyList<ScoutsSectionFile>>(json) is { } files
@@ -107,7 +108,7 @@ public sealed class ScoutsDashboardExtrasController(
                         var files = scope.ServiceProvider.GetRequiredService<OsmSectionFilesClient>();
                         var list = await scopedCache.GetOrLoadAsync(job.Key,
                             token => files.GetActivityFilesAsync(job.Item.Activity.Type, job.Item.Activity.Id, token),
-                            _ => true, ct);
+                            _ => true, ct, cached);
                         extra = new UpcomingActivityExtra(HasFiles: list.Count > 0);
                     }
                     else
@@ -115,7 +116,7 @@ public sealed class ScoutsDashboardExtrasController(
                         var live = scope.ServiceProvider.GetRequiredService<OsmUpcomingClient>();
                         extra = await scopedCache.GetOrLoadAsync(job.Key,
                             token => live.GetDashboardExtraAsync(job.Item.Activity.Type, job.Item.Activity.Id, job.Item.Term, job.Kind, token),
-                            _ => true, ct);
+                            _ => true, ct, cached);
                     }
                     await WriteResultAsync(Result(job, extra, null), ct);
                 }

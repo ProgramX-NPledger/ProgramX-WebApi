@@ -13,33 +13,72 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
 {
     private static readonly TimeSpan Freshness = TimeSpan.FromHours(1);
     private static readonly TimeSpan MaximumAge = TimeSpan.FromDays(7);
+    private int readScopeDepth;
+    private Guid? readScopeGeneration;
 
-    public async Task<IReadOnlyDictionary<string, string>> GetFreshEntriesAsync(
+    public sealed class ReadSnapshot
+    {
+        internal ReadSnapshot(Guid generation, IReadOnlySet<string> keys, IReadOnlyDictionary<string, OsmCacheEntry> entries)
+        {
+            Generation = generation;
+            Keys = keys;
+            Entries = entries;
+        }
+
+        internal Guid Generation { get; }
+        internal IReadOnlySet<string> Keys { get; }
+        internal IReadOnlyDictionary<string, OsmCacheEntry> Entries { get; }
+    }
+
+    /// <summary>Reuses the generation for sequential cache reads within one request.</summary>
+    public IDisposable BeginReadScope()
+    {
+        readScopeDepth++;
+        return new CacheReadScope(this);
+    }
+
+    public async Task<ReadSnapshot?> GetReadSnapshotAsync(
         IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
         var hashes = keys.Distinct().ToDictionary(key => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key))), key => key);
         if (hashes.Count == 0)
-            return new Dictionary<string, string>();
+            return null;
         try
         {
-            var generation = await CurrentGenerationAsync(cancellationToken);
-            var now = clock.GetUtcNow();
+            var generation = await ReadGenerationAsync(cancellationToken);
             var hashKeys = hashes.Keys.ToArray();
+            var now = clock.GetUtcNow();
             var entries = await db.OsmCacheEntries.AsNoTracking()
                 .Where(entry => entry.Generation == generation && hashKeys.Contains(entry.Key)
-                    && entry.StoredAt <= now && entry.StoredAt > now - Freshness)
+                    && entry.StoredAt <= now && entry.StoredAt > now - MaximumAge)
                 .ToArrayAsync(cancellationToken);
-            return entries.ToDictionary(entry => hashes[entry.Key], entry => entry.Json);
+            return new ReadSnapshot(generation, hashes.Values.ToHashSet(),
+                entries.ToDictionary(entry => hashes[entry.Key]));
         }
         catch (Exception exception) when (IsCacheFailure(exception))
         {
-            logger.LogWarning("OSM cache batch read failed; requesting live data.");
-            return new Dictionary<string, string>();
+            logger.LogWarning("OSM cache batch read failed; falling back to individual cache reads.");
+            return null;
         }
     }
 
+    public bool TryGetFreshJson(ReadSnapshot? snapshot, string key, out string json)
+    {
+        if (snapshot is not null && snapshot.Entries.TryGetValue(key, out var entry))
+        {
+            var age = clock.GetUtcNow() - entry.StoredAt;
+            if (age >= TimeSpan.Zero && age < Freshness)
+            {
+                json = entry.Json;
+                return true;
+            }
+        }
+        json = string.Empty;
+        return false;
+    }
+
     public async Task<T> GetOrLoadAsync<T>(string key, Func<CancellationToken, Task<T>> load,
-        Func<T, bool> cacheable, CancellationToken cancellationToken)
+        Func<T, bool> cacheable, CancellationToken cancellationToken, ReadSnapshot? snapshot = null)
     {
         var cacheKey = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
         Guid? generation = null;
@@ -47,9 +86,17 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
         T? cached = default;
         try
         {
-            generation = await CurrentGenerationAsync(cancellationToken);
-            entry = await db.OsmCacheEntries.AsNoTracking().SingleOrDefaultAsync(
-                item => item.Key == cacheKey && item.Generation == generation, cancellationToken);
+            if (snapshot is not null && snapshot.Keys.Contains(key))
+            {
+                generation = snapshot.Generation;
+                snapshot.Entries.TryGetValue(key, out entry);
+            }
+            else
+            {
+                generation = await ReadGenerationAsync(cancellationToken);
+                entry = await db.OsmCacheEntries.AsNoTracking().SingleOrDefaultAsync(
+                    item => item.Key == cacheKey && item.Generation == generation, cancellationToken);
+            }
             if (entry is not null)
             {
                 try
@@ -136,6 +183,7 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
             await db.SaveChangesAsync(cancellationToken);
             db.OsmCacheGenerations.Add(new OsmCacheGeneration { Id = 1, Token = Guid.NewGuid() });
             await db.SaveChangesAsync(cancellationToken);
+            readScopeGeneration = null;
             return;
         }
 
@@ -151,6 +199,7 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         });
+        readScopeGeneration = null;
     }
 
     public async Task DeleteExpiredAsync(CancellationToken cancellationToken)
@@ -172,8 +221,31 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
         return generation ?? throw new OsmCacheUnavailableException();
     }
 
+    private async Task<Guid> ReadGenerationAsync(CancellationToken cancellationToken)
+    {
+        if (readScopeDepth > 0 && readScopeGeneration is { } generation)
+            return generation;
+        var current = await CurrentGenerationAsync(cancellationToken);
+        if (readScopeDepth > 0)
+            readScopeGeneration = current;
+        return current;
+    }
+
     private static bool IsCacheFailure(Exception exception) =>
         exception is DbException or DbUpdateException or TimeoutException or RetryLimitExceededException or OsmCacheUnavailableException;
 
     private sealed class OsmCacheUnavailableException : Exception;
+
+    private sealed class CacheReadScope(OsmCache cache) : IDisposable
+    {
+        private bool disposed;
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            if (--cache.readScopeDepth == 0)
+                cache.readScopeGeneration = null;
+        }
+    }
 }
