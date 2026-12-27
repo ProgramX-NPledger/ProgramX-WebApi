@@ -3,7 +3,8 @@ import { signal } from '@angular/core';
 const messages = [
   'Please stand by, just warming up the servers ...',
   "It's slower than we'd like, but we're getting there ...",
-  'Fast servers are expensive, and so are rubber bands, apparently ...'
+  'Fast servers are expensive, and so are rubber bands, apparently ...',
+  'Finding how deep the rabbit-hole goes ...'
 ];
 const lastMessageKey = 'programx.lastSlowLoadingMessage';
 
