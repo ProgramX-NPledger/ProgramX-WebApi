@@ -216,6 +216,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     const panel = (fixture.nativeElement as HTMLElement).querySelector('.github-panel');
+    expect(panel?.querySelector('#github-heading .github-icon')?.getAttribute('aria-hidden')).toBe('true');
     const workflow = panel?.querySelector('section[aria-labelledby="github-workflow-heading"]');
     const deployment = panel?.querySelector('section[aria-labelledby="github-deployment-heading"]');
     expect(workflow?.textContent).toContain('bbbbbbbbbbbb');

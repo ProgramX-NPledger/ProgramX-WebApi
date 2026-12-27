@@ -11,7 +11,7 @@ import { StatusIndicatorComponent } from '../../shared/status-indicator.componen
   template: `
     <section class="github-panel card" aria-labelledby="github-heading">
       <div class="panel-heading">
-        <h2 id="github-heading">GitHub status</h2>
+        <h2 id="github-heading"><span class="github-icon" aria-hidden="true"></span>GitHub status</h2>
         <button class="btn btn-ghost btn-sm" type="button" [disabled]="loading()" (click)="refresh()">
           <svg lucideRefreshCw [size]="15" aria-hidden="true"></svg> Refresh
         </button>
@@ -69,7 +69,8 @@ import { StatusIndicatorComponent } from '../../shared/status-indicator.componen
   styles: [`
     .github-panel { margin-top:20px; padding:16px 18px; border:1px solid #d8dee9; background:var(--color-base-100); }
     .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    h2 { margin:0; font-size:17px; }
+    h2 { display:flex; align-items:center; gap:8px; margin:0; font-size:17px; }
+    .github-icon { width:20px; height:20px; flex:none; background-color:currentColor; mask:url('/github-mark.svg') center / contain no-repeat; }
     .github-groups { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap:14px; margin-top:14px; }
     .github-group { min-width:0; border:1px solid var(--color-base-300); border-radius:8px; padding:14px; }
     h3 { margin:0; font-size:16px; font-weight:700; }
