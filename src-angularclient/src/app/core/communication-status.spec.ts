@@ -34,7 +34,7 @@ describe('communication status', () => {
 
   it('keeps one message until all overlapping requests finish', async () => {
     const status = new CommunicationStatus();
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    vi.spyOn(Math, 'random').mockReturnValue(0.25);
     const first = status.start();
     await vi.advanceTimersByTimeAsync(3000);
     const second = status.start();
@@ -49,6 +49,16 @@ describe('communication status', () => {
     second();
     await vi.advanceTimersByTimeAsync(0);
     expect(status.visible()).toBe(false);
+  });
+
+  it('can select the rabbit-hole message', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const status = new CommunicationStatus();
+    const stop = status.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(status.message()).toBe('Finding how deep the rabbit-hole goes ...');
+    stop();
+    await vi.advanceTimersByTimeAsync(0);
   });
 
   it('avoids repeating a message, including after a page reload', async () => {
