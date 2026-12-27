@@ -14,6 +14,10 @@ GET {{baseUrl}}/api/scouts/upcoming
 ### Retrieve the lightweight dashboard list
 GET {{baseUrl}}/api/scouts/dashboard
 
+### Stream dashboard details as newline-delimited JSON; failed items include a correlation ID
+GET {{baseUrl}}/api/scouts/dashboard/extras
+Accept: application/x-ndjson
+
 ### Retrieve individual dashboard details for an upcoming meeting
 GET {{baseUrl}}/api/scouts/dashboard/meeting/10/description
 

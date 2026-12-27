@@ -182,6 +182,16 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+    options.AddPolicy("scouts-dashboard-batch", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.RequestServices.GetRequiredService<ClientIpFingerprint>().Get(context) ?? "unverified",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 6,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
     options.AddPolicy("page-visits", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.RequestServices.GetRequiredService<ClientIpFingerprint>().Get(context) ?? "unverified",

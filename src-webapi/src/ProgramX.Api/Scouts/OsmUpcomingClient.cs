@@ -48,6 +48,7 @@ public sealed record UpcomingScoutsActivityDetail(
 public interface IOsmUpcomingClient
 {
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetDashboardAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<UpcomingSummaryItem>> GetDashboardSummaryAsync(CancellationToken cancellationToken);
     Task<UpcomingActivityExtra?> GetDashboardExtraAsync(string type, string id, string kind, CancellationToken cancellationToken);
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingForFilesAsync(CancellationToken cancellationToken);

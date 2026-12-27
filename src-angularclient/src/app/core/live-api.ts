@@ -5,6 +5,7 @@ import type {
   ActivityExtraKind,
   ApiClient,
   CreateAccountRequest,
+  DashboardActivityExtra,
   HealthResponse,
   HomeResponse,
   ServiceAudience,
@@ -26,6 +27,22 @@ import type {
 const configuredApiOrigin = (globalThis as { programxApiOrigin?: string }).programxApiOrigin ?? '';
 export const apiBaseUrl = `${configuredApiOrigin.replace(/\/+$/, '')}/api`;
 const accessTokenStorageKey = 'programx.accessToken';
+
+function parseDashboardActivityExtra(input: unknown, kind: ActivityExtraKind): ActivityExtra {
+  const value = asRecord(input, 'activity information');
+  const description = value['description'] == null ? null : asString(value['description'], 'activity description');
+  const enabled = value['enabled'] == null ? null : asBoolean(value['enabled'], 'at-home status');
+  const hasFiles = value['hasFiles'] == null ? null : asBoolean(value['hasFiles'], 'files status');
+  const badges = value['badges'] == null ? null : parseActivityBadges(value['badges']);
+  const readTime = (time: unknown): string | null => {
+    if (time == null) return null;
+    if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('Invalid activity time.');
+    return time;
+  };
+  if ((kind === 'at-home' && enabled === null) || (kind === 'files' && hasFiles === null) ||
+      (kind === 'badges' && badges === null)) throw new Error('Incomplete activity information.');
+  return { description, enabled, hasFiles, badges, startTime: readTime(value['startTime']), endTime: readTime(value['endTime']) };
+}
 
 interface AccountDto {
   id: string;
@@ -419,23 +436,61 @@ export class LiveApiClient implements ApiClient {
     }
   }
 
+  async listDashboardActivityExtras(onItem: (item: DashboardActivityExtra) => void, signal?: AbortSignal): Promise<void> {
+    const correlationId = crypto.randomUUID();
+    try {
+      const response = await this.requestResponse('/scouts/dashboard/extras',
+        { headers: { 'X-Correlation-ID': correlationId, Accept: 'application/x-ndjson' }, signal });
+      if (!response.body) throw new Error('Missing activity information stream.');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      const processLine = (line: string): void => {
+        const value = asRecord(JSON.parse(line), 'activity information');
+        const type = value['type'];
+        const id = value['id'];
+        const kind = value['kind'];
+        const reference = value['correlationId'];
+        if ((type !== 'meeting' && type !== 'event') || typeof id !== 'string' || !/^\d{1,20}$/.test(id) ||
+            (kind !== 'description' && kind !== 'at-home' && kind !== 'files' && kind !== 'badges') ||
+            (kind === 'badges' && type !== 'event') || (reference != null && typeof reference !== 'string'))
+          throw new Error('Invalid activity information.');
+        onItem({
+          type, id, kind,
+          extra: value['extra'] == null ? null : parseDashboardActivityExtra(value['extra'], kind),
+          correlationId: reference ?? null
+        });
+      };
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          buffer += decoder.decode(value, { stream: !done });
+          let newline: number;
+          while ((newline = buffer.indexOf('\n')) !== -1) {
+            const line = buffer.slice(0, newline);
+            buffer = buffer.slice(newline + 1);
+            if (line.trim()) processLine(line);
+          }
+          if (done) break;
+        }
+        if (buffer.trim()) throw new Error('Incomplete activity information stream.');
+      } finally {
+        await reader.cancel();
+      }
+    } catch (error) {
+      if (error instanceof ApiRequestError)
+        throw new ApiRequestError(error.message, error.status, error.retryAfter, error.correlationId ?? correlationId);
+      if (signal?.aborted) throw error;
+      console.error('Activity information batch request failed.', { correlationId });
+      throw new ApiRequestError('Activity information is unavailable.', 0, undefined, correlationId);
+    }
+  }
+
   async getDashboardActivityExtra(type: 'meeting' | 'event', id: string, kind: ActivityExtraKind): Promise<ActivityExtra> {
     const correlationId = crypto.randomUUID();
     try {
-      const value = asRecord(await this.request(`/scouts/dashboard/${type}/${encodeURIComponent(id)}/${kind}`,
-        { headers: { 'X-Correlation-ID': correlationId } }), 'activity information');
-      const description = value['description'] == null ? null : asString(value['description'], 'activity description');
-      const enabled = value['enabled'] == null ? null : asBoolean(value['enabled'], 'at-home status');
-      const hasFiles = value['hasFiles'] == null ? null : asBoolean(value['hasFiles'], 'files status');
-      const badges = value['badges'] == null ? null : parseActivityBadges(value['badges']);
-      const readTime = (time: unknown): string | null => {
-        if (time == null) return null;
-        if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('Invalid activity time.');
-        return time;
-      };
-      if ((kind === 'at-home' && enabled === null) || (kind === 'files' && hasFiles === null) ||
-          (kind === 'badges' && badges === null)) throw new Error('Incomplete activity information.');
-      return { description, enabled, hasFiles, badges, startTime: readTime(value['startTime']), endTime: readTime(value['endTime']) };
+      return parseDashboardActivityExtra(await this.request(`/scouts/dashboard/${type}/${encodeURIComponent(id)}/${kind}`,
+        { headers: { 'X-Correlation-ID': correlationId } }), kind);
     } catch (error) {
       if (error instanceof ApiRequestError)
         throw new ApiRequestError(error.message, error.status, error.retryAfter, error.correlationId ?? correlationId);
@@ -640,8 +695,14 @@ export class LiveApiClient implements ApiClient {
   }
 
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {
+    const response = await this.requestResponse(path, init);
+    if (response.status === 204) return undefined;
+    return await response.json();
+  }
+
+  private async requestResponse(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
-    headers.set('Accept', 'application/json');
+    if (!headers.has('Accept')) headers.set('Accept', 'application/json');
     if (init.body !== undefined) {
       headers.set('Content-Type', 'application/json');
     }
@@ -672,10 +733,7 @@ export class LiveApiClient implements ApiClient {
       throw new ApiRequestError(message, response.status, response.headers.get('Retry-After') ?? undefined, correlationId);
     }
 
-    if (response.status === 204) {
-      return undefined;
-    }
-    return await response.json();
+    return response;
   }
 
   private getAccessToken(): string | null {
