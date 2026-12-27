@@ -72,6 +72,7 @@ export interface ApiClient {
   startOsmAuthorization(): Promise<string>;
   flushOsmCache(): Promise<void>;
   listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]>;
+  listDashboardActivityExtras(onItem: (item: DashboardActivityExtra) => void, signal?: AbortSignal): Promise<void>;
   getDashboardActivityExtra(type: 'meeting' | 'event', id: string, kind: ActivityExtraKind): Promise<ActivityExtra>;
   listUpcomingActivitiesWithFiles(): Promise<UpcomingActivityWithFiles[]>;
   listUpcomingAtHome(): Promise<UpcomingActivityAtHome[]>;
@@ -110,6 +111,14 @@ export interface ActivityExtra {
   hasFiles: boolean | null;
   startTime: string | null;
   endTime: string | null;
+}
+
+export interface DashboardActivityExtra {
+  type: 'meeting' | 'event';
+  id: string;
+  kind: ActivityExtraKind;
+  extra: ActivityExtra | null;
+  correlationId: string | null;
 }
 
 export interface UpcomingScoutsActivity {

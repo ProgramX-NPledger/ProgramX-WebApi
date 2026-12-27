@@ -3,7 +3,7 @@ import {
   LucideExternalLink
 } from '@lucide/angular';
 import { api } from '../../core/api';
-import type { ActivityExtraKind, UpcomingScoutsActivity, ScoutsRssPost, ScoutsSectionFile } from '../../core/api-contract';
+import type { ActivityExtra, ActivityExtraKind, UpcomingScoutsActivity, ScoutsRssPost, ScoutsSectionFile } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
 import { StatusIndicatorComponent } from '../../shared/status-indicator.component';
 import { ScoutsActivityCardComponent, type ActivityExtraState } from './scouts-activity-card.component';
@@ -139,6 +139,7 @@ export class ScoutsDashboardComponent implements OnInit, OnDestroy {
   protected readonly activitiesAtHome = signal<Set<string>>(new Set());
   protected readonly activityExtras = signal<Map<string, ActivityExtraState>>(new Map());
   private loadVersion = 0;
+  private batchAbort?: AbortController;
   private activeExtras = 0;
   private extraQueue: { activity: UpcomingScoutsActivity; kind: ActivityExtraKind; version: number }[] = [];
   protected readonly rssPosts = signal<ScoutsRssPost[]>([]);
@@ -162,6 +163,7 @@ export class ScoutsDashboardComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.loadVersion++;
+    this.batchAbort?.abort();
     this.extraQueue = [];
   }
 
@@ -208,6 +210,7 @@ export class ScoutsDashboardComponent implements OnInit, OnDestroy {
 
   protected async loadActivities(): Promise<void> {
     const version = ++this.loadVersion;
+    this.batchAbort?.abort();
     this.extraQueue = [];
     this.activitiesState.set('loading');
     this.activitiesError.set('');
@@ -227,16 +230,46 @@ export class ScoutsDashboardComponent implements OnInit, OnDestroy {
           description: { status: 'loading' }, 'at-home': { status: 'loading' }, files: { status: 'loading' },
           badges: { status: activity.type === 'event' ? 'loading' : 'loaded' }
         });
-        for (const kind of (activity.type === 'event'
-          ? ['description', 'at-home', 'files', 'badges'] as const
-          : ['description', 'at-home', 'files'] as const)) this.extraQueue.push({ activity, kind, version });
       }
       this.activityExtras.set(states);
-      this.drainExtraQueue();
+      if (activities.length) void this.loadActivityExtrasBatch(activities, version);
     } catch (error) {
       if (version !== this.loadVersion) return;
       this.setRateLimitError(error);
       this.activitiesState.set('error');
+    }
+  }
+
+  private async loadActivityExtrasBatch(activities: UpcomingScoutsActivity[], version: number): Promise<void> {
+    const controller = new AbortController();
+    this.batchAbort = controller;
+    const pending = new Map<string, { activity: UpcomingScoutsActivity; kind: ActivityExtraKind }>();
+    for (const activity of activities) {
+      for (const kind of (activity.type === 'event'
+        ? ['description', 'at-home', 'files', 'badges'] as const
+        : ['description', 'at-home', 'files'] as const)) {
+        pending.set(`${activity.type}:${activity.id}:${kind}`, { activity, kind });
+      }
+    }
+    try {
+      await api.listDashboardActivityExtras(result => {
+        if (version !== this.loadVersion) return;
+        const key = `${result.type}:${result.id}:${result.kind}`;
+        const task = pending.get(key);
+        if (!task) return;
+        pending.delete(key);
+        if (result.extra) this.applyActivityExtra(task.activity, task.kind, result.extra);
+        else this.setExtraState(`${result.type}:${result.id}`, result.kind,
+          { status: 'error', correlationId: result.correlationId ?? undefined });
+      }, controller.signal);
+      if (version !== this.loadVersion) return;
+      for (const { activity, kind } of pending.values())
+        this.setExtraState(`${activity.type}:${activity.id}`, kind, { status: 'error' });
+    } catch (error) {
+      if (version !== this.loadVersion) return;
+      for (const { activity, kind } of pending.values())
+        this.setExtraState(`${activity.type}:${activity.id}`, kind,
+          { status: 'error', correlationId: error instanceof ApiRequestError ? error.correlationId : undefined });
     }
   }
 
@@ -265,19 +298,24 @@ export class ScoutsDashboardComponent implements OnInit, OnDestroy {
     try {
       const extra = await api.getDashboardActivityExtra(activity.type, activity.id, kind);
       if (version !== this.loadVersion) return;
-      if (kind === 'files' && extra.hasFiles) this.activitiesWithFiles.update(values => new Set([...values, key]));
-      if (kind === 'at-home' && extra.enabled) this.activitiesAtHome.update(values => new Set([...values, key]));
-      if (kind === 'description' || kind === 'badges') {
-        this.activities.update(values => values.map(item => item.type !== activity.type || item.id !== activity.id ? item :
-          kind === 'description'
-            ? { ...item, description: extra.description, startTime: item.startTime ?? extra.startTime, endTime: item.endTime ?? extra.endTime }
-            : { ...item, badges: extra.badges }));
-      }
-      this.setExtraState(key, kind, { status: 'loaded' });
+      this.applyActivityExtra(activity, kind, extra);
     } catch (error) {
       if (version !== this.loadVersion) return;
       this.setExtraState(key, kind, { status: 'error', correlationId: error instanceof ApiRequestError ? error.correlationId : undefined });
     }
+  }
+
+  private applyActivityExtra(activity: UpcomingScoutsActivity, kind: ActivityExtraKind, extra: ActivityExtra): void {
+    const key = `${activity.type}:${activity.id}`;
+    if (kind === 'files' && extra.hasFiles) this.activitiesWithFiles.update(values => new Set([...values, key]));
+    if (kind === 'at-home' && extra.enabled) this.activitiesAtHome.update(values => new Set([...values, key]));
+    if (kind === 'description' || kind === 'badges') {
+      this.activities.update(values => values.map(item => item.type !== activity.type || item.id !== activity.id ? item :
+        kind === 'description'
+          ? { ...item, description: extra.description, startTime: item.startTime ?? extra.startTime, endTime: item.endTime ?? extra.endTime }
+          : { ...item, badges: extra.badges }));
+    }
+    this.setExtraState(key, kind, { status: 'loaded' });
   }
 
   private setExtraState(key: string, kind: ActivityExtraKind, state: ActivityExtraState[ActivityExtraKind]): void {

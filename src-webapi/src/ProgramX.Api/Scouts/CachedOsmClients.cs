@@ -8,7 +8,7 @@ public sealed class CachedOsmUpcomingClient(OsmUpcomingClient live, OsmCache cac
     private DateOnly Today => DateOnly.FromDateTime(
         TimeZoneInfo.ConvertTimeBySystemTimeZoneId(clock.GetUtcNow(), "Europe/London").DateTime);
 
-    private async Task<IReadOnlyList<UpcomingSummaryItem>> GetDashboardSummaryAsync(CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<UpcomingSummaryItem>> GetDashboardSummaryAsync(CancellationToken cancellationToken) =>
         (await cache.GetOrLoadAsync($"{Prefix}:dashboard-summary", live.GetDashboardSummaryAsync, _ => true, cancellationToken))
             .Where(item => item.Activity.Date >= Today).ToArray();
 

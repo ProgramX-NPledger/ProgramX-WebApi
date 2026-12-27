@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { api } from './core/api';
+import type { DashboardActivityExtra, UpcomingScoutsActivity } from './core/api-contract';
 import { ApiRequestError, LiveApiClient } from './core/live-api';
 import { githubStatus } from './core/github-status';
 import { pageVisits } from './core/page-visits';
@@ -25,6 +26,21 @@ describe('App', () => {
     vi.spyOn(api, 'listUpcomingAtHome').mockResolvedValue([]);
     vi.spyOn(api, 'getDashboardActivityExtra').mockResolvedValue({
       description: null, enabled: false, badges: [], hasFiles: false, startTime: null, endTime: null
+    });
+    vi.spyOn(api, 'listDashboardActivityExtras').mockImplementation(async onItem => {
+      const activities: UpcomingScoutsActivity[] = await vi.mocked(api.listUpcomingScoutsActivities).mock.results.at(-1)?.value ?? [];
+      await Promise.all(activities.flatMap(activity =>
+        (activity.type === 'event'
+          ? ['description', 'at-home', 'files', 'badges'] as const
+          : ['description', 'at-home', 'files'] as const).map(async kind => {
+          try {
+            const extra = await api.getDashboardActivityExtra(activity.type, activity.id, kind);
+            onItem({ type: activity.type, id: activity.id, kind, extra, correlationId: null });
+          } catch (error) {
+            onItem({ type: activity.type, id: activity.id, kind, extra: null,
+              correlationId: error instanceof ApiRequestError ? error.correlationId ?? null : null });
+          }
+        })));
     });
     window.sessionStorage.removeItem('programx.scoutingActivated');
     Object.defineProperty(window, 'matchMedia', {
@@ -703,18 +719,18 @@ describe('App', () => {
     fixture.detectChanges();
     expect(card.querySelector('[aria-label="Loading tags"]')).toBeNull();
     expect(card.querySelector('.activity-tags')?.textContent).toContain('Outdoors');
+    expect(card.querySelector('.activity-at-home')).not.toBeNull();
+    expect(card.querySelector('.activity-files')).not.toBeNull();
     expect(card.textContent).toContain('18:00 – 19:00');
   });
 
-  it('limits concurrent activity detail requests', async () => {
+  it('loads all activity extras in one batch', async () => {
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([{
       id: '20', type: 'event', title: 'Event', date: '2099-01-02',
       startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
     }]);
-    const pending: (() => void)[] = [];
-    vi.mocked(api.getDashboardActivityExtra).mockImplementation(() => new Promise(resolve => {
-      pending.push(() => resolve({ description: null, enabled: false, badges: [], hasFiles: false, startTime: null, endTime: null }));
-    }));
+    let resolveBatch!: () => void;
+    vi.mocked(api.listDashboardActivityExtras).mockImplementation(() => new Promise(resolve => { resolveBatch = resolve; }));
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
     const router = TestBed.inject(Router);
@@ -722,12 +738,31 @@ describe('App', () => {
     fixture.detectChanges();
     await router.navigateByUrl('/?service=1stmarown-scouts');
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(api.getDashboardActivityExtra).toHaveBeenCalledTimes(3);
-    pending[0]();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(api.getDashboardActivityExtra).toHaveBeenCalledTimes(4);
+    expect(api.listDashboardActivityExtras).toHaveBeenCalledTimes(1);
+    expect(api.getDashboardActivityExtra).not.toHaveBeenCalled();
     fixture.destroy();
-    for (const resolve of pending.slice(1)) resolve();
+    resolveBatch();
+  });
+
+  it('marks omitted batch items as retryable errors', async () => {
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([{
+      id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02',
+      startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
+    }]);
+    vi.mocked(api.listDashboardActivityExtras).mockResolvedValue();
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const card = (fixture.nativeElement as HTMLElement).querySelector('.activity-card')!;
+    expect(card.textContent).toContain('Tags unavailable');
+    expect(card.textContent).toContain('Files unavailable');
+    expect(card.textContent).toContain('At-home availability unavailable');
+    expect(card.querySelectorAll('.activity-error button')).toHaveLength(3);
   });
 
   it('keeps activity failures on their card and other warnings at the bottom', async () => {
@@ -1561,6 +1596,39 @@ describe('App', () => {
     await expect(client.getDashboardActivityExtra('meeting', '10', 'description'))
       .rejects.toMatchObject({ status: 502, correlationId: expect.any(String) });
     expect(requestId).toMatch(/^[a-f0-9-]{36}$/);
+  });
+
+  it('parses batched extras and preserves individual failures', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response([
+      { type: 'meeting', id: '10', kind: 'description', extra: { description: '[Camp]' }, correlationId: null },
+      { type: 'meeting', id: '10', kind: 'at-home', extra: null, correlationId: 'ref' }
+    ].map(item => JSON.stringify(item)).join('\n') + '\n', { status: 200 }));
+    const client = new LiveApiClient();
+    const results: DashboardActivityExtra[] = [];
+    await client.listDashboardActivityExtras(item => results.push(item));
+    expect(results[0].extra?.description).toBe('[Camp]');
+    expect(results[1]).toMatchObject({ extra: null, correlationId: 'ref' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(
+      { type: 'meeting', id: '10', kind: 'files', extra: { hasFiles: 'yes' } }
+    ) + '\n', { status: 200 }));
+    await expect(client.listDashboardActivityExtras(() => undefined)).rejects.toThrow('Activity information is unavailable.');
+  });
+
+  it('delivers streamed batch items before the stream completes', async () => {
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body, { status: 200 }));
+    const received: string[] = [];
+    const request = new LiveApiClient().listDashboardActivityExtras(item => received.push(item.id));
+    const line = JSON.stringify({ type: 'meeting', id: '10', kind: 'files', extra: { hasFiles: true } }) + '\n';
+    const bytes = new TextEncoder().encode(line);
+    stream.enqueue(bytes.slice(0, 7));
+    stream.enqueue(bytes.slice(7));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(received).toEqual(['10']);
+    stream.close();
+    await request;
   });
 
   it('validates at-home availability responses', async () => {

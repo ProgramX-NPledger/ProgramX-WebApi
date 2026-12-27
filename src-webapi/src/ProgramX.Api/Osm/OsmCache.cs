@@ -14,6 +14,30 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
     private static readonly TimeSpan Freshness = TimeSpan.FromHours(1);
     private static readonly TimeSpan MaximumAge = TimeSpan.FromDays(7);
 
+    public async Task<IReadOnlyDictionary<string, string>> GetFreshEntriesAsync(
+        IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    {
+        var hashes = keys.Distinct().ToDictionary(key => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key))), key => key);
+        if (hashes.Count == 0)
+            return new Dictionary<string, string>();
+        try
+        {
+            var generation = await CurrentGenerationAsync(cancellationToken);
+            var now = clock.GetUtcNow();
+            var hashKeys = hashes.Keys.ToArray();
+            var entries = await db.OsmCacheEntries.AsNoTracking()
+                .Where(entry => entry.Generation == generation && hashKeys.Contains(entry.Key)
+                    && entry.StoredAt <= now && entry.StoredAt > now - Freshness)
+                .ToArrayAsync(cancellationToken);
+            return entries.ToDictionary(entry => hashes[entry.Key], entry => entry.Json);
+        }
+        catch (Exception exception) when (IsCacheFailure(exception))
+        {
+            logger.LogWarning("OSM cache batch read failed; requesting live data.");
+            return new Dictionary<string, string>();
+        }
+    }
+
     public async Task<T> GetOrLoadAsync<T>(string key, Func<CancellationToken, Task<T>> load,
         Func<T, bool> cacheable, CancellationToken cancellationToken)
     {

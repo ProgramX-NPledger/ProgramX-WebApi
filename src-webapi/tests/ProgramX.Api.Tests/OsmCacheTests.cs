@@ -4,6 +4,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Http;
 using NSubstitute;
 using ProgramX.Api.Controllers;
 using ProgramX.Api.Osm;
@@ -15,6 +17,76 @@ namespace ProgramX.Api.Tests;
 [TestFixture]
 public sealed class OsmCacheTests
 {
+    [Test]
+    public async Task BatchReadsOnlyFreshEntriesFromTheCurrentGeneration()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var clock = new TestClock();
+        var cache = new OsmCache(db, clock, NullLogger<OsmCache>.Instance);
+        await cache.GetOrLoadAsync("one", _ => Task.FromResult("first"), _ => true, CancellationToken.None);
+        clock.Now = clock.Now.AddMinutes(30);
+        await cache.GetOrLoadAsync("two", _ => Task.FromResult("second"), _ => true, CancellationToken.None);
+        clock.Now = clock.Now.AddMinutes(30);
+        var entries = await cache.GetFreshEntriesAsync(["one", "two", "missing"], CancellationToken.None);
+        Assert.That(entries.Keys, Is.EquivalentTo(new[] { "two" }));
+        await cache.FlushAsync(CancellationToken.None);
+        Assert.That(await cache.GetFreshEntriesAsync(["two"], CancellationToken.None), Is.Empty);
+    }
+
+    [Test]
+    public async Task DashboardBatchReturnsCachedAndFailedItemsIndependently()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var clock = new TestClock();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var handler = new UpcomingHandler();
+        var services = new ServiceCollection()
+            .AddSingleton(options)
+            .AddScoped<ProgramXDbContext>()
+            .AddScoped(provider => new OsmCache(provider.GetRequiredService<ProgramXDbContext>(), clock, NullLogger<OsmCache>.Instance))
+            .AddScoped(_ => new OsmUpcomingClient(new HttpClient(handler), tokens, config, NullLogger<OsmUpcomingClient>.Instance))
+            .BuildServiceProvider();
+        await using var provider = services;
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ProgramXDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        var cache = scope.ServiceProvider.GetRequiredService<OsmCache>();
+        await cache.GetOrLoadAsync("123:dashboard-extra:meeting:10:1:description",
+            _ => Task.FromResult(new UpcomingActivityExtra(Description: "[Camp]")), _ => true, CancellationToken.None);
+        await cache.GetOrLoadAsync("123:files:meeting:10",
+            _ => Task.FromResult<IReadOnlyList<ScoutsSectionFile>>([new("42", "Guide", 1)]), _ => true, CancellationToken.None);
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetDashboardSummaryAsync(Arg.Any<CancellationToken>()).Returns(
+            [new UpcomingSummaryItem(new UpcomingScoutsActivity("10", "meeting", "Meeting", new DateOnly(2099, 1, 2),
+                null, null, null, null, null), "1")]);
+        var controller = new ScoutsDashboardExtrasController(upcoming, cache, config,
+            provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<ScoutsDashboardExtrasController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        var reference = Guid.NewGuid().ToString();
+        controller.Request.Headers["X-Correlation-ID"] = reference;
+        await using var body = new MemoryStream();
+        controller.Response.Body = body;
+        Assert.That(await controller.Get(CancellationToken.None), Is.InstanceOf<EmptyResult>());
+        body.Position = 0;
+        using var reader = new StreamReader(body);
+        var lines = (await reader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var items = lines.Select(line => System.Text.Json.JsonSerializer.Deserialize<DashboardExtraResult>(
+            line, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!).ToArray();
+        Assert.That(items, Has.Length.EqualTo(3));
+        Assert.That(items.Single(item => item.Kind == "description").Extra!.Description, Is.EqualTo("[Camp]"));
+        Assert.That(items.Single(item => item.Kind == "files").Extra!.HasFiles, Is.True);
+        Assert.That(items.Single(item => item.Kind == "at-home").CorrelationId, Is.EqualTo(reference));
+        Assert.That(items.Select(item => item.Kind), Is.EqualTo(new[] { "description", "files", "at-home" }));
+        await upcoming.Received(1).GetDashboardSummaryAsync(Arg.Any<CancellationToken>());
+        Assert.That(handler.Count, Is.EqualTo(1));
+    }
+
     [Test]
     public async Task UsesFreshDataRefreshesExpiredDataAndServesStaleOnlyForTransientFailures()
     {
