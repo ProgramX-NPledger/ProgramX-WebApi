@@ -2,10 +2,14 @@ import { CommunicationStatus, communicationStatus } from './communication-status
 import { LiveApiClient } from './live-api';
 
 describe('communication status', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => {
+    window.localStorage.removeItem('programx.lastSlowLoadingMessage');
+    vi.useFakeTimers();
+  });
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    window.localStorage.removeItem('programx.lastSlowLoadingMessage');
   });
 
   it('does not show for a fast request and resets the delay for a later request', async () => {
@@ -45,6 +49,48 @@ describe('communication status', () => {
     second();
     await vi.advanceTimersByTimeAsync(0);
     expect(status.visible()).toBe(false);
+  });
+
+  it('avoids repeating a message, including after a page reload', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const status = new CommunicationStatus();
+    const first = status.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    const firstMessage = status.message();
+    first();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const second = status.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    const secondMessage = status.message();
+    expect(secondMessage).not.toBe(firstMessage);
+    second();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const reloaded = new CommunicationStatus();
+    const third = reloaded.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(reloaded.message()).not.toBe(secondMessage);
+    third();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it('avoids repeats in memory if browser storage is unavailable', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const status = new CommunicationStatus();
+    const first = status.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    const firstMessage = status.message();
+    first();
+    await vi.advanceTimersByTimeAsync(0);
+    const second = status.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(status.message()).not.toBe(firstMessage);
+    second();
+    await vi.advanceTimersByTimeAsync(0);
   });
 
   it('preserves the delay when a request immediately hands off to another', async () => {

@@ -5,6 +5,7 @@ const messages = [
   "It's slower than we'd like, but we're getting there ...",
   'Fast servers are expensive, and so are rubber bands, apparently ...'
 ];
+const lastMessageKey = 'programx.lastSlowLoadingMessage';
 
 export class CommunicationStatus {
   readonly visible = signal(false);
@@ -20,7 +21,22 @@ export class CommunicationStatus {
     } else if (this.active === 0) {
       this.showTimer = setTimeout(() => {
         this.showTimer = undefined;
-        this.message.set(messages[Math.floor(Math.random() * messages.length)]);
+        let previous = this.message();
+        if (!previous) {
+          try {
+            previous = window.localStorage.getItem(lastMessageKey) ?? '';
+          } catch (error) {
+            console.warn('Could not read the previous slow-loading message.', error);
+          }
+        }
+        const choices = messages.filter(message => message !== previous);
+        const selected = choices[Math.floor(Math.random() * choices.length)];
+        this.message.set(selected);
+        try {
+          window.localStorage.setItem(lastMessageKey, selected);
+        } catch (error) {
+          console.warn('Could not save the slow-loading message.', error);
+        }
         this.visible.set(true);
       }, 5000);
     }
