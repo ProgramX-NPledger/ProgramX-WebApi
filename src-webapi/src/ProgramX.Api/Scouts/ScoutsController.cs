@@ -41,9 +41,11 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
     [EnableRateLimiting("scouts-dashboard-extras")]
     [ProducesResponseType(typeof(UpcomingActivityExtra), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetDashboardExtra(string type, string id, string kind, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetDashboardExtra(string type, string id, string kind,
+        [FromServices] OsmCache cache, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
+        using var cacheReads = cache.BeginReadScope();
         if (!IsValidUpcoming(type, id) || kind is not ("description" or "at-home" or "badges" or "files") ||
             (kind == "badges" && type != "event"))
             return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid activity or data type.");
