@@ -8,6 +8,22 @@ public sealed class CachedOsmUpcomingClient(OsmUpcomingClient live, OsmCache cac
     private DateOnly Today => DateOnly.FromDateTime(
         TimeZoneInfo.ConvertTimeBySystemTimeZoneId(clock.GetUtcNow(), "Europe/London").DateTime);
 
+    private async Task<IReadOnlyList<UpcomingSummaryItem>> GetDashboardSummaryAsync(CancellationToken cancellationToken) =>
+        (await cache.GetOrLoadAsync($"{Prefix}:dashboard-summary", live.GetDashboardSummaryAsync, _ => true, cancellationToken))
+            .Where(item => item.Activity.Date >= Today).ToArray();
+
+    public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetDashboardAsync(CancellationToken cancellationToken) =>
+        (await GetDashboardSummaryAsync(cancellationToken)).Select(item => item.Activity).ToArray();
+
+    public async Task<UpcomingActivityExtra?> GetDashboardExtraAsync(string type, string id, string kind, CancellationToken cancellationToken)
+    {
+        var item = (await GetDashboardSummaryAsync(cancellationToken)).FirstOrDefault(x => x.Activity.Type == type && x.Activity.Id == id);
+        if (item is null)
+            return null;
+        return await cache.GetOrLoadAsync($"{Prefix}:dashboard-extra:{type}:{id}:{item.Term}:{kind}",
+            ct => live.GetDashboardExtraAsync(type, id, item.Term, kind, ct), _ => true, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken) =>
         Current(await cache.GetOrLoadAsync($"{Prefix}:upcoming-with-descriptions", live.GetUpcomingAsync,
             activities => activities.All(item => !item.DescriptionUnavailable && (item.Type != "event" || item.Badges is not null)), cancellationToken));

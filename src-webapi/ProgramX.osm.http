@@ -11,6 +11,24 @@ GET {{baseUrl}}/api/admin/osm/callback?state=invalid&code=invalid
 ### Retrieve upcoming meetings and events
 GET {{baseUrl}}/api/scouts/upcoming
 
+### Retrieve the lightweight dashboard list
+GET {{baseUrl}}/api/scouts/dashboard
+
+### Retrieve individual dashboard details for an upcoming meeting
+GET {{baseUrl}}/api/scouts/dashboard/meeting/10/description
+
+### Retrieve at-home availability for that meeting
+GET {{baseUrl}}/api/scouts/dashboard/meeting/10/at-home
+
+### Check its file availability
+GET {{baseUrl}}/api/scouts/dashboard/meeting/10/files
+
+### Retrieve badges for an upcoming event
+GET {{baseUrl}}/api/scouts/dashboard/event/20/badges
+
+### Reject an invalid dashboard activity
+GET {{baseUrl}}/api/scouts/dashboard/meeting/not-a-number/description
+
 ### Identify upcoming activities with files
 GET {{baseUrl}}/api/scouts/upcoming/files
 

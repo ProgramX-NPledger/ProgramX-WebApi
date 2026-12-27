@@ -51,7 +51,7 @@ You can also open the dashboard directly at `/?service=1stmarown-scouts`; this s
 
 ## Meetings and events
 
-Upcoming activities are ordered by date. A card can show the date, time, linked badges and whether helpers are needed. A multi-day event shows its duration when available. If a description cannot be retrieved, the dashboard shows a warning and offers a retry.
+Upcoming activities are ordered by date. A card can show the date, time, linked badges and whether helpers are needed. A multi-day event shows its duration when available. Cards appear first; tags, event badges, file availability and at-home availability load independently, with placeholders while they are being checked. A missing meeting time is filled in when its details arrive.
 
 Select the activity title or **More details** to open its details. Depending on the information available, the page can include a description, attendance limit, kit list and booking information. A **Downloadable files** indicator means files are available; **Participate at home** indicates at-home activities are enabled.
 
@@ -98,6 +98,6 @@ On an activity detail page, use **Copy** to copy its link, scan the QR code with
 
 ## When information is unavailable
 
-The dashboard shows errors and partial-availability warnings at the bottom of the page, in red with an icon. Use **Try again** where offered; available activities, posts and files remain visible when an independent check fails. For a rate-limit message, wait for the stated time before retrying. If information is still unavailable, use Parent Portal.
+Errors for individual activity details appear in red on the affected card, with a reference ID and **Try again**. Give the reference ID to an administrator if the problem persists; it can help identify the corresponding API log entry. A network failure may occur before the request reaches the API, so no server log will always be available. Other dashboard errors appear at the bottom of the page. Available activities, posts and files remain visible when an independent check fails. If information is still unavailable, use Parent Portal.
 
 See the [Home and administration guide](../../phase-01-initial/documentation/README.md) for signing in and connecting OSM.

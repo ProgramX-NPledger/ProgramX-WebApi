@@ -1,6 +1,8 @@
 import type {
   Account,
   AccountStatus,
+  ActivityExtra,
+  ActivityExtraKind,
   ApiClient,
   CreateAccountRequest,
   HealthResponse,
@@ -16,6 +18,7 @@ import type {
   UserIdentity,
   UserRole,
   UpcomingScoutsActivity,
+  UpcomingScoutsBadge,
   UpcomingScoutsActivityDetail
 } from './api-contract';
 
@@ -114,6 +117,21 @@ async function downloadScoutsFile(path: string): Promise<Blob> {
   return await response.blob();
 }
 
+function parseActivityBadges(value: unknown): UpcomingScoutsBadge[] {
+  return asArray(value, 'activity badges').map((item) => {
+    const badge = asRecord(item, 'activity badge');
+    const name = asString(badge['name'], 'badge name');
+    const imageUrl = new URL(asString(badge['imageUrl'], 'badge image URL'));
+    if (!name.trim() || imageUrl.protocol !== 'https:' || imageUrl.hostname !== 'oymcdn.co.uk' ||
+        imageUrl.port || imageUrl.username || imageUrl.password || imageUrl.search || imageUrl.hash ||
+        !/^\/sites\/onlinescoutmanager\.co\.uk\/badge_images\/[A-Za-z0-9._-]+\.(png|jpe?g|webp)$/i.test(imageUrl.pathname) ||
+        imageUrl.pathname.includes('..')) {
+      throw new Error('Invalid Scouts badge.');
+    }
+    return { name, imageUrl: imageUrl.toString() };
+  });
+}
+
 function parseUpcomingActivity(item: unknown): UpcomingScoutsActivity {
   const value = asRecord(item, 'upcoming Scouts activity');
   const type = asString(value['type'], 'activity type');
@@ -145,18 +163,7 @@ function parseUpcomingActivity(item: unknown): UpcomingScoutsActivity {
   if (durationDays !== null && (typeof durationDays !== 'number' || !Number.isSafeInteger(durationDays) || durationDays < 1)) {
     throw new Error('Invalid Scouts activity duration.');
   }
-  const badges = value['badges'] == null ? null : asArray(value['badges'], 'activity badges').map((item) => {
-    const badge = asRecord(item, 'activity badge');
-    const name = asString(badge['name'], 'badge name');
-    const imageUrl = new URL(asString(badge['imageUrl'], 'badge image URL'));
-    if (!name.trim() || imageUrl.protocol !== 'https:' || imageUrl.hostname !== 'oymcdn.co.uk' ||
-        imageUrl.port || imageUrl.username || imageUrl.password || imageUrl.search || imageUrl.hash ||
-        !/^\/sites\/onlinescoutmanager\.co\.uk\/badge_images\/[A-Za-z0-9._-]+\.(png|jpe?g|webp)$/i.test(imageUrl.pathname) ||
-        imageUrl.pathname.includes('..')) {
-      throw new Error('Invalid Scouts badge.');
-    }
-    return { name, imageUrl: imageUrl.toString() };
-  });
+  const badges = value['badges'] == null ? null : parseActivityBadges(value['badges']);
   return {
     id: asString(value['id'], 'activity id'), type, title: asString(value['title'], 'activity title'), date,
     startTime: readTime(value['startTime']), endTime: readTime(value['endTime']), needsHelpers, badges, durationDays,
@@ -228,7 +235,7 @@ function parseSignIn(value: unknown): SignInDto {
 }
 
 export class ApiRequestError extends Error {
-  constructor(message: string, readonly status: number, readonly retryAfter?: string) {
+  constructor(message: string, readonly status: number, readonly retryAfter?: string, readonly correlationId?: string) {
     super(message);
     this.name = 'ApiRequestError';
   }
@@ -399,7 +406,42 @@ export class LiveApiClient implements ApiClient {
   }
 
   async listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]> {
-    return asArray(await this.request('/scouts/upcoming'), 'upcoming Scouts activities').map(parseUpcomingActivity);
+    const correlationId = crypto.randomUUID();
+    try {
+      return asArray(await this.request('/scouts/dashboard', { headers: { 'X-Correlation-ID': correlationId } }),
+        'upcoming Scouts activities').map(parseUpcomingActivity);
+    } catch (error) {
+      if (error instanceof ApiRequestError)
+        throw new ApiRequestError(error.message, error.status, error.retryAfter, error.correlationId ?? correlationId);
+      console.error('Activity listing request failed.', { correlationId });
+      throw new ApiRequestError(error instanceof Error ? error.message : 'Upcoming activities are unavailable.',
+        0, undefined, correlationId);
+    }
+  }
+
+  async getDashboardActivityExtra(type: 'meeting' | 'event', id: string, kind: ActivityExtraKind): Promise<ActivityExtra> {
+    const correlationId = crypto.randomUUID();
+    try {
+      const value = asRecord(await this.request(`/scouts/dashboard/${type}/${encodeURIComponent(id)}/${kind}`,
+        { headers: { 'X-Correlation-ID': correlationId } }), 'activity information');
+      const description = value['description'] == null ? null : asString(value['description'], 'activity description');
+      const enabled = value['enabled'] == null ? null : asBoolean(value['enabled'], 'at-home status');
+      const hasFiles = value['hasFiles'] == null ? null : asBoolean(value['hasFiles'], 'files status');
+      const badges = value['badges'] == null ? null : parseActivityBadges(value['badges']);
+      const readTime = (time: unknown): string | null => {
+        if (time == null) return null;
+        if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('Invalid activity time.');
+        return time;
+      };
+      if ((kind === 'at-home' && enabled === null) || (kind === 'files' && hasFiles === null) ||
+          (kind === 'badges' && badges === null)) throw new Error('Incomplete activity information.');
+      return { description, enabled, hasFiles, badges, startTime: readTime(value['startTime']), endTime: readTime(value['endTime']) };
+    } catch (error) {
+      if (error instanceof ApiRequestError)
+        throw new ApiRequestError(error.message, error.status, error.retryAfter, error.correlationId ?? correlationId);
+      console.error('Activity information request failed.', { correlationId, kind });
+      throw new ApiRequestError('Activity information is unavailable.', 0, undefined, correlationId);
+    }
   }
 
   async listUpcomingActivitiesWithFiles(): Promise<{ type: 'meeting' | 'event'; id: string }[]> {
@@ -624,7 +666,10 @@ export class LiveApiClient implements ApiClient {
       if (response.status === 401) {
         window.localStorage.removeItem(accessTokenStorageKey);
       }
-      throw new ApiRequestError(message, response.status, response.headers.get('Retry-After') ?? undefined);
+      const details = typeof error['details'] === 'object' && error['details'] !== null
+        ? asRecord(error['details'], 'error details') : {};
+      const correlationId = typeof details['correlationId'] === 'string' ? details['correlationId'] : undefined;
+      throw new ApiRequestError(message, response.status, response.headers.get('Retry-After') ?? undefined, correlationId);
     }
 
     if (response.status === 204) {

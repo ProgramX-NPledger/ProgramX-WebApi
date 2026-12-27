@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using ProgramX.Api.Osm;
 using ProgramX.Api.Scouts;
+using ProgramX.Contract;
 
 namespace ProgramX.Api.Tests;
 
@@ -18,6 +19,27 @@ public sealed class ScoutsSectionFilesTests
     private const string Manifest = """
         {"status":true,"data":{"manifest":{"/Guide.pdf":{"upload_id":42,"path":"/Guide.pdf","name":"Guide.pdf","bytes":3,"uploader_id":"private"}}}}
         """;
+
+    [Test]
+    public async Task DashboardExtraFailureReturnsTheRequestCorrelationId()
+    {
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetDashboardExtraAsync("meeting", "10", "description", Arg.Any<CancellationToken>())
+            .Returns<Task<UpcomingActivityExtra?>>(_ => throw new OsmTokenException(StatusCodes.Status502BadGateway));
+        var logger = Substitute.For<ILogger<ScoutsController>>();
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
+            Substitute.For<IScoutsPostsClient>(), Substitute.For<IOsmSectionFilesClient>(), logger)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        var correlation = Guid.NewGuid().ToString();
+        controller.Request.Headers["X-Correlation-ID"] = correlation;
+
+        var result = (ObjectResult)await controller.GetDashboardExtra("meeting", "10", "description", CancellationToken.None);
+        Assert.That(result.StatusCode, Is.EqualTo(502));
+        var envelope = (ErrorEnvelope)result.Value!;
+        Assert.That(((Dictionary<string, string>)envelope.Error.Details!)["correlationId"], Is.EqualTo(correlation));
+    }
 
     [Test]
     public async Task ListsOnlyPublicMetadataAndDownloadsFromConfiguredManifest()
@@ -133,7 +155,7 @@ public sealed class ScoutsSectionFilesTests
         var files = Substitute.For<IOsmSectionFilesClient>();
         files.GetFileAsync("42", Arg.Any<CancellationToken>()).Returns(new ScoutsSectionDownload("Guide.pdf", [1, 2, 3]));
         var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), Substitute.For<IOsmUpcomingClient>(),
-            Substitute.For<IScoutsPostsClient>(), files)
+            Substitute.For<IScoutsPostsClient>(), files, NullLogger<ScoutsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -189,7 +211,7 @@ public sealed class ScoutsSectionFilesTests
             new UpcomingScoutsActivity("20", "event", "Event", new DateOnly(2099, 1, 2), null, null, null, null, null, null)
         ]);
         var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
-            Substitute.For<IScoutsPostsClient>(), Substitute.For<IOsmSectionFilesClient>())
+            Substitute.For<IScoutsPostsClient>(), Substitute.For<IOsmSectionFilesClient>(), NullLogger<ScoutsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -217,7 +239,7 @@ public sealed class ScoutsSectionFilesTests
         files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>())
             .Returns([new ScoutsSectionFile("42", "Guide.pdf", 3)]);
         var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
-            Substitute.For<IScoutsPostsClient>(), files)
+            Substitute.For<IScoutsPostsClient>(), files, NullLogger<ScoutsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -247,7 +269,7 @@ public sealed class ScoutsSectionFilesTests
         files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>())
             .Returns([new ScoutsSectionFile("42", "Guide.pdf", 3)]);
         var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
-            Substitute.For<IScoutsPostsClient>(), files)
+            Substitute.For<IScoutsPostsClient>(), files, NullLogger<ScoutsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -277,7 +299,7 @@ public sealed class ScoutsSectionFilesTests
         files.GetActivityFilesAsync("event", "20", Arg.Any<CancellationToken>()).Returns([new ScoutsSectionFile("42", "Guide.pdf", 3)]);
         files.GetActivityFileAsync("event", "20", "42", Arg.Any<CancellationToken>()).Returns(new ScoutsSectionDownload("Guide.pdf", [1, 2, 3]));
         var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
-            Substitute.For<IScoutsPostsClient>(), files)
+            Substitute.For<IScoutsPostsClient>(), files, NullLogger<ScoutsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -309,7 +331,7 @@ public sealed class ScoutsSectionFilesTests
         files.GetActivityFileAsync("event", "20", "43", Arg.Any<CancellationToken>())
             .Returns((ScoutsSectionDownload?)null);
         var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
-            Substitute.For<IScoutsPostsClient>(), files)
+            Substitute.For<IScoutsPostsClient>(), files, NullLogger<ScoutsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

@@ -172,6 +172,16 @@ builder.Services.AddRateLimiter(options =>
         limiter.QueueLimit = 0;
         limiter.AutoReplenishment = true;
     });
+    options.AddPolicy("scouts-dashboard-extras", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.RequestServices.GetRequiredService<ClientIpFingerprint>().Get(context) ?? "unverified",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 300,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
     options.AddPolicy("page-visits", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.RequestServices.GetRequiredService<ClientIpFingerprint>().Get(context) ?? "unverified",
@@ -187,8 +197,13 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         context.HttpContext.Response.Headers.CacheControl = "no-store";
         context.HttpContext.Response.Headers.RetryAfter = "60";
+        var correlationId = Guid.TryParse(context.HttpContext.Request.Headers["X-Correlation-ID"].FirstOrDefault(), out var parsed)
+            ? parsed.ToString() : context.HttpContext.TraceIdentifier;
+        context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ProgramX.Api.RateLimit")
+            .LogWarning("Request rate limited. CorrelationId: {CorrelationId}", correlationId);
         await context.HttpContext.Response.WriteAsJsonAsync(new ErrorEnvelope(
-            new ErrorDetails(ProgramXConstants.ErrorCodes.ServiceUnavailable, "Too many requests. Please try again later.", null)), cancellationToken);
+            new ErrorDetails(ProgramXConstants.ErrorCodes.ServiceUnavailable, "Too many requests. Please try again later.",
+                new Dictionary<string, string> { ["correlationId"] = correlationId })), cancellationToken);
     };
 });
 
@@ -251,6 +266,13 @@ app.UseExceptionHandler(errorApp =>
 
 app.UseRouting();
 app.UseCors();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/scouts/dashboard") &&
+        Guid.TryParse(context.Request.Headers["X-Correlation-ID"].FirstOrDefault(), out var correlationId))
+        context.TraceIdentifier = correlationId.ToString();
+    await next();
+});
 app.UseRateLimiter();
 app.UseHttpsRedirection();
 app.UseMiddleware<BootstrapAccessMiddleware>();

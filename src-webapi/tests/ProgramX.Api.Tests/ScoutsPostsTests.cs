@@ -118,7 +118,7 @@ public sealed class ScoutsPostsTests
 
     private static ScoutsController CreateController(IScoutsPostsClient posts) =>
         new(Substitute.For<IScoutsOsmClient>(), Substitute.For<IOsmUpcomingClient>(), posts,
-            Substitute.For<IOsmSectionFilesClient>())
+            Substitute.For<IOsmSectionFilesClient>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<ScoutsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

@@ -89,6 +89,55 @@ public sealed class OsmCacheTests
     }
 
     [Test]
+    public async Task DashboardLoadsSummaryFirstAndCachesSuccessfulExtrasIndividually()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var handler = new UpcomingHandler { FailDescription = true, MissingStartTime = true };
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
+        var clock = new TestClock();
+        var live = new OsmUpcomingClient(new HttpClient(handler), tokens, config, NullLogger<OsmUpcomingClient>.Instance);
+        var client = new CachedOsmUpcomingClient(live, new OsmCache(db, clock, NullLogger<OsmCache>.Instance), config, clock);
+
+        var summary = await client.GetDashboardAsync(CancellationToken.None);
+        Assert.That(summary.Single().Description, Is.Null);
+        Assert.That(handler.Count, Is.EqualTo(3), "The list must not request individual descriptions.");
+        await Assert.ThrowsAsync<OsmTokenException>(async () =>
+            await client.GetDashboardExtraAsync("meeting", "10", "description", CancellationToken.None));
+        handler.FailDescription = false;
+        Assert.That((await client.GetDashboardExtraAsync("meeting", "10", "description", CancellationToken.None))!.Description,
+            Is.EqualTo("[Camp] Bring a coat"));
+        Assert.That((await client.GetDashboardExtraAsync("meeting", "10", "description", CancellationToken.None))!.Description,
+            Is.EqualTo("[Camp] Bring a coat"));
+        Assert.That(handler.Count, Is.EqualTo(5), "Failed extras must be retried and successful extras cached.");
+        Assert.That(await client.GetDashboardExtraAsync("meeting", "999", "description", CancellationToken.None), Is.Null);
+        Assert.That(handler.Count, Is.EqualTo(5));
+    }
+
+    [Test]
+    public async Task EventDashboardExtrasAreFetchedSeparately()
+    {
+        var handler = new EventExtraHandler();
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
+        var client = new OsmUpcomingClient(new HttpClient(handler), tokens, config, NullLogger<OsmUpcomingClient>.Instance);
+
+        var description = await client.GetDashboardExtraAsync("event", "20", "1", "description", CancellationToken.None);
+        Assert.That(description.Description, Is.EqualTo("[Camp]"));
+        Assert.That(handler.Paths, Is.EqualTo(new[] { "/v3/events/event/20/summary" }));
+        var atHome = await client.GetDashboardExtraAsync("event", "20", "1", "at-home", CancellationToken.None);
+        Assert.That(atHome.Enabled, Is.True);
+        var badges = await client.GetDashboardExtraAsync("event", "20", "1", "badges", CancellationToken.None);
+        Assert.That(badges.Badges!.Single().Name, Is.EqualTo("Skills"));
+        Assert.That(handler.Paths, Is.EqualTo(new[] {
+            "/v3/events/event/20/summary", "/v3/events/event/20/basic_details", "/v3/events/event/20/badges" }));
+    }
+
+    [Test]
     public async Task UnavailableDescriptionsAreReportedAndRetriedInsteadOfCached()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
@@ -216,6 +265,7 @@ public sealed class OsmCacheTests
     {
         public int Count { get; private set; }
         public bool FailDescription { get; set; }
+        public bool MissingStartTime { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Count++;
@@ -225,7 +275,9 @@ public sealed class OsmCacheTests
             var body = request.RequestUri!.AbsolutePath switch
             {
                 "/api.php" => """{"123":[{"termid":"1","enddate":"2099-12-31"}]}""",
-                "/ext/programme/" when request.RequestUri.Query.Contains("getProgrammeSummary", StringComparison.Ordinal) => """{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-01-02","starttime":"18:00","endtime":"19:00","member":"private-member"}]}""",
+                "/ext/programme/" when request.RequestUri.Query.Contains("getProgrammeSummary", StringComparison.Ordinal) =>
+                    MissingStartTime ? """{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-01-02","member":"private-member"}]}"""
+                    : """{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-01-02","starttime":"18:00","endtime":"19:00","member":"private-member"}]}""",
                 "/ext/programme/" => """{"items":[{"eveningid":"10","notesforparents":"[Camp] Bring a coat","member":"private-member"}]}""",
                 "/ext/events/summary/" => """{"items":[]}""",
                 _ => throw new AssertionException("Unexpected OSM request.")
@@ -252,6 +304,27 @@ public sealed class OsmCacheTests
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent(manifest, System.Text.Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    private sealed class EventExtraHandler : HttpMessageHandler
+    {
+        public List<string> Paths { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Paths.Add(path);
+            var body = path switch
+            {
+                "/v3/events/event/20/summary" => """{"status":true,"meta":{"event":{"eventid":"20","publicnotes":"[Camp]"}}}""",
+                "/v3/events/event/20/basic_details" => """{"status":true,"data":{"extra":{"at_home":{"enabled":true}}}}""",
+                "/v3/events/event/20/badges" => """{"status":true,"data":[{"badgeLongName":"Skills","picture":"/sites/onlinescoutmanager.co.uk/badge_images/img_1.png"}]}""",
+                _ => throw new AssertionException("Unexpected OSM request.")
+            };
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
             });
         }
     }

@@ -15,8 +15,67 @@ public sealed record UpcomingActivityAtHome(string Type, string Id, bool? Enable
 [ApiController]
 [Route("api/scouts")]
 public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient upcoming, IScoutsPostsClient posts,
-    IOsmSectionFilesClient files) : ControllerBase
+    IOsmSectionFilesClient files, ILogger<ScoutsController> logger) : ControllerBase
 {
+    /// <summary>Returns a lightweight list of upcoming dashboard activities.</summary>
+    [HttpGet("dashboard")]
+    [EnableRateLimiting("scouts-upcoming")]
+    [ProducesResponseType(typeof(IReadOnlyList<UpcomingScoutsActivity>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetDashboard(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            return Ok(await upcoming.GetDashboardAsync(cancellationToken));
+        }
+        catch (OsmTokenException exception)
+        {
+            logger.LogWarning("Dashboard activity listing failed. CorrelationId: {CorrelationId}, StatusCode: {StatusCode}",
+                HttpContext.TraceIdentifier, exception.StatusCode);
+            return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Upcoming Scouts activities are unavailable.");
+        }
+    }
+
+    /// <summary>Returns one piece of additional data for an upcoming activity.</summary>
+    [HttpGet("dashboard/{type}/{id}/{kind}")]
+    [EnableRateLimiting("scouts-dashboard-extras")]
+    [ProducesResponseType(typeof(UpcomingActivityExtra), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetDashboardExtra(string type, string id, string kind, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!IsValidUpcoming(type, id) || kind is not ("description" or "at-home" or "badges" or "files") ||
+            (kind == "badges" && type != "event"))
+            return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid activity or data type.");
+        var correlationId = Guid.TryParse(Request.Headers["X-Correlation-ID"].FirstOrDefault(), out var parsed)
+            ? parsed.ToString() : HttpContext.TraceIdentifier;
+        using var scope = logger.BeginScope(new Dictionary<string, object> { ["DashboardCorrelationId"] = correlationId });
+        try
+        {
+            UpcomingActivityExtra? result;
+            if (kind == "files")
+            {
+                if (!(await upcoming.GetDashboardAsync(cancellationToken)).Any(item => item.Type == type && item.Id == id))
+                    return Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming activity was not found.");
+                result = new UpcomingActivityExtra(HasFiles: (await files.GetActivityFilesAsync(type, id, cancellationToken)).Count > 0);
+            }
+            else
+                result = await upcoming.GetDashboardExtraAsync(type, id, kind, cancellationToken);
+            return result is null
+                ? Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming activity was not found.")
+                : Ok(result);
+        }
+        catch (OsmTokenException exception)
+        {
+            if (exception.RetryAfter is not null)
+                Response.Headers.RetryAfter = exception.RetryAfter;
+            logger.LogWarning("Dashboard activity data failed. CorrelationId: {CorrelationId}, Type: {Type}, Kind: {Kind}, StatusCode: {StatusCode}, Transient: {Transient}",
+                correlationId, type, kind, exception.StatusCode, exception.Transient);
+            return ErrorResponseFactory.Create(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable,
+                "Activity information is unavailable.", new Dictionary<string, string> { ["correlationId"] = correlationId });
+        }
+    }
+
     [HttpGet("files")]
     [EnableRateLimiting("scouts-files")]
     [ProducesResponseType(typeof(IReadOnlyList<ScoutsSectionFile>), StatusCodes.Status200OK)]

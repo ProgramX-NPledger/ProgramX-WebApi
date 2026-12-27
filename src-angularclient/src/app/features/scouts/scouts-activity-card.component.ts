@@ -1,8 +1,10 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideHouse, LucidePaperclip } from '@lucide/angular';
-import type { UpcomingScoutsActivity } from '../../core/api-contract';
+import type { ActivityExtraKind, UpcomingScoutsActivity } from '../../core/api-contract';
 import { activityDescription } from './activity-description';
+
+export type ActivityExtraState = Record<ActivityExtraKind, { status: 'loading' | 'loaded' | 'error'; correlationId?: string }>;
 
 @Component({
   selector: 'app-scouts-activity-card',
@@ -27,12 +29,18 @@ import { activityDescription } from './activity-description';
             <h3><a [routerLink]="['/scouts/upcoming', item.type, item.id]">{{ item.title }}</a></h3>
           }
           <p>{{ formattedTime(item.startTime, item.endTime) }}</p>
+          @if (extraState()?.badges?.status === 'loading') {
+            <div class="activity-skeleton" role="status" aria-label="Loading badges">Loading badges…</div>
+          }
           @if (item.badges?.length) {
             <div class="activity-badges" role="group" aria-label="Linked badges">
               @for (badge of item.badges; track $index) {
                 <img [src]="badge.imageUrl" [alt]="badge.name" [title]="badge.name" width="30" height="30" loading="lazy" referrerpolicy="no-referrer">
               }
             </div>
+          }
+          @if (extraState()?.description?.status === 'loading') {
+            <div class="activity-skeleton" role="status" aria-label="Loading tags">Loading tags…</div>
           }
           @if (descriptionContent().tags.length) {
             <div class="activity-tags" role="group" aria-label="Activity tags">
@@ -51,6 +59,12 @@ import { activityDescription } from './activity-description';
               }
             </div>
           }
+          @if (extraState()?.files?.status === 'loading') {
+            <div class="activity-skeleton" role="status" aria-label="Loading file availability">Loading files…</div>
+          }
+          @if (extraState()?.['at-home']?.status === 'loading') {
+            <div class="activity-skeleton" role="status" aria-label="Loading at-home availability">Loading at-home availability…</div>
+          }
         </div>
         @if (detail()) {
           <div class="activity-description">@if (descriptionContent().html) {
@@ -66,6 +80,17 @@ import { activityDescription } from './activity-description';
           <a class="activity-details" [routerLink]="['/scouts/upcoming', item.type, item.id]">More details <span aria-hidden="true">→</span></a>
         }
       </div>
+      @if (extraState(); as extras) {
+        @for (kind of extraKinds; track kind) {
+          @if (extras[kind].status === 'error') {
+            <p class="activity-error" role="alert">{{ extraLabel(kind) }} unavailable.
+              @if (extras[kind].correlationId; as reference) { Reference: {{ reference }} }
+              @else { Reference unavailable. }
+              <button type="button" (click)="retryExtra.emit(kind)">Try again</button>
+            </p>
+          }
+        }
+      }
       @if (item.needsHelpers === true) { <div class="activity-help">HELP US RUN THIS SESSION <span>SHOW YOU CAN SUPPORT OUR MEMBERS IN PARENT PORTAL</span></div> }
     </article>
   `,
@@ -87,6 +112,9 @@ import { activityDescription } from './activity-description';
     .activity-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }.activity-tags span { border:1px solid currentColor; border-radius:999px; padding:3px 8px; font-size:11px; overflow-wrap:anywhere; }
     .activity-indicators { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:10px; color:#374151; font-size:13px; }
     .activity-files,.activity-at-home { display:flex; align-items:center; gap:6px; }
+    .activity-skeleton { width:max-content; max-width:100%; margin-top:8px; padding:3px 8px; border-radius:4px; background:#e5e7eb; color:#475569; font-size:12px; }
+    .activity-error { margin:0; padding:4px 14px; color:#b91c1c; font-size:12px; overflow-wrap:anywhere; }
+    .activity-error button { margin-left:6px; text-decoration:underline; font-weight:600; }
     .activity-details { grid-column:2; justify-self:end; color:#315ca8; font-size:13px; font-weight:700; text-decoration:underline; }
     .activity-description { grid-column:1/-1; border-top:1px solid #d8dee9; padding-top:14px; overflow-wrap:anywhere; line-height:1.5; }
     .attendance-limit { margin:12px 0 0; }
@@ -100,9 +128,16 @@ export class ScoutsActivityCardComponent {
   readonly detail = input(false);
   readonly hasFiles = input(false);
   readonly atHomeEnabled = input(false);
+  readonly extraState = input<ActivityExtraState | null>(null);
+  readonly retryExtra = output<ActivityExtraKind>();
   readonly description = input<string | null>(null);
   readonly maximumAttendees = input<number | null>(null);
   readonly attendanceLimitUnavailable = input(false);
+  protected readonly extraKinds: ActivityExtraKind[] = ['description', 'at-home', 'badges', 'files'];
+
+  protected extraLabel(kind: ActivityExtraKind): string {
+    return { description: 'Tags', 'at-home': 'At-home availability', badges: 'Badges', files: 'Files' }[kind];
+  }
 
   protected readonly descriptionContent = computed(() =>
     activityDescription(this.detail() ? this.description() : this.activity().description ?? null));

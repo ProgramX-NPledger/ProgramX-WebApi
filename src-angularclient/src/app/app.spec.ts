@@ -23,6 +23,9 @@ describe('App', () => {
     vi.spyOn(api, 'listUpcomingScoutsFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingActivitiesWithFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingAtHome').mockResolvedValue([]);
+    vi.spyOn(api, 'getDashboardActivityExtra').mockResolvedValue({
+      description: null, enabled: false, badges: [], hasFiles: false, startTime: null, endTime: null
+    });
     window.sessionStorage.removeItem('programx.scoutingActivated');
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
@@ -671,13 +674,71 @@ describe('App', () => {
     expect(page.querySelector('.scouts-grid')?.textContent).toContain('No files available');
   });
 
-  it('keeps content visible while moving partial availability warnings to the bottom', async () => {
+  it('shows activities before extras and fills each field independently', async () => {
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([{
       id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02',
       startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
     }]);
-    vi.mocked(api.listUpcomingActivitiesWithFiles).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce([]);
-    vi.mocked(api.listUpcomingAtHome).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce([]);
+    let resolveDescription!: (value: Awaited<ReturnType<typeof api.getDashboardActivityExtra>>) => void;
+    vi.mocked(api.getDashboardActivityExtra).mockImplementation(async (_type, _id, kind) => {
+      if (kind === 'description') return new Promise(resolve => { resolveDescription = resolve; });
+      return { description: null, enabled: kind === 'at-home', badges: [], hasFiles: kind === 'files', startTime: null, endTime: null };
+    });
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    const card = (fixture.nativeElement as HTMLElement).querySelector('.activity-card')!;
+    expect(card.textContent).toContain('Meeting');
+    expect(card.querySelector('[aria-label="Loading tags"]')).not.toBeNull();
+    expect(card.querySelector('.activity-at-home')).not.toBeNull();
+    expect(card.querySelector('.activity-files')).not.toBeNull();
+    resolveDescription({ description: '[Outdoors]', enabled: null, badges: null, hasFiles: null, startTime: '18:00', endTime: '19:00' });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(card.querySelector('[aria-label="Loading tags"]')).toBeNull();
+    expect(card.querySelector('.activity-tags')?.textContent).toContain('Outdoors');
+    expect(card.textContent).toContain('18:00 – 19:00');
+  });
+
+  it('limits concurrent activity detail requests', async () => {
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([{
+      id: '20', type: 'event', title: 'Event', date: '2099-01-02',
+      startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
+    }]);
+    const pending: (() => void)[] = [];
+    vi.mocked(api.getDashboardActivityExtra).mockImplementation(() => new Promise(resolve => {
+      pending.push(() => resolve({ description: null, enabled: false, badges: [], hasFiles: false, startTime: null, endTime: null }));
+    }));
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/?service=1stmarown-scouts');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.getDashboardActivityExtra).toHaveBeenCalledTimes(3);
+    pending[0]();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.getDashboardActivityExtra).toHaveBeenCalledTimes(4);
+    fixture.destroy();
+    for (const resolve of pending.slice(1)) resolve();
+  });
+
+  it('keeps activity failures on their card and other warnings at the bottom', async () => {
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([{
+      id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02',
+      startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
+    }]);
+    vi.mocked(api.getDashboardActivityExtra).mockImplementation(async (_type, _id, kind) => {
+      if (kind === 'files' || kind === 'at-home') throw new ApiRequestError('Unavailable', 503, undefined, 'reference-123');
+      return { description: null, enabled: false, badges: [], hasFiles: false, startTime: null, endTime: null };
+    });
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: ['BBC News'] });
     vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
     const router = TestBed.inject(Router);
@@ -690,16 +751,11 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     const errors = root.querySelector('.scouts-errors')!;
     expect(root.querySelector('.activity-card')?.textContent).toContain('Meeting');
-    expect(errors.textContent).toContain('Activity file availability is unavailable');
-    expect(errors.textContent).toContain('Some at-home availability is unavailable');
+    expect(root.querySelector('.activity-card')?.textContent).toContain('Files unavailable');
+    expect(root.querySelector('.activity-card')?.textContent).toContain('At-home availability unavailable');
+    expect(root.querySelector('.activity-card')?.textContent).toContain('reference-123');
     expect(errors.textContent).toContain('BBC News');
-    expect(errors.querySelectorAll('.px-status--error')).toHaveLength(3);
-    for (const button of Array.from(errors.querySelectorAll<HTMLButtonElement>('button'))) button.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(errors.textContent).not.toContain('Activity file availability');
-    expect(errors.textContent).not.toContain('at-home availability');
-    expect(errors.textContent).toContain('BBC News');
+    expect(errors.querySelectorAll('.px-status--error')).toHaveLength(1);
   });
 
   it('reports unavailable tags and retries without hiding activities', async () => {
@@ -707,9 +763,12 @@ describe('App', () => {
       id: '10', type: 'meeting' as const, title: 'Meeting', date: '2099-01-02',
       startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null
     };
-    vi.spyOn(api, 'listUpcomingScoutsActivities')
-      .mockResolvedValueOnce([{ ...activity, descriptionUnavailable: true }])
-      .mockResolvedValueOnce([{ ...activity, description: '[Outdoors]' }]);
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([activity]);
+    let failed = false;
+    vi.mocked(api.getDashboardActivityExtra).mockImplementation(async (_type, _id, kind) => {
+      if (kind === 'description' && !failed) { failed = true; throw new ApiRequestError('Unavailable', 502, undefined, 'tag-ref'); }
+      return { description: kind === 'description' ? '[Outdoors]' : null, enabled: false, badges: [], hasFiles: false, startTime: null, endTime: null };
+    });
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     vi.mocked(api.listScoutsFiles).mockResolvedValue([]);
     const router = TestBed.inject(Router);
@@ -722,19 +781,21 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.activity-card')?.textContent).toContain('Meeting');
     expect(root.querySelector('.activity-tags')).toBeNull();
-    expect(root.querySelector('.scouts-errors')?.textContent).toContain('Some activity tags are unavailable.');
-    (root.querySelector('.scouts-errors button') as HTMLButtonElement).click();
+    expect(root.querySelector('.activity-error')?.textContent).toContain('Tags unavailable.');
+    expect(root.querySelector('.activity-error')?.textContent).toContain('tag-ref');
+    (root.querySelector('.activity-error button') as HTMLButtonElement).click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.activity-tags')?.textContent).toContain('Outdoors');
-    expect(root.querySelector('.scouts-errors')).toBeNull();
+    expect(root.querySelector('.activity-error')).toBeNull();
   });
 
   it('shows activity cards and their live details', async () => {
-    vi.mocked(api.listUpcomingActivitiesWithFiles).mockResolvedValue([{ type: 'meeting', id: '10' }]);
-    vi.mocked(api.listUpcomingAtHome).mockResolvedValue([
-      { type: 'meeting', id: '10', enabled: true }, { type: 'event', id: '20', enabled: true }
-    ]);
+    vi.mocked(api.getDashboardActivityExtra).mockImplementation(async (_type, id, kind) => ({
+      description: kind === 'description' ? (id === '10' ? '<p>[Outdoor fun] [ CAMP ] [camp] [More info](https://example.org/[section])</p>' : '[camp]') : null,
+      enabled: true, hasFiles: id === '10', startTime: null, endTime: null,
+      badges: id === '20' ? [{ name: 'Orienteer', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_2.png' }] : []
+    }));
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getHome').mockResolvedValue({ user: null, context: '', services: [] });
     vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([
@@ -896,8 +957,11 @@ describe('App', () => {
         needsHelpers: null, badges: null, durationDays: null }
     ]);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
-    vi.mocked(api.listUpcomingActivitiesWithFiles).mockRejectedValueOnce(new Error('Unavailable'))
-      .mockResolvedValueOnce([{ type: 'event', id: '20' }]);
+    let failed = false;
+    vi.mocked(api.getDashboardActivityExtra).mockImplementation(async (_type, _id, kind) => {
+      if (kind === 'files' && !failed) { failed = true; throw new ApiRequestError('Unavailable', 502, undefined, 'file-ref'); }
+      return { description: null, enabled: false, badges: [], hasFiles: kind === 'files', startTime: null, endTime: null };
+    });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -907,9 +971,9 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.activity-card')).not.toBeNull();
     expect(root.querySelector('.activity-files')).toBeNull();
-    const warning = Array.from(root.querySelectorAll('.scouts-errors .scouts-error'))
-      .find(element => element.textContent?.includes('Activity file availability'));
-    expect(warning?.textContent).toContain('Activity file availability is unavailable');
+    const warning = Array.from(root.querySelectorAll('.activity-error'))
+      .find(element => element.textContent?.includes('Files unavailable'));
+    expect(warning?.textContent).toContain('file-ref');
     warning?.querySelector<HTMLButtonElement>('button')?.click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -926,11 +990,11 @@ describe('App', () => {
         needsHelpers: null, badges: null, durationDays: null }
     ]);
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
-    vi.mocked(api.listUpcomingAtHome).mockResolvedValueOnce([
-      { type: 'meeting', id: '10', enabled: false }, { type: 'event', id: '20', enabled: null }
-    ]).mockResolvedValueOnce([
-      { type: 'meeting', id: '10', enabled: false }, { type: 'event', id: '20', enabled: true }
-    ]);
+    let failed = false;
+    vi.mocked(api.getDashboardActivityExtra).mockImplementation(async (_type, id, kind) => {
+      if (kind === 'at-home' && id === '20' && !failed) { failed = true; throw new ApiRequestError('Unavailable', 502, undefined, 'home-ref'); }
+      return { description: null, enabled: id === '20', badges: [], hasFiles: false, startTime: null, endTime: null };
+    });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -939,8 +1003,8 @@ describe('App', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.activity-at-home')).toBeNull();
-    const warning = Array.from(root.querySelectorAll('.scouts-errors .scouts-error'))
-      .find(element => element.textContent?.includes('at-home availability'));
+    const warning = Array.from(root.querySelectorAll('.activity-error'))
+      .find(element => element.textContent?.includes('At-home availability'));
     expect(warning).toBeDefined();
     warning?.querySelector<HTMLButtonElement>('button')?.click();
     await fixture.whenStable();
@@ -1483,6 +1547,20 @@ describe('App', () => {
     expect((await client.listUpcomingScoutsActivities())[0].badges).toBeNull();
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, badges: [{ name: 'Badge', imageUrl: 'https://evil.example/img.png' }] }]), { status: 200 }));
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts badge.');
+  });
+
+  it('retains the activity request correlation ID on API failures', async () => {
+    let requestId = '';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      requestId = new Headers(init?.headers).get('X-Correlation-ID') ?? '';
+      return new Response(JSON.stringify({
+        error: { code: 'unavailable', message: 'Activity information is unavailable.', details: { correlationId: requestId } }
+      }), { status: 502 });
+    });
+    const client = new LiveApiClient();
+    await expect(client.getDashboardActivityExtra('meeting', '10', 'description'))
+      .rejects.toMatchObject({ status: 502, correlationId: expect.any(String) });
+    expect(requestId).toMatch(/^[a-f0-9-]{36}$/);
   });
 
   it('validates at-home availability responses', async () => {

@@ -1,12 +1,12 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import {
   LucideExternalLink
 } from '@lucide/angular';
 import { api } from '../../core/api';
-import type { UpcomingScoutsActivity, ScoutsRssPost, ScoutsSectionFile } from '../../core/api-contract';
+import type { ActivityExtraKind, UpcomingScoutsActivity, ScoutsRssPost, ScoutsSectionFile } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
 import { StatusIndicatorComponent } from '../../shared/status-indicator.component';
-import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
+import { ScoutsActivityCardComponent, type ActivityExtraState } from './scouts-activity-card.component';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
@@ -36,7 +36,9 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
             <div class="activity-list">
               @for (activity of activities(); track activity.type + ':' + activity.id) {
                 <app-scouts-activity-card [activity]="activity" [hasFiles]="activitiesWithFiles().has(activity.type + ':' + activity.id)"
-                  [atHomeEnabled]="activitiesAtHome().has(activity.type + ':' + activity.id)" />
+                  [atHomeEnabled]="activitiesAtHome().has(activity.type + ':' + activity.id)"
+                  [extraState]="activityExtras().get(activity.type + ':' + activity.id) ?? null"
+                  (retryExtra)="retryActivityExtra(activity, $event)" />
               }
             </div>
           }
@@ -82,31 +84,14 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <p>Displayed events are not Member-specific and may not be available to book. Please use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for more accurate and detailed information.</p>
         <p>No personal data is stored for provision of this data. Use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for an experience specifically for a Member.</p>
       </footer>
-      @if (activitiesState() === 'error' || (activitiesState() === 'data' && (activityFilesError() || atHomeError() || descriptionsUnavailable())) ||
+      @if (activitiesState() === 'error' ||
            rssState() === 'error' || rssUnavailableSources().length > 0 || filesState() === 'error' || fileError()) {
         <section class="scouts-errors" aria-label="Dashboard errors">
           @if (activitiesState() === 'error') {
             <div class="scouts-error">
               <span role="alert"><app-status-indicator status="failure" [label]="activitiesErrorTitle() + ': ' + activitiesError()" /></span>
+              @if (activitiesErrorReference(); as reference) { <span>Reference: {{ reference }}</span> }
               <button class="btn btn-sm" type="button" (click)="loadActivities()">Try again</button>
-            </div>
-          }
-          @if (activitiesState() === 'data' && activityFilesError()) {
-            <div class="scouts-error">
-              <span role="status"><app-status-indicator status="failure" label="Activity file availability is unavailable." /></span>
-              <button class="btn btn-sm" type="button" (click)="loadActivityFiles()">Try again</button>
-            </div>
-          }
-          @if (activitiesState() === 'data' && descriptionsUnavailable()) {
-            <div class="scouts-error">
-              <span role="status"><app-status-indicator status="failure" label="Some activity tags are unavailable." /></span>
-              <button class="btn btn-sm" type="button" (click)="loadActivities()">Try again</button>
-            </div>
-          }
-          @if (activitiesState() === 'data' && atHomeError()) {
-            <div class="scouts-error">
-              <span role="status"><app-status-indicator status="failure" label="Some at-home availability is unavailable." /></span>
-              <button class="btn btn-sm" type="button" (click)="loadAtHome()">Try again</button>
             </div>
           }
           @if (rssState() === 'error') {
@@ -140,20 +125,21 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .activity-list { display:flex; flex-direction:column; gap:10px; }
     .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { color:#5b21b6; font-size:10px; font-weight:700; text-transform:uppercase; }.rss-source.bbc { color:#b91c1c; }.rss-source.overseas { color:#166534; }.rss-source.yt { color:#1d4ed8; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time { color:var(--workspace-muted); font-size:11px; }
     .scouts-errors { display:flex; flex-direction:column; gap:8px; margin-top:16px; }
-    .scouts-error { display:flex; align-items:center; flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; }
+    .scouts-error { display:flex; align-items:center; flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; color:#b91c1c; }
     .file-row { width:100%; display:grid; grid-template-columns:25px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; overflow-wrap:anywhere; }.file-row small { color:#667085; font-size:9px; }
     .scouts-loading,.scouts-result { min-height:72px; display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d8dee9; border-radius:10px; background:white; color:#172033; padding:12px; }.scouts-result { flex-direction:column; }.scouts-result p { margin:3px 0 0; color:#667085; font-size:12px; }
     @media(max-width:1100px){ .scouts-grid{grid-template-columns:minmax(0,70fr) 30fr;} .scouts-files{grid-column:1/-1;} }
     @media(max-width:760px){ .scouts-grid{grid-template-columns:1fr;} }
   `]
 })
-export class ScoutsDashboardComponent implements OnInit {
+export class ScoutsDashboardComponent implements OnInit, OnDestroy {
   protected readonly activities = signal<UpcomingScoutsActivity[]>([]);
-  protected readonly descriptionsUnavailable = computed(() => this.activities().some(activity => activity.descriptionUnavailable));
   protected readonly activitiesWithFiles = signal<Set<string>>(new Set());
-  protected readonly activityFilesError = signal(false);
   protected readonly activitiesAtHome = signal<Set<string>>(new Set());
-  protected readonly atHomeError = signal(false);
+  protected readonly activityExtras = signal<Map<string, ActivityExtraState>>(new Map());
+  private loadVersion = 0;
+  private activeExtras = 0;
+  private extraQueue: { activity: UpcomingScoutsActivity; kind: ActivityExtraKind; version: number }[] = [];
   protected readonly rssPosts = signal<ScoutsRssPost[]>([]);
   protected readonly files = signal<ScoutsSectionFile[]>([]);
   protected readonly filesState = signal<LoadState>('loading');
@@ -164,12 +150,18 @@ export class ScoutsDashboardComponent implements OnInit {
   protected readonly rssState = signal<LoadState>('loading');
   protected readonly activitiesError = signal('');
   protected readonly activitiesErrorTitle = signal('Activities unavailable');
+  protected readonly activitiesErrorReference = signal<string | undefined>(undefined);
   protected readonly rssError = signal('');
 
   ngOnInit(): void {
     void this.loadActivities();
     void this.loadRss();
     void this.loadFiles();
+  }
+
+  ngOnDestroy(): void {
+    this.loadVersion++;
+    this.extraQueue = [];
   }
 
   protected async loadFiles(): Promise<void> {
@@ -214,43 +206,87 @@ export class ScoutsDashboardComponent implements OnInit {
   }
 
   protected async loadActivities(): Promise<void> {
+    const version = ++this.loadVersion;
+    this.extraQueue = [];
     this.activitiesState.set('loading');
     this.activitiesError.set('');
     this.activitiesErrorTitle.set('Activities unavailable');
+    this.activitiesErrorReference.set(undefined);
     try {
       const activities = await api.listUpcomingScoutsActivities();
+      if (version !== this.loadVersion) return;
       this.activities.set(activities);
       this.activitiesState.set(activities.length === 0 ? 'empty' : 'data');
-      if (activities.length > 0) {
-        void this.loadActivityFiles();
-        void this.loadAtHome();
+      this.activitiesWithFiles.set(new Set());
+      this.activitiesAtHome.set(new Set());
+      const states = new Map<string, ActivityExtraState>();
+      for (const activity of activities) {
+        const key = `${activity.type}:${activity.id}`;
+        states.set(key, {
+          description: { status: 'loading' }, 'at-home': { status: 'loading' }, files: { status: 'loading' },
+          badges: { status: activity.type === 'event' ? 'loading' : 'loaded' }
+        });
+        for (const kind of (activity.type === 'event'
+          ? ['description', 'at-home', 'files', 'badges'] as const
+          : ['description', 'at-home', 'files'] as const)) this.extraQueue.push({ activity, kind, version });
       }
+      this.activityExtras.set(states);
+      this.drainExtraQueue();
     } catch (error) {
+      if (version !== this.loadVersion) return;
       this.setRateLimitError(error);
       this.activitiesState.set('error');
     }
   }
 
-  protected async loadActivityFiles(): Promise<void> {
-    this.activityFilesError.set(false);
-    try {
-      const activities = await api.listUpcomingActivitiesWithFiles();
-      this.activitiesWithFiles.set(new Set(activities.map(activity => `${activity.type}:${activity.id}`)));
-    } catch {
-      this.activityFilesError.set(true);
+  protected retryActivityExtra(activity: UpcomingScoutsActivity, kind: ActivityExtraKind): void {
+    const key = `${activity.type}:${activity.id}`;
+    if (this.activityExtras().get(key)?.[kind].status !== 'error') return;
+    this.setExtraState(key, kind, { status: 'loading' });
+    this.extraQueue.push({ activity, kind, version: this.loadVersion });
+    this.drainExtraQueue();
+  }
+
+  private drainExtraQueue(): void {
+    while (this.activeExtras < 3 && this.extraQueue.length) {
+      const task = this.extraQueue.shift();
+      if (!task || task.version !== this.loadVersion) continue;
+      this.activeExtras++;
+      void this.loadActivityExtra(task.activity, task.kind, task.version).finally(() => {
+        this.activeExtras--;
+        this.drainExtraQueue();
+      });
     }
   }
 
-  protected async loadAtHome(): Promise<void> {
-    this.atHomeError.set(false);
+  private async loadActivityExtra(activity: UpcomingScoutsActivity, kind: ActivityExtraKind, version: number): Promise<void> {
+    const key = `${activity.type}:${activity.id}`;
     try {
-      const activities = await api.listUpcomingAtHome();
-      this.activitiesAtHome.set(new Set(activities.filter(activity => activity.enabled === true)
-        .map(activity => `${activity.type}:${activity.id}`)));
-      this.atHomeError.set(activities.some(activity => activity.enabled === null));
-    } catch {
-      this.atHomeError.set(true);
+      const extra = await api.getDashboardActivityExtra(activity.type, activity.id, kind);
+      if (version !== this.loadVersion) return;
+      if (kind === 'files' && extra.hasFiles) this.activitiesWithFiles.update(values => new Set([...values, key]));
+      if (kind === 'at-home' && extra.enabled) this.activitiesAtHome.update(values => new Set([...values, key]));
+      if (kind === 'description' || kind === 'badges') {
+        this.activities.update(values => values.map(item => item.type !== activity.type || item.id !== activity.id ? item :
+          kind === 'description'
+            ? { ...item, description: extra.description, startTime: item.startTime ?? extra.startTime, endTime: item.endTime ?? extra.endTime }
+            : { ...item, badges: extra.badges }));
+      }
+      this.setExtraState(key, kind, { status: 'loaded' });
+    } catch (error) {
+      if (version !== this.loadVersion) return;
+      this.setExtraState(key, kind, { status: 'error', correlationId: error instanceof ApiRequestError ? error.correlationId : undefined });
     }
+  }
+
+  private setExtraState(key: string, kind: ActivityExtraKind, state: ActivityExtraState[ActivityExtraKind]): void {
+    this.activityExtras.update(values => {
+      const existing = values.get(key);
+      if (!existing) return values;
+      const updated = new Map(values);
+      updated.set(key, { ...existing, [kind]: state });
+      return updated;
+    });
   }
 
   protected async loadRss(): Promise<void> {
@@ -274,6 +310,7 @@ export class ScoutsDashboardComponent implements OnInit {
   }
 
   private setRateLimitError(error: unknown): void {
+    this.activitiesErrorReference.set(error instanceof ApiRequestError ? error.correlationId : undefined);
     if (error instanceof ApiRequestError && error.status === 429) {
       this.activitiesErrorTitle.set('Rate limit reached');
       this.activitiesError.set(error.retryAfter

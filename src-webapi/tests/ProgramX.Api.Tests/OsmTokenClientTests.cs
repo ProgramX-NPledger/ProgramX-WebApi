@@ -671,7 +671,8 @@ public sealed class OsmTokenClientTests
         var upcoming = Substitute.For<IOsmUpcomingClient>();
         upcoming.GetDetailAsync("event", "99", Arg.Any<CancellationToken>()).Returns((UpcomingScoutsActivityDetail?)null);
         var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
-            Substitute.For<IScoutsPostsClient>(), Substitute.For<IOsmSectionFilesClient>())
+            Substitute.For<IScoutsPostsClient>(), Substitute.For<IOsmSectionFilesClient>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ScoutsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

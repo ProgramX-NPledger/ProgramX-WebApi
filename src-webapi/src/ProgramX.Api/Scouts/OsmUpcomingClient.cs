@@ -17,6 +17,13 @@ public sealed record UpcomingScoutsActivity(
     IReadOnlyList<UpcomingScoutsBadge>? Badges, int? DurationDays, bool? AtHomeEnabled = null, string? Description = null,
     bool DescriptionUnavailable = false);
 
+public sealed record UpcomingSummaryItem(UpcomingScoutsActivity Activity, string Term);
+
+/// <summary>One progressively loaded piece of an activity.</summary>
+public sealed record UpcomingActivityExtra(string? Description = null, bool? Enabled = null,
+    IReadOnlyList<UpcomingScoutsBadge>? Badges = null, bool? HasFiles = null,
+    string? StartTime = null, string? EndTime = null);
+
 /// <summary>An item in the kit list for an upcoming event.</summary>
 public sealed record UpcomingScoutsKitItem(string Heading, string Name, string? Description, int Quantity);
 
@@ -40,6 +47,8 @@ public sealed record UpcomingScoutsActivityDetail(
 
 public interface IOsmUpcomingClient
 {
+    Task<IReadOnlyList<UpcomingScoutsActivity>> GetDashboardAsync(CancellationToken cancellationToken);
+    Task<UpcomingActivityExtra?> GetDashboardExtraAsync(string type, string id, string kind, CancellationToken cancellationToken);
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingForFilesAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingWithAtHomeAsync(CancellationToken cancellationToken);
@@ -53,6 +62,66 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
 {
     private static readonly SemaphoreSlim Limit = new(3, 3);
     private static readonly Uri BaseUri = new("https://www.onlinescoutmanager.co.uk/");
+
+    public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetDashboardAsync(CancellationToken cancellationToken) =>
+        (await GetDashboardSummaryAsync(cancellationToken)).Select(item => item.Activity).ToArray();
+
+    public async Task<IReadOnlyList<UpcomingSummaryItem>> GetDashboardSummaryAsync(CancellationToken cancellationToken) =>
+        (await LoadAsync(null, null, false, cancellationToken, summaryOnly: true)).Summary;
+
+    public async Task<UpcomingActivityExtra?> GetDashboardExtraAsync(string type, string id, string kind, CancellationToken cancellationToken)
+    {
+        var item = (await GetDashboardSummaryAsync(cancellationToken)).FirstOrDefault(x => x.Activity.Type == type && x.Activity.Id == id);
+        return item is null ? null : await GetDashboardExtraAsync(type, id, item.Term, kind, cancellationToken);
+    }
+
+    public async Task<UpcomingActivityExtra> GetDashboardExtraAsync(string type, string id, string term, string kind, CancellationToken cancellationToken)
+    {
+        var section = configuration["Osm:SectionId"];
+        if (string.IsNullOrWhiteSpace(section) || !section.All(char.IsAsciiDigit))
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+        if (!await Limit.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken))
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
+        try
+        {
+            var token = await tokens.GetAccessTokenAsync(cancellationToken);
+            if (kind == "badges" && type == "event")
+            {
+                using var badgesDocument = await GetAsync($"v3/events/event/{id}/badges", new(), token, "event_badges", cancellationToken);
+                var root = badgesDocument.RootElement;
+                if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
+                    status.ValueKind != JsonValueKind.True || !root.TryGetProperty("data", out var badges))
+                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                return new UpcomingActivityExtra(Badges: ReadBadges(badges, "event", "badgeLongName", "picture")
+                    ?? throw new OsmTokenException(StatusCodes.Status502BadGateway));
+            }
+            if (kind == "at-home" && type == "event")
+            {
+                using var homeDocument = await GetAsync($"v3/events/event/{id}/basic_details", new(), token, "event_at_home", cancellationToken);
+                var root = homeDocument.RootElement;
+                if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
+                    status.ValueKind != JsonValueKind.True)
+                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                return new UpcomingActivityExtra(Enabled: NestedBoolean(root, "data", "extra", "at_home", "enabled")
+                    ?? throw new OsmTokenException(StatusCodes.Status502BadGateway));
+            }
+            using var document = await GetDetailDocumentAsync(type, id, section, term, token, cancellationToken);
+            var record = DetailRecord(document, type, id);
+            return kind switch
+            {
+                "description" => new UpcomingActivityExtra(Description: OptionalText(record, type == "meeting" ? "notesforparents" : "publicnotes", 100_000),
+                    StartTime: type == "meeting" ? Time(record, "starttime") : null,
+                    EndTime: type == "meeting" ? Time(record, "endtime") : null),
+                "at-home" when type == "meeting" => new UpcomingActivityExtra(Enabled: NestedBoolean(record, "config", "programmes_at_home", "enabled")
+                    ?? throw new OsmTokenException(StatusCodes.Status502BadGateway)),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind))
+            };
+        }
+        finally
+        {
+            Limit.Release();
+        }
+    }
 
     public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingAsync(CancellationToken cancellationToken) =>
         (await LoadAsync(null, null, true, cancellationToken)).Activities;
@@ -72,8 +141,8 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
     public Task<UpcomingScoutsActivity?> FindUpcomingForDownloadAsync(string type, string id, CancellationToken cancellationToken) =>
         FindUpcomingAsync(type, id, cancellationToken);
 
-    private async Task<(IReadOnlyList<UpcomingScoutsActivity> Activities, UpcomingScoutsActivityDetail? Detail)> LoadAsync(
-        string? selectedType, string? selectedId, bool includeEventBadges, CancellationToken cancellationToken, bool includeAtHome = false)
+    private async Task<(IReadOnlyList<UpcomingScoutsActivity> Activities, UpcomingScoutsActivityDetail? Detail, IReadOnlyList<UpcomingSummaryItem> Summary)> LoadAsync(
+        string? selectedType, string? selectedId, bool includeEventBadges, CancellationToken cancellationToken, bool includeAtHome = false, bool summaryOnly = false)
     {
         var section = configuration["Osm:SectionId"];
         if (string.IsNullOrWhiteSpace(section) || !section.All(char.IsAsciiDigit))
@@ -108,13 +177,13 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                     ["action"] = "getProgrammeSummary", ["sectionid"] = section, ["termid"] = term, ["verbose"] = "1"
                 }, token, "meetings", cancellationToken);
                 await AddItemsAsync(meetings, "meeting", "eveningid", "title", "meetingdate", section, term, token,
-                    today, selectedType, selectedId, results, cancellationToken, includeAtHome);
+                    today, selectedType, selectedId, results, cancellationToken, includeAtHome, summaryOnly);
                 using var events = await GetAsync("ext/events/summary/", new()
                 {
                     ["action"] = "get", ["sectionid"] = section, ["termid"] = term
                 }, token, "events", cancellationToken);
                 await AddItemsAsync(events, "event", "eventid", "name", "startdate_g", section, term, token,
-                    today, selectedType, selectedId, results, cancellationToken, includeAtHome);
+                    today, selectedType, selectedId, results, cancellationToken, includeAtHome, summaryOnly);
             }
             UpcomingScoutsActivityDetail? detail = null;
             if (selectedType is not null && selectedId is not null &&
@@ -187,8 +256,10 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                     }
                 }
             }
-            return (results.Values.Select(x => x.Activity).OrderBy(x => x.Date).ThenBy(x => x.Type, StringComparer.Ordinal)
-                .ThenBy(x => x.Id, StringComparer.Ordinal).ToArray(), detail);
+            var summary = results.Values.OrderBy(x => x.Activity.Date).ThenBy(x => x.Activity.Type, StringComparer.Ordinal)
+                .ThenBy(x => x.Activity.Id, StringComparer.Ordinal)
+                .Select(x => new UpcomingSummaryItem(x.Activity, x.Term)).ToArray();
+            return (summary.Select(x => x.Activity).ToArray(), detail, summary);
         }
         finally
         {
@@ -254,7 +325,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
     private async Task AddItemsAsync(JsonDocument document, string type, string idField, string titleField, string dateField,
         string section, string term, string token, DateOnly today, string? selectedType, string? selectedId,
         Dictionary<(string Type, string Id), (UpcomingScoutsActivity Activity, string Term, int? Leaders, int? YoungLeaders)> results, CancellationToken cancellationToken,
-        bool includeAtHome)
+        bool includeAtHome, bool summaryOnly)
     {
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
@@ -272,7 +343,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             var startTime = Time(item, "starttime");
             var endTime = Time(item, "endtime");
             bool? atHomeEnabled = null;
-            if (type == "meeting" && (startTime is null || includeAtHome))
+            if (type == "meeting" && ((!summaryOnly && startTime is null) || includeAtHome))
             {
                 using var details = await GetAsync("ext/programme/", new()
                 {
