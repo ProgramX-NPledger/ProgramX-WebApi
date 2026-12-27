@@ -1,4 +1,5 @@
 import { apiBaseUrl } from './live-api';
+import { communicationStatus } from './communication-status';
 
 export const pageVisits = {
   async record(requestedUrl: string, initialNavigation: boolean): Promise<void> {
@@ -11,20 +12,26 @@ export const pageVisits = {
     const referrer = initialNavigation
       ? (referrerUrl && ['http:', 'https:'].includes(referrerUrl.protocol) ? referrerUrl.origin : null)
       : window.location.origin;
-    const response = await fetch(`${apiBaseUrl}/page-visits`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
-      body: JSON.stringify({
-        page: url.pathname,
-        queryString: url.search,
-        referrerOrigin: referrer,
-        statusCode: navigation?.responseStatus || null,
-        requestStartedAt: hasTiming ? new Date(performance.timeOrigin + navigation.requestStart).toISOString() : null,
-        responseCompletedAt: hasTiming ? new Date(performance.timeOrigin + navigation.responseEnd).toISOString() : null,
-        responseDurationMs: hasTiming ? navigation.responseEnd - navigation.requestStart : null
-      })
-    });
-    if (!response.ok) throw new Error(`Page visit recording failed (${response.status}).`);
+    const stop = communicationStatus.start();
+    try {
+      const response = await fetch(`${apiBaseUrl}/page-visits`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          page: url.pathname,
+          queryString: url.search,
+          referrerOrigin: referrer,
+          statusCode: navigation?.responseStatus || null,
+          requestStartedAt: hasTiming ? new Date(performance.timeOrigin + navigation.requestStart).toISOString() : null,
+          responseCompletedAt: hasTiming ? new Date(performance.timeOrigin + navigation.responseEnd).toISOString() : null,
+          responseDurationMs: hasTiming ? navigation.responseEnd - navigation.requestStart : null
+        })
+      });
+      await response.body?.cancel();
+      if (!response.ok) throw new Error(`Page visit recording failed (${response.status}).`);
+    } finally {
+      stop();
+    }
   }
 };
