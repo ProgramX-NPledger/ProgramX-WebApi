@@ -13,10 +13,12 @@ import {
 import { api } from './core/api';
 import type { UserIdentity } from './core/api-contract';
 import { pageVisits } from './core/page-visits';
+import { SlowLoadingBannerComponent } from './shared/slow-loading-banner.component';
 
 @Component({
   selector: 'app-root',
   imports: [
+    SlowLoadingBannerComponent,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,

@@ -22,6 +22,7 @@ import type {
   UpcomingScoutsBadge,
   UpcomingScoutsActivityDetail
 } from './api-contract';
+import { communicationStatus } from './communication-status';
 
 // config.js (overwritten at deploy time) sets the absolute API origin; defaults to the dev proxy.
 const configuredApiOrigin = (globalThis as { programxApiOrigin?: string }).programxApiOrigin ?? '';
@@ -127,11 +128,17 @@ function parseScoutsFile(item: unknown): ScoutsSectionFile {
 }
 
 async function downloadScoutsFile(path: string): Promise<Blob> {
-  const response = await fetch(`${apiBaseUrl}${path}`, { headers: { Accept: 'application/octet-stream' } });
-  if (!response.ok) {
-    throw new ApiRequestError(`File download failed (${response.status}).`, response.status, response.headers.get('Retry-After') ?? undefined);
+  const stop = communicationStatus.start();
+  try {
+    const response = await fetch(`${apiBaseUrl}${path}`, { headers: { Accept: 'application/octet-stream' } });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new ApiRequestError(`File download failed (${response.status}).`, response.status, response.headers.get('Retry-After') ?? undefined);
+    }
+    return await response.blob();
+  } finally {
+    stop();
   }
-  return await response.blob();
 }
 
 function parseActivityBadges(value: unknown): UpcomingScoutsBadge[] {
@@ -262,11 +269,13 @@ export class LiveApiClient implements ApiClient {
   async getHealth(): Promise<HealthResponse> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
+    const stop = communicationStatus.start();
     try {
       const response = await fetch(`${apiBaseUrl}/health`, {
         headers: { Accept: 'application/json' }, signal: controller.signal
       });
       if (!response.ok && response.status !== 503) {
+        await response.body?.cancel();
         throw new ApiRequestError(`Health check failed (${response.status}).`, response.status,
           response.headers.get('Retry-After') ?? undefined);
       }
@@ -291,6 +300,7 @@ export class LiveApiClient implements ApiClient {
       return { status, services };
     } finally {
       clearTimeout(timeout);
+      stop();
     }
   }
 
@@ -438,6 +448,7 @@ export class LiveApiClient implements ApiClient {
 
   async listDashboardActivityExtras(onItem: (item: DashboardActivityExtra) => void, signal?: AbortSignal): Promise<void> {
     const correlationId = crypto.randomUUID();
+    const stop = communicationStatus.start();
     try {
       const response = await this.requestResponse('/scouts/dashboard/extras',
         { headers: { 'X-Correlation-ID': correlationId, Accept: 'application/x-ndjson' }, signal });
@@ -483,6 +494,8 @@ export class LiveApiClient implements ApiClient {
       if (signal?.aborted) throw error;
       console.error('Activity information batch request failed.', { correlationId });
       throw new ApiRequestError('Activity information is unavailable.', 0, undefined, correlationId);
+    } finally {
+      stop();
     }
   }
 
@@ -660,14 +673,20 @@ export class LiveApiClient implements ApiClient {
     const headers = new Headers({ Accept: '*/*' });
     const token = this.getAccessToken();
     if (token) headers.set('Authorization', `Bearer ${token}`);
-    const response = await fetch(
-      `${apiBaseUrl}/scouts/activities/${encodeURIComponent(type)}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`,
-      { headers }
-    );
-    if (!response.ok) {
-      throw new ApiRequestError(`Attachment request failed (${response.status}).`, response.status, response.headers.get('Retry-After') ?? undefined);
+    const stop = communicationStatus.start();
+    try {
+      const response = await fetch(
+        `${apiBaseUrl}/scouts/activities/${encodeURIComponent(type)}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`,
+        { headers }
+      );
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new ApiRequestError(`Attachment request failed (${response.status}).`, response.status, response.headers.get('Retry-After') ?? undefined);
+      }
+      return await response.blob();
+    } finally {
+      stop();
     }
-    return await response.blob();
   }
 
   async listScoutsRss(): Promise<ScoutsRssResponse> {
@@ -695,9 +714,14 @@ export class LiveApiClient implements ApiClient {
   }
 
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {
-    const response = await this.requestResponse(path, init);
-    if (response.status === 204) return undefined;
-    return await response.json();
+    const stop = communicationStatus.start();
+    try {
+      const response = await this.requestResponse(path, init);
+      if (response.status === 204) return undefined;
+      return await response.json();
+    } finally {
+      stop();
+    }
   }
 
   private async requestResponse(path: string, init: RequestInit = {}): Promise<Response> {

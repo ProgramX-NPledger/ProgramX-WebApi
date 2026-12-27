@@ -7,6 +7,7 @@ import type { DashboardActivityExtra, UpcomingScoutsActivity } from './core/api-
 import { ApiRequestError, LiveApiClient } from './core/live-api';
 import { githubStatus } from './core/github-status';
 import { pageVisits } from './core/page-visits';
+import { communicationStatus } from './core/communication-status';
 import jsQR from 'jsqr';
 
 describe('App', () => {
@@ -75,6 +76,31 @@ describe('App', () => {
     await router.navigateByUrl('/scout-scores?src=whatsapp');
     expect(pageVisits.record).toHaveBeenNthCalledWith(1, '/?app=scouting&service=1stmarown-scouts', true);
     expect(pageVisits.record).toHaveBeenNthCalledWith(2, '/scout-scores?src=whatsapp', false);
+  });
+
+  it('displays the slow loading status on both the app and sign-in pages', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/signin');
+    fixture.detectChanges();
+
+    vi.useFakeTimers();
+    const stop = communicationStatus.start();
+    vi.advanceTimersByTime(5000);
+    fixture.detectChanges();
+    const banner = fixture.nativeElement.querySelector('app-slow-loading-banner [role="status"]') as HTMLElement;
+    expect(banner.getAttribute('aria-hidden')).toBe('false');
+    expect(banner.textContent).toBeTruthy();
+    stop();
+    vi.advanceTimersByTime(0);
+    fixture.detectChanges();
+    expect(banner.getAttribute('aria-hidden')).toBe('true');
+    vi.useRealTimers();
+
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-slow-loading-banner [role="status"]')).not.toBeNull();
   });
 
   it('shows the home page to guests without requesting the protected catalog', async () => {
@@ -427,7 +453,7 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(flush).toHaveBeenCalledOnce();
-    expect(root.querySelector('[role="status"]')?.textContent).toContain('OSM cache cleared');
+    expect(root.querySelector('app-administration-page [role="status"]')?.textContent).toContain('OSM cache cleared');
     button.click();
     await fixture.whenStable();
     fixture.detectChanges();

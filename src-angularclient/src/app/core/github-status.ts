@@ -1,3 +1,5 @@
+import { communicationStatus } from './communication-status';
+
 const repository = 'ProgramX-NPledger/ProgramX-WebApi';
 const githubApi = `https://api.github.com/repos/${repository}`;
 export const githubRepositoryUrl = `https://github.com/${repository}`;
@@ -42,16 +44,21 @@ function commitHash(value: unknown): string {
 async function getJson(url: string, local = false): Promise<unknown> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
+  const stop = communicationStatus.start();
   try {
     const response = await fetch(url, {
       headers: { Accept: 'application/json' },
       cache: local ? 'no-store' : 'default',
       signal: controller.signal
     });
-    if (!response.ok) throw new Error(`Request failed (${response.status}).`);
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Request failed (${response.status}).`);
+    }
     return await response.json();
   } finally {
     clearTimeout(timeout);
+    stop();
   }
 }
 
