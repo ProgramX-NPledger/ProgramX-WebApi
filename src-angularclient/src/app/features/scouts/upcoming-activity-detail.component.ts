@@ -215,7 +215,7 @@ export class UpcomingActivityDetailComponent implements OnInit {
     const item = this.activity()?.activity;
     if (!item) return '';
     const path = this.router.serializeUrl(this.router.createUrlTree(
-      ['/scouts/upcoming', item.type, item.id], { queryParams: { service: '1stmarown-scouts' } }));
+      ['/scouts/upcoming', item.type, item.id], { queryParams: { app: 'scouting', service: '1stmarown-scouts' } }));
     return new URL(path, window.location.origin).href;
   });
   protected readonly whatsAppUrl = computed(() => {

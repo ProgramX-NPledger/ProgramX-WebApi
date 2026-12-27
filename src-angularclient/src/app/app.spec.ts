@@ -1270,7 +1270,7 @@ describe('App', () => {
 
       const root = fixture.nativeElement as HTMLElement;
       const input = root.querySelector<HTMLInputElement>('#activity-share-link')!;
-      const url = `${window.location.origin}/scouts/upcoming/event/20?service=1stmarown-scouts`;
+      const url = `${window.location.origin}/scouts/upcoming/event/20?app=scouting&service=1stmarown-scouts`;
       expect(root.querySelector('.share-card')?.textContent).toContain('share this link with anyone');
       expect(input.readOnly).toBe(true);
       expect(input.value).toBe(url);
@@ -1327,7 +1327,7 @@ describe('App', () => {
       await fixture.whenStable();
       fixture.detectChanges();
       expect(root.querySelector<HTMLInputElement>('#activity-share-link')?.value)
-        .toBe(`${window.location.origin}/scouts/upcoming/meeting/21?service=1stmarown-scouts`);
+        .toBe(`${window.location.origin}/scouts/upcoming/meeting/21?app=scouting&service=1stmarown-scouts`);
       const meetingMessage = new URL(root.querySelector<HTMLAnchorElement>('.whatsapp-share')!.href).searchParams.get('text')!;
       expect(meetingMessage).toContain('Our next meeting is *"Camp"* on *1 January 2099 18:30 – 20:00*.');
       expect(meetingMessage).toContain('You can find more details about this meeting by visiting: \nhttp');
