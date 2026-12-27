@@ -10,7 +10,17 @@ export const SCOUTS_LOADING_MESSAGES: readonly string[] = [
   "Checking the patrol's kit list",
   'Pitching the tent',
   'Asking Akela nicely',
-  'Lighting the campfire (patiently)'
+  'Lighting the campfire (patiently)',
+  'Sharpening the pencils',
+  'Counting the woggles',
+  'Sorting the badges onto the uniform',
+  'Following the trail markers',
+  'Consulting the Quartermaster',
+  'Checking the weather before the hike',
+  'Untangling the guy ropes',
+  'Reading the programme by torchlight',
+  'Waiting for the kettle to boil',
+  'Doing our best (and our best again)'
 ];
 
 export function pickLoadingMessage(random: () => number = Math.random): string {
