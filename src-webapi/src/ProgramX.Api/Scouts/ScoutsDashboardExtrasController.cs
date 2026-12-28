@@ -74,7 +74,7 @@ public sealed class ScoutsDashboardExtrasController(
             var job = jobs[index];
             try
             {
-                if (cache.TryGetFreshJson(cached, job.Key, out var json))
+                if (cache.TryGetCachedJson(cached, job.Key, out var json))
                 {
                     var extra = job.Kind == "files"
                         ? JsonSerializer.Deserialize<IReadOnlyList<ScoutsSectionFile>>(json) is { } files

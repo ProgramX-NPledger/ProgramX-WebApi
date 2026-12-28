@@ -20,7 +20,7 @@ namespace ProgramX.Api.Tests;
 public sealed class OsmCacheTests
 {
     [Test]
-    public async Task BatchReadsOnlyFreshEntriesFromTheCurrentGeneration()
+    public async Task BatchReadsEntriesRegardlessOfAgeFromTheCurrentGeneration()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new ProgramXDbContext(options);
@@ -30,18 +30,18 @@ public sealed class OsmCacheTests
         await cache.GetOrLoadAsync("one", _ => Task.FromResult("first"), _ => true, CancellationToken.None);
         clock.Now = clock.Now.AddMinutes(30);
         await cache.GetOrLoadAsync("two", _ => Task.FromResult("second"), _ => true, CancellationToken.None);
-        clock.Now = clock.Now.AddMinutes(30);
+        clock.Now = clock.Now.AddDays(30);
         var snapshot = await cache.GetReadSnapshotAsync(["one", "two", "missing"], CancellationToken.None);
-        Assert.That(cache.TryGetFreshJson(snapshot, "one", out _), Is.False);
-        Assert.That(cache.TryGetFreshJson(snapshot, "two", out _), Is.True);
-        Assert.That(cache.TryGetFreshJson(snapshot, "missing", out _), Is.False);
+        Assert.That(cache.TryGetCachedJson(snapshot, "one", out _), Is.True);
+        Assert.That(cache.TryGetCachedJson(snapshot, "two", out _), Is.True);
+        Assert.That(cache.TryGetCachedJson(snapshot, "missing", out _), Is.False);
         await cache.FlushAsync(CancellationToken.None);
         snapshot = await cache.GetReadSnapshotAsync(["two"], CancellationToken.None);
-        Assert.That(cache.TryGetFreshJson(snapshot, "two", out _), Is.False);
+        Assert.That(cache.TryGetCachedJson(snapshot, "two", out _), Is.False);
     }
 
     [Test]
-    public async Task BatchSnapshotReusesStaleEntriesAndReadsKeysOutsideTheSnapshotNormally()
+    public async Task BatchSnapshotReusesEntriesAndReadsKeysOutsideTheSnapshotNormally()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new ProgramXDbContext(options);
@@ -53,7 +53,6 @@ public sealed class OsmCacheTests
         await cache.GetOrLoadAsync("one", _ => Task.FromResult("old"), _ => true, CancellationToken.None);
         clock.Now = clock.Now.AddHours(2);
         var snapshot = await cache.GetReadSnapshotAsync(["one"], CancellationToken.None);
-        await other.GetOrLoadAsync("one", _ => Task.FromResult("new"), _ => true, CancellationToken.None);
         await other.GetOrLoadAsync("two", _ => Task.FromResult("other"), _ => true, CancellationToken.None);
 
         Task<string> Unavailable(CancellationToken _) => throw new OsmTokenException(503, transient: true);
@@ -62,7 +61,7 @@ public sealed class OsmCacheTests
     }
 
     [Test]
-    public async Task BatchSnapshotDoesNotServeStaleEntriesAfterFlush()
+    public async Task BatchSnapshotAfterFlushDoesNotContainOldEntries()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new ProgramXDbContext(options);
@@ -73,8 +72,8 @@ public sealed class OsmCacheTests
         var other = new OsmCache(otherDb, clock, NullLogger<OsmCache>.Instance);
         await cache.GetOrLoadAsync("one", _ => Task.FromResult("old"), _ => true, CancellationToken.None);
         clock.Now = clock.Now.AddHours(2);
-        var snapshot = await cache.GetReadSnapshotAsync(["one"], CancellationToken.None);
         await other.FlushAsync(CancellationToken.None);
+        var snapshot = await cache.GetReadSnapshotAsync(["one"], CancellationToken.None);
         await Assert.ThrowsAsync<OsmTokenException>(async () =>
             await cache.GetOrLoadAsync<string>("one", _ => throw new OsmTokenException(503, transient: true),
                 _ => true, CancellationToken.None, snapshot));
@@ -109,7 +108,7 @@ public sealed class OsmCacheTests
             Assert.That(await cache.GetOrLoadAsync("one", _ => Task.FromResult("new"), _ => true, CancellationToken.None),
                 Is.EqualTo("new"));
             var snapshot = await cache.GetReadSnapshotAsync(["one"], CancellationToken.None);
-            Assert.That(cache.TryGetFreshJson(snapshot, "one", out _), Is.True);
+            Assert.That(cache.TryGetCachedJson(snapshot, "one", out _), Is.True);
         }
     }
 
@@ -137,6 +136,7 @@ public sealed class OsmCacheTests
             _ => Task.FromResult(new UpcomingActivityExtra(Description: "[Camp]")), _ => true, CancellationToken.None);
         await cache.GetOrLoadAsync("123:files:meeting:10",
             _ => Task.FromResult<IReadOnlyList<ScoutsSectionFile>>([new("42", "Guide", 1)]), _ => true, CancellationToken.None);
+        clock.Now = clock.Now.AddDays(30);
         var upcoming = Substitute.For<IOsmUpcomingClient>();
         upcoming.GetDashboardSummaryAsync(Arg.Any<CancellationToken>()).Returns(
             [new UpcomingSummaryItem(new UpcomingScoutsActivity("10", "meeting", "Meeting", new DateOnly(2099, 1, 2),
@@ -166,7 +166,7 @@ public sealed class OsmCacheTests
     }
 
     [Test]
-    public async Task UsesFreshDataRefreshesExpiredDataAndServesStaleOnlyForTransientFailures()
+    public async Task UsesCachedDataRegardlessOfAgeUntilFlushed()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new ProgramXDbContext(options);
@@ -175,24 +175,15 @@ public sealed class OsmCacheTests
         var cache = new OsmCache(db, clock, NullLogger<OsmCache>.Instance);
         var calls = 0;
         Task<string> Load(CancellationToken _) => Task.FromResult($"version-{++calls}");
-        Task<string> Unavailable(CancellationToken _) => throw new OsmTokenException(503, transient: true);
-        Task<string> Unauthorized(CancellationToken _) => throw new OsmTokenException(502);
-
         Assert.That(await cache.GetOrLoadAsync("section:list", Load, _ => true, CancellationToken.None), Is.EqualTo("version-1"));
         Assert.That(await cache.GetOrLoadAsync("section:list", Load, _ => true, CancellationToken.None), Is.EqualTo("version-1"));
         Assert.That(calls, Is.EqualTo(1));
-        clock.Now = clock.Now.AddHours(1);
-        Assert.That(await cache.GetOrLoadAsync("section:list", Unavailable, _ => true, CancellationToken.None), Is.EqualTo("version-1"));
-        await Assert.ThrowsAsync<OsmTokenException>(async () =>
-            await cache.GetOrLoadAsync("section:list", Unauthorized, _ => true, CancellationToken.None));
+        clock.Now = clock.Now.AddDays(30);
+        Assert.That(await cache.GetOrLoadAsync("section:list", Load, _ => true, CancellationToken.None), Is.EqualTo("version-1"));
+        Assert.That(calls, Is.EqualTo(1));
+        await cache.FlushAsync(CancellationToken.None);
         Assert.That(await cache.GetOrLoadAsync("section:list", Load, _ => true, CancellationToken.None), Is.EqualTo("version-2"));
-        clock.Now = clock.Now.AddDays(7);
-        await Assert.ThrowsAsync<OsmTokenException>(async () =>
-            await cache.GetOrLoadAsync("section:list", Unavailable, _ => true, CancellationToken.None));
-        await cache.DeleteExpiredAsync(CancellationToken.None);
-        clock.Now = clock.Now.AddSeconds(1);
-        await cache.DeleteExpiredAsync(CancellationToken.None);
-        Assert.That(await db.OsmCacheEntries.CountAsync(), Is.Zero);
+        Assert.That(calls, Is.EqualTo(2));
     }
 
     [Test]
@@ -334,23 +325,20 @@ public sealed class OsmCacheTests
     }
 
     [Test]
-    public async Task FlushMakesAnInFlightStaleResultUnavailable()
+    public async Task CorruptEntryIsReloadedAndReplaced()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new ProgramXDbContext(options);
-        await using var otherDb = new ProgramXDbContext(options);
         await db.Database.EnsureCreatedAsync();
         var clock = new TestClock();
         var cache = new OsmCache(db, clock, NullLogger<OsmCache>.Instance);
-        var other = new OsmCache(otherDb, clock, NullLogger<OsmCache>.Instance);
         await cache.GetOrLoadAsync("one", _ => Task.FromResult("old"), _ => true, CancellationToken.None);
-        clock.Now = clock.Now.AddHours(2);
-        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var request = cache.GetOrLoadAsync("one", _ => pending.Task, _ => true, CancellationToken.None);
-        await other.FlushAsync(CancellationToken.None);
-        pending.SetException(new OsmTokenException(503, transient: true));
-        await Assert.ThrowsAsync<OsmTokenException>(async () => await request);
+        var entry = await db.OsmCacheEntries.SingleAsync();
+        entry.Json = "{";
+        await db.SaveChangesAsync();
         Assert.That(await cache.GetOrLoadAsync("one", _ => Task.FromResult("new"), _ => true, CancellationToken.None), Is.EqualTo("new"));
+        Assert.That(await cache.GetOrLoadAsync("one", _ => throw new AssertionException("Unexpected reload."),
+            (string _) => true, CancellationToken.None), Is.EqualTo("new"));
     }
 
     [Test]
@@ -442,7 +430,7 @@ public sealed class OsmCacheTests
                 Assert.That(await cache.GetOrLoadAsync<string>("stale",
                     _ => throw new OsmTokenException(503, transient: true), _ => true, CancellationToken.None, snapshot),
                     Is.EqualTo("old"));
-                Assert.That(counter.GenerationReads, Is.EqualTo(2), "Stale fallback must recheck the generation.");
+                Assert.That(counter.GenerationReads, Is.EqualTo(1), "Cached entries must reuse the snapshot generation.");
                 Assert.That(counter.EntryReads, Is.EqualTo(2), "Batch misses must not re-read individual entries.");
             }
             counter.Reset();

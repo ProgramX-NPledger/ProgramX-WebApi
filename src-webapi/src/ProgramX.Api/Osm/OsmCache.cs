@@ -11,8 +11,6 @@ namespace ProgramX.Api.Osm;
 
 public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<OsmCache> logger)
 {
-    private static readonly TimeSpan Freshness = TimeSpan.FromHours(1);
-    private static readonly TimeSpan MaximumAge = TimeSpan.FromDays(7);
     private int readScopeDepth;
     private Guid? readScopeGeneration;
 
@@ -47,10 +45,8 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
         {
             var generation = await ReadGenerationAsync(cancellationToken);
             var hashKeys = hashes.Keys.ToArray();
-            var now = clock.GetUtcNow();
             var entries = await db.OsmCacheEntries.AsNoTracking()
-                .Where(entry => entry.Generation == generation && hashKeys.Contains(entry.Key)
-                    && entry.StoredAt <= now && entry.StoredAt > now - MaximumAge)
+                .Where(entry => entry.Generation == generation && hashKeys.Contains(entry.Key))
                 .ToArrayAsync(cancellationToken);
             return new ReadSnapshot(generation, hashes.Values.ToHashSet(),
                 entries.ToDictionary(entry => hashes[entry.Key]));
@@ -62,16 +58,12 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
         }
     }
 
-    public bool TryGetFreshJson(ReadSnapshot? snapshot, string key, out string json)
+    public bool TryGetCachedJson(ReadSnapshot? snapshot, string key, out string json)
     {
         if (snapshot is not null && snapshot.Entries.TryGetValue(key, out var entry))
         {
-            var age = clock.GetUtcNow() - entry.StoredAt;
-            if (age >= TimeSpan.Zero && age < Freshness)
-            {
-                json = entry.Json;
-                return true;
-            }
+            json = entry.Json;
+            return true;
         }
         json = string.Empty;
         return false;
@@ -116,31 +108,10 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
             logger.LogWarning("OSM cache read failed; requesting live data.");
         }
 
-        var age = entry is null ? TimeSpan.MaxValue : clock.GetUtcNow() - entry.StoredAt;
-        if (cached is not null && age >= TimeSpan.Zero && age < Freshness)
+        if (cached is not null)
             return cached;
 
-        T result;
-        try
-        {
-            result = await load(cancellationToken);
-        }
-        catch (OsmTokenException exception) when (exception.Transient && cached is not null && age >= TimeSpan.Zero && age < MaximumAge)
-        {
-            var stillCurrent = false;
-            try
-            {
-                stillCurrent = await CurrentGenerationAsync(cancellationToken) == generation;
-            }
-            catch (Exception cacheException) when (IsCacheFailure(cacheException))
-            {
-                logger.LogWarning("OSM cache generation could not be verified; expired data will not be used.");
-            }
-            if (!stillCurrent)
-                throw;
-            logger.LogWarning("OSM is temporarily unavailable; serving previously cached public data.");
-            return cached;
-        }
+        var result = await load(cancellationToken);
 
         if (generation.HasValue && result is not null && cacheable(result))
         {
@@ -200,18 +171,6 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
             await transaction.CommitAsync(cancellationToken);
         });
         readScopeGeneration = null;
-    }
-
-    public async Task DeleteExpiredAsync(CancellationToken cancellationToken)
-    {
-        var cutoff = clock.GetUtcNow() - MaximumAge;
-        if (db.Database.IsRelational())
-            await db.OsmCacheEntries.Where(entry => entry.StoredAt < cutoff).ExecuteDeleteAsync(cancellationToken);
-        else
-        {
-            db.OsmCacheEntries.RemoveRange(await db.OsmCacheEntries.Where(entry => entry.StoredAt < cutoff).ToListAsync(cancellationToken));
-            await db.SaveChangesAsync(cancellationToken);
-        }
     }
 
     private async Task<Guid> CurrentGenerationAsync(CancellationToken cancellationToken)
