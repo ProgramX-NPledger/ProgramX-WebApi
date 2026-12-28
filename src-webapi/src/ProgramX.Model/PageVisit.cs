@@ -8,6 +8,7 @@ public sealed class PageVisit
     public string UserAgent { get; set; } = "";
     public string? ReferrerOrigin { get; set; }
     public string Page { get; set; } = "";
+    public bool NavigatedToParentPortal { get; set; }
     public string QueryString { get; set; } = "";
     public int? StatusCode { get; set; }
     public DateTimeOffset? RequestStartedAt { get; set; }

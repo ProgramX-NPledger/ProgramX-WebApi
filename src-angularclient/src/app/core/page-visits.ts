@@ -2,7 +2,7 @@ import { apiBaseUrl } from './live-api';
 import { communicationStatus } from './communication-status';
 
 export const pageVisits = {
-  async record(requestedUrl: string, initialNavigation: boolean): Promise<void> {
+  async record(requestedUrl: string, initialNavigation: boolean, navigatedToParentPortal = false): Promise<void> {
     const url = new URL(requestedUrl, window.location.origin);
     const navigation = initialNavigation
       ? performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
@@ -21,6 +21,7 @@ export const pageVisits = {
         body: JSON.stringify({
           page: url.pathname,
           queryString: url.search,
+          navigatedToParentPortal,
           referrerOrigin: referrer,
           statusCode: navigation?.responseStatus || null,
           requestStartedAt: hasTiming ? new Date(performance.timeOrigin + navigation.requestStart).toISOString() : null,

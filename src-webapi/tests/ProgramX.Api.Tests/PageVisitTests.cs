@@ -34,7 +34,8 @@ public sealed class PageVisitTests
             StatusCode = 200,
             RequestStartedAt = now.AddSeconds(-1),
             ResponseCompletedAt = now,
-            ResponseDurationMs = 1000
+            ResponseDurationMs = 1000,
+            NavigatedToParentPortal = true
         };
         await service.RecordAsync(request, context, CancellationToken.None);
         db.PageVisits.AddRange(
@@ -55,6 +56,7 @@ public sealed class PageVisitTests
             Assert.That(visit.Page, Is.EqualTo(request.Page));
             Assert.That(visit.QueryString, Is.EqualTo(request.QueryString));
             Assert.That(visit.ReferrerOrigin, Is.EqualTo(request.ReferrerOrigin));
+            Assert.That(visit.NavigatedToParentPortal, Is.True);
             Assert.That(visit.StatusCode, Is.EqualTo(200));
             Assert.That(visit.RequestStartedAt, Is.EqualTo(request.RequestStartedAt));
             Assert.That(visit.ResponseCompletedAt, Is.EqualTo(request.ResponseCompletedAt));

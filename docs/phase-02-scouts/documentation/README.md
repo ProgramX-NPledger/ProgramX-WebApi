@@ -35,7 +35,7 @@ For other OSM information not published by Program.X, including member-specific 
 
 ## Page visits and privacy
 
-The site reports page views, including in-app navigation, to the API for storage in SQL. Records include the UTC recording time, a keyed fingerprint of the visitor's IP address when it can be verified, browser user agent, referrer origin, requested page, and the complete query string. For the initial page load, the browser also reports the HTTP status and request/response timing when available; these are not applicable to in-app navigation.
+The site reports page views, including in-app navigation, to the API for storage in SQL. Records include the UTC recording time, a keyed fingerprint of the visitor's IP address when it can be verified, browser user agent, referrer origin, requested page, and the complete query string, and a flag showing whether the visitor followed a link from that page into Parent Portal (set by an additional report sent when the link is selected). For the initial page load, the browser also reports the HTTP status and request/response timing when available; these are not applicable to in-app navigation.
 
 IP fingerprints are pseudonymous, not anonymous. Query strings can contain personal information or credentials and are stored without redaction; avoid placing sensitive information in URLs. Limit SQL access to authorised operators and provide an appropriate privacy notice. Records older than three days are deleted by an hourly cleanup while the API is running. If the API is stopped or SQL is unavailable, deletion is delayed until cleanup succeeds.
 
