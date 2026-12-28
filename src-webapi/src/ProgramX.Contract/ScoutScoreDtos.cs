@@ -1,0 +1,99 @@
+namespace ProgramX.Contract;
+
+/// <summary>An OSM term available for Scout score selection.</summary>
+public sealed record ScoutScoreTermDto(string Id, string Name, DateTimeOffset StartDate, DateTimeOffset EndDate, bool IsCurrent);
+
+/// <summary>A fixed Scout score reason and its signed value.</summary>
+public sealed record ScoutScoreReasonDto(string Id, string Name, int Score);
+
+/// <summary>A date and cumulative Patrol score in the public chart.</summary>
+public sealed record ScoutScoreChartPointDto(DateTimeOffset Date, int Total);
+
+/// <summary>A Patrol's cumulative score series for a term.</summary>
+public sealed record ScoutScoreChartSeriesDto(string PatrolId, string PatrolName, IReadOnlyList<ScoutScoreChartPointDto> Points);
+
+/// <summary>A public score item for the current week.</summary>
+public sealed record ScoutScoreWeekItemDto(DateTimeOffset Date, int Score, string Reason);
+
+/// <summary>Public score totals and weekly details for one Patrol.</summary>
+public sealed record ScoutScorePatrolSummaryDto(
+    string PatrolId,
+    string PatrolName,
+    int CurrentTotal,
+    int? WeeklyDifference,
+    IReadOnlyList<ScoutScoreWeekItemDto> CurrentWeekScores);
+
+/// <summary>Public chart and Patrol summaries for one selected OSM term.</summary>
+public sealed record ScoutScoreDashboardDto(
+    string TermId,
+    string TermName,
+    DateTimeOffset StartDate,
+    DateTimeOffset EndDate,
+    IReadOnlyList<ScoutScoreChartSeriesDto> Series,
+    IReadOnlyList<ScoutScorePatrolSummaryDto> Patrols);
+
+/// <summary>A score row shown to an authorized score manager.</summary>
+public sealed record ScoutScoreManagementItemDto(
+    Guid Id,
+    DateTimeOffset EnteredAt,
+    DateTimeOffset ScoreDate,
+    int Score,
+    string ReasonId,
+    string Reason,
+    bool Displayed,
+    string EnteredBy,
+    string? TermId,
+    string? TermName);
+
+/// <summary>A page of active scores shown to an authorized score manager.</summary>
+public sealed record ScoutScoreManagementPageDto(
+    IReadOnlyList<ScoutScoreManagementItemDto> Items,
+    int Page,
+    int PageSize,
+    int TotalCount);
+
+/// <summary>An OSM Member choice for an authorized score manager.</summary>
+public sealed record ScoutScoreMemberDto(string MemberId, string Name, string PatrolId, string PatrolName);
+
+/// <summary>Request to add one score for an OSM Member.</summary>
+public sealed record CreateScoutScoreRequest(
+    string? MemberId,
+    DateTimeOffset? ScoreDate,
+    string? ReasonId,
+    string? Details,
+    bool? Displayed);
+
+/// <summary>A resolved score row submitted for an atomic CSV import.</summary>
+public sealed record ScoutScoreImportItemRequest(
+    string? MemberId,
+    DateTimeOffset? ScoreDate,
+    string? ReasonId,
+    string? Details);
+
+/// <summary>Resolved rows to persist as one all-or-nothing CSV import.</summary>
+public sealed record CommitScoutScoreImportRequest(IReadOnlyList<ScoutScoreImportItemRequest>? Items);
+
+/// <summary>One parsed CSV row, its validation errors, and whether its Member was not found.</summary>
+public sealed record ScoutScoreImportPreviewRowDto(
+    int RowNumber,
+    string Member,
+    DateTimeOffset? ScoreDate,
+    string Reason,
+    string? Details,
+    string? MemberId,
+    string? PatrolId,
+    string? PatrolName,
+    string? ReasonId,
+    int? Score,
+    IReadOnlyList<ScoutScoreReasonDto> CandidateReasons,
+    IReadOnlyList<string> Errors,
+    bool MemberNotFound);
+
+/// <summary>A non-persistent preview of a CSV score import.</summary>
+public sealed record ScoutScoreImportPreviewDto(IReadOnlyList<ScoutScoreImportPreviewRowDto> Rows);
+
+/// <summary>Numbers of score entries created and rows skipped because their Members were not found.</summary>
+public sealed record ScoutScoreImportResultDto(int CreatedCount, int SkippedCount);
+
+/// <summary>Score IDs to soft-delete in one management operation.</summary>
+public sealed record DeleteScoutScoresRequest(IReadOnlyList<Guid>? Ids);

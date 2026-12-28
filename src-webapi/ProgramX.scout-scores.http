@@ -1,0 +1,80 @@
+@baseUrl = http://localhost:5202
+@scoutingToken = replace-with-a-scouting-role-token
+@termId = replace-with-an-osm-term-id
+@scoreId = replace-with-a-score-id
+
+### Public term catalogue
+GET {{baseUrl}}/api/scouts/scores/terms
+
+### Public fixed reason catalogue
+GET {{baseUrl}}/api/scouts/scores/reasons
+
+### Public dashboard (omit termId to select the current term)
+GET {{baseUrl}}/api/scouts/scores?termId={{termId}}
+
+### Protected score-management page
+GET {{baseUrl}}/api/scouts/scores/manage?page=1&pageSize=15&sortBy=scoreDate&sortDirection=desc
+Authorization: Bearer {{scoutingToken}}
+
+### Protected management item
+GET {{baseUrl}}/api/scouts/scores/manage/{{scoreId}}
+Authorization: Bearer {{scoutingToken}}
+
+### OSM Members and Patrols for score entry
+GET {{baseUrl}}/api/scouts/scores/members
+Authorization: Bearer {{scoutingToken}}
+
+### Add one score
+POST {{baseUrl}}/api/scouts/scores
+Authorization: Bearer {{scoutingToken}}
+Content-Type: application/json
+
+{
+  "memberId": "replace-with-an-osm-member-id",
+  "scoreDate": "2026-01-12T00:00:00Z",
+  "reasonId": "won-game",
+  "details": "Helped another Scout",
+  "displayed": true
+}
+
+### Preview a CSV import
+POST {{baseUrl}}/api/scouts/scores/import/preview
+Authorization: Bearer {{scoutingToken}}
+Content-Type: multipart/form-data; boundary=score-csv
+
+--score-csv
+Content-Disposition: form-data; name="file"; filename="scores.csv"
+Content-Type: text/csv
+
+Date,Member,Reason,Notes
+12/01/2026,Example Scout,Won game,Won a game
+--score-csv--
+
+### Commit resolved CSV preview rows
+POST {{baseUrl}}/api/scouts/scores/import
+Authorization: Bearer {{scoutingToken}}
+Content-Type: application/json
+
+{
+  "items": [
+    {
+      "memberId": "replace-with-an-osm-member-id",
+      "scoreDate": "2026-01-12T00:00:00Z",
+      "reasonId": "won-game",
+      "details": "Helped another Scout"
+    }
+  ]
+}
+
+### Soft-delete one score
+DELETE {{baseUrl}}/api/scouts/scores/{{scoreId}}
+Authorization: Bearer {{scoutingToken}}
+
+### Soft-delete selected scores atomically
+POST {{baseUrl}}/api/scouts/scores/bulk-delete
+Authorization: Bearer {{scoutingToken}}
+Content-Type: application/json
+
+{
+  "ids": ["{{scoreId}}"]
+}

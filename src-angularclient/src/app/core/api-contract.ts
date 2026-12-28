@@ -86,6 +86,17 @@ export interface ApiClient {
   getScoutsActivity(type: 'meeting' | 'event', id: string): Promise<ScoutsActivity>;
   getScoutsAttachment(type: 'meeting' | 'event', id: string, attachmentId: string): Promise<Blob>;
   listScoutsRss(): Promise<ScoutsRssResponse>;
+  listScoutScoreTerms(): Promise<ScoutScoreTerm[]>;
+  listScoutScoreReasons(): Promise<ScoutScoreReason[]>;
+  getScoutScoreDashboard(termId?: string): Promise<ScoutScoreDashboard>;
+  listScoutScoreMembers(): Promise<ScoutScoreMember[]>;
+  listScoutScores(query: ScoutScoreManagementQuery): Promise<ScoutScoreManagementPage>;
+  getScoutScore(id: string): Promise<ScoutScoreManagementItem>;
+  addScoutScore(request: CreateScoutScoreRequest): Promise<ScoutScoreManagementItem>;
+  previewScoutScoreImport(file: File): Promise<ScoutScoreImportPreview>;
+  commitScoutScoreImport(request: CommitScoutScoreImportRequest): Promise<ScoutScoreImportResult>;
+  deleteScoutScore(id: string): Promise<void>;
+  bulkDeleteScoutScores(ids: string[]): Promise<void>;
 }
 
 export interface ScoutsSectionFile {
@@ -222,4 +233,136 @@ export interface ScoutsRssPost {
 export interface ScoutsRssResponse {
   items: ScoutsRssPost[];
   unavailableSources: string[];
+}
+
+export interface ScoutScoreTerm {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  isCurrent: boolean;
+}
+
+export interface ScoutScoreReason {
+  id: string;
+  name: string;
+  score: number;
+}
+
+export interface ScoutScoreChartPoint {
+  date: string;
+  total: number;
+}
+
+export interface ScoutScoreChartSeries {
+  patrolId: string;
+  patrolName: string;
+  points: ScoutScoreChartPoint[];
+}
+
+export interface ScoutScoreWeekItem {
+  date: string;
+  score: number;
+  reason: string;
+}
+
+export interface ScoutScorePatrolSummary {
+  patrolId: string;
+  patrolName: string;
+  currentTotal: number;
+  weeklyDifference: number | null;
+  currentWeekScores: ScoutScoreWeekItem[];
+}
+
+export interface ScoutScoreDashboard {
+  termId: string;
+  termName: string;
+  startDate: string;
+  endDate: string;
+  series: ScoutScoreChartSeries[];
+  patrols: ScoutScorePatrolSummary[];
+}
+
+export interface ScoutScoreMember {
+  memberId: string;
+  name: string;
+  patrolId: string;
+  patrolName: string;
+}
+
+export interface ScoutScoreManagementItem {
+  id: string;
+  enteredAt: string;
+  scoreDate: string;
+  score: number;
+  reasonId: string;
+  reason: string;
+  displayed: boolean;
+  enteredBy: string;
+  termId: string | null;
+  termName: string | null;
+}
+
+export type ScoutScoreSortBy = 'enteredAt' | 'scoreDate' | 'score' | 'reason' | 'displayed' | 'enteredBy' | 'term';
+
+export interface ScoutScoreManagementQuery {
+  page: number;
+  pageSize: number;
+  sortBy: ScoutScoreSortBy;
+  sortDirection: 'asc' | 'desc';
+  termId?: string;
+  score?: number;
+  reasonId?: string;
+  enteredBy?: string;
+}
+
+export interface ScoutScoreManagementPage {
+  items: ScoutScoreManagementItem[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface CreateScoutScoreRequest {
+  memberId: string;
+  scoreDate: string;
+  reasonId: string;
+  details: string | null;
+  displayed: boolean;
+}
+
+export interface ScoutScoreImportPreviewRow {
+  rowNumber: number;
+  member: string;
+  scoreDate: string | null;
+  reason: string;
+  details: string | null;
+  memberId: string | null;
+  patrolId: string | null;
+  patrolName: string | null;
+  reasonId: string | null;
+  score: number | null;
+  candidateReasons: ScoutScoreReason[];
+  errors: string[];
+  memberNotFound: boolean;
+}
+
+export interface ScoutScoreImportPreview {
+  rows: ScoutScoreImportPreviewRow[];
+}
+
+export interface CommitScoutScoreImportItem {
+  memberId: string;
+  scoreDate: string;
+  reasonId: string;
+  details: string | null;
+}
+
+export interface CommitScoutScoreImportRequest {
+  items: CommitScoutScoreImportItem[];
+}
+
+export interface ScoutScoreImportResult {
+  createdCount: number;
+  skippedCount: number;
 }

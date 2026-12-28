@@ -16,6 +16,17 @@ import type {
   ScoutsAttachment,
   ScoutsRssResponse,
   ScoutsSectionFile,
+  CommitScoutScoreImportRequest,
+  CreateScoutScoreRequest,
+  ScoutScoreChartSeries,
+  ScoutScoreDashboard,
+  ScoutScoreImportPreview,
+  ScoutScoreManagementItem,
+  ScoutScoreManagementPage,
+  ScoutScoreMember,
+  ScoutScoreReason,
+  ScoutScoreTerm,
+  ScoutScoreManagementQuery,
   UserIdentity,
   UserRole,
   UpcomingScoutsActivity,
@@ -115,6 +126,125 @@ function asArray(value: unknown, label: string): unknown[] {
     throw new Error(`Invalid ${label} response.`);
   }
   return value;
+}
+
+function asDateString(value: unknown, label: string): string {
+  const result = asString(value, label);
+  if (!Number.isFinite(Date.parse(result))) throw new Error(`Invalid ${label} response.`);
+  return result;
+}
+
+function asNullableString(value: unknown, label: string): string | null {
+  return value == null ? null : asString(value, label);
+}
+
+function parseScoutScoreReason(input: unknown): ScoutScoreReason {
+  const reason = asRecord(input, 'Scout score reason');
+  const score = asNumber(reason['score'], 'score reason value');
+  if (score !== -1 && score !== 1) throw new Error('Invalid Scout score reason.');
+  return {
+    id: asString(reason['id'], 'score reason id'),
+    name: asString(reason['name'], 'score reason name'),
+    score
+  };
+}
+
+function parseScoutScoreTerm(input: unknown): ScoutScoreTerm {
+  const term = asRecord(input, 'Scout score term');
+  return {
+    id: asString(term['id'], 'score term id'),
+    name: asString(term['name'], 'score term name'),
+    startDate: asDateString(term['startDate'], 'score term start date'),
+    endDate: asDateString(term['endDate'], 'score term end date'),
+    isCurrent: asBoolean(term['isCurrent'], 'current score term')
+  };
+}
+
+function parseScoutScoreManagementItem(input: unknown): ScoutScoreManagementItem {
+  const item = asRecord(input, 'Scout score');
+  const score = asNumber(item['score'], 'score value');
+  if (score !== -1 && score !== 1) throw new Error('Invalid Scout score.');
+  return {
+    id: asString(item['id'], 'score id'),
+    enteredAt: asDateString(item['enteredAt'], 'score entry date'),
+    scoreDate: asDateString(item['scoreDate'], 'score date'),
+    score,
+    reasonId: asString(item['reasonId'], 'score reason id'),
+    reason: asString(item['reason'], 'score reason'),
+    displayed: asBoolean(item['displayed'], 'score visibility'),
+    enteredBy: asString(item['enteredBy'], 'score entry identity'),
+    termId: asNullableString(item['termId'], 'score term id'),
+    termName: asNullableString(item['termName'], 'score term name')
+  };
+}
+
+function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
+  const dashboard = asRecord(input, 'Scout score dashboard');
+  const series: ScoutScoreChartSeries[] = asArray(dashboard['series'], 'score chart series').map((inputSeries) => {
+    const item = asRecord(inputSeries, 'score chart series');
+    return {
+      patrolId: asString(item['patrolId'], 'Patrol id'),
+      patrolName: asString(item['patrolName'], 'Patrol name'),
+      points: asArray(item['points'], 'score chart points').map((inputPoint) => {
+        const point = asRecord(inputPoint, 'score chart point');
+        return {
+          date: asDateString(point['date'], 'score chart date'),
+          total: asNumber(point['total'], 'score chart total')
+        };
+      })
+    };
+  });
+  const patrols = asArray(dashboard['patrols'], 'score Patrol summaries').map((inputPatrol) => {
+    const patrol = asRecord(inputPatrol, 'score Patrol summary');
+    const weeklyDifference = patrol['weeklyDifference'];
+    return {
+      patrolId: asString(patrol['patrolId'], 'Patrol id'),
+      patrolName: asString(patrol['patrolName'], 'Patrol name'),
+      currentTotal: asNumber(patrol['currentTotal'], 'Patrol total'),
+      weeklyDifference: weeklyDifference == null ? null : asNumber(weeklyDifference, 'weekly difference'),
+      currentWeekScores: asArray(patrol['currentWeekScores'], 'current week scores').map((inputScore) => {
+        const score = asRecord(inputScore, 'current week score');
+        return {
+          date: asDateString(score['date'], 'week score date'),
+          score: asNumber(score['score'], 'week score'),
+          reason: asString(score['reason'], 'week score reason')
+        };
+      })
+    };
+  });
+  return {
+    termId: asString(dashboard['termId'], 'score term id'),
+    termName: asString(dashboard['termName'], 'score term name'),
+    startDate: asDateString(dashboard['startDate'], 'score term start date'),
+    endDate: asDateString(dashboard['endDate'], 'score term end date'),
+    series,
+    patrols
+  };
+}
+
+function parseScoutScoreImportPreview(input: unknown): ScoutScoreImportPreview {
+  const preview = asRecord(input, 'score import preview');
+  return {
+    rows: asArray(preview['rows'], 'score import rows').map((inputRow) => {
+      const row = asRecord(inputRow, 'score import row');
+      const score = row['score'];
+      return {
+        rowNumber: asNumber(row['rowNumber'], 'CSV row number'),
+        member: asString(row['member'], 'CSV Member'),
+        scoreDate: row['scoreDate'] == null ? null : asDateString(row['scoreDate'], 'CSV score date'),
+        reason: asString(row['reason'], 'CSV reason'),
+        details: asNullableString(row['details'], 'CSV notes'),
+        memberId: asNullableString(row['memberId'], 'resolved Member id'),
+        patrolId: asNullableString(row['patrolId'], 'resolved Patrol id'),
+        patrolName: asNullableString(row['patrolName'], 'resolved Patrol name'),
+        reasonId: asNullableString(row['reasonId'], 'resolved reason id'),
+        score: score == null ? null : asNumber(score, 'resolved score'),
+        candidateReasons: asArray(row['candidateReasons'], 'candidate score reasons').map(parseScoutScoreReason),
+        errors: asArray(row['errors'], 'CSV row errors').map((error) => asString(error, 'CSV row error')),
+        memberNotFound: asBoolean(row['memberNotFound'], 'CSV Member not found')
+      };
+    })
+  };
 }
 
 function parseScoutsFile(item: unknown): ScoutsSectionFile {
@@ -720,6 +850,93 @@ export class LiveApiClient implements ApiClient {
     return { items, unavailableSources };
   }
 
+  async listScoutScoreTerms(): Promise<ScoutScoreTerm[]> {
+    return asArray(await this.request('/scouts/scores/terms'), 'Scout score terms').map(parseScoutScoreTerm);
+  }
+
+  async listScoutScoreReasons(): Promise<ScoutScoreReason[]> {
+    return asArray(await this.request('/scouts/scores/reasons'), 'Scout score reasons').map(parseScoutScoreReason);
+  }
+
+  async getScoutScoreDashboard(termId?: string): Promise<ScoutScoreDashboard> {
+    const query = termId ? `?termId=${encodeURIComponent(termId)}` : '';
+    return parseScoutScoreDashboard(await this.request(`/scouts/scores${query}`));
+  }
+
+  async listScoutScoreMembers(): Promise<ScoutScoreMember[]> {
+    return asArray(await this.request('/scouts/scores/members'), 'Scout score Members').map((input) => {
+      const member = asRecord(input, 'Scout score Member');
+      return {
+        memberId: asString(member['memberId'], 'Member id'),
+        name: asString(member['name'], 'Member name'),
+        patrolId: asString(member['patrolId'], 'Patrol id'),
+        patrolName: asString(member['patrolName'], 'Patrol name')
+      };
+    });
+  }
+
+  async listScoutScores(query: ScoutScoreManagementQuery): Promise<ScoutScoreManagementPage> {
+    const parameters = new URLSearchParams({
+      page: String(query.page),
+      pageSize: String(query.pageSize),
+      sortBy: query.sortBy,
+      sortDirection: query.sortDirection
+    });
+    if (query.termId) parameters.set('termId', query.termId);
+    if (query.score !== undefined) parameters.set('score', String(query.score));
+    if (query.reasonId) parameters.set('reasonId', query.reasonId);
+    if (query.enteredBy) parameters.set('enteredBy', query.enteredBy);
+    const result = asRecord(await this.request(`/scouts/scores/manage?${parameters}`), 'Scout score management page');
+    return {
+      items: asArray(result['items'], 'managed scores').map(parseScoutScoreManagementItem),
+      page: asNumber(result['page'], 'management page'),
+      pageSize: asNumber(result['pageSize'], 'management page size'),
+      totalCount: asNumber(result['totalCount'], 'managed score count')
+    };
+  }
+
+  async getScoutScore(id: string): Promise<ScoutScoreManagementItem> {
+    return parseScoutScoreManagementItem(await this.request(`/scouts/scores/manage/${encodeURIComponent(id)}`));
+  }
+
+  async addScoutScore(request: CreateScoutScoreRequest): Promise<ScoutScoreManagementItem> {
+    return parseScoutScoreManagementItem(await this.request('/scouts/scores', {
+      method: 'POST',
+      body: JSON.stringify(request)
+    }));
+  }
+
+  async previewScoutScoreImport(file: File): Promise<ScoutScoreImportPreview> {
+    const body = new FormData();
+    body.append('file', file);
+    return parseScoutScoreImportPreview(await this.request('/scouts/scores/import/preview', {
+      method: 'POST',
+      body
+    }));
+  }
+
+  async commitScoutScoreImport(request: CommitScoutScoreImportRequest): Promise<{ createdCount: number; skippedCount: number }> {
+    const result = asRecord(await this.request('/scouts/scores/import', {
+      method: 'POST',
+      body: JSON.stringify(request)
+    }), 'score import result');
+    return {
+      createdCount: asNumber(result['createdCount'], 'import created count'),
+      skippedCount: asNumber(result['skippedCount'], 'import skipped count')
+    };
+  }
+
+  async deleteScoutScore(id: string): Promise<void> {
+    await this.request(`/scouts/scores/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  async bulkDeleteScoutScores(ids: string[]): Promise<void> {
+    await this.request('/scouts/scores/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids })
+    });
+  }
+
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {
     const stop = communicationStatus.start();
     try {
@@ -734,7 +951,7 @@ export class LiveApiClient implements ApiClient {
   private async requestResponse(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     if (!headers.has('Accept')) headers.set('Accept', 'application/json');
-    if (init.body !== undefined) {
+    if (init.body !== undefined && !(init.body instanceof FormData)) {
       headers.set('Content-Type', 'application/json');
     }
 

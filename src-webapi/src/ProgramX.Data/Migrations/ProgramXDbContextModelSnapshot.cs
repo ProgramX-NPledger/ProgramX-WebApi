@@ -381,6 +381,88 @@ namespace ProgramX.Data.Migrations
                     b.ToTable("PageVisits");
                 });
 
+            modelBuilder.Entity("ProgramX.Model.ScoutScore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("Displayed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("EnteredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MemberId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("PatrolId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("PatrolName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ReasonId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ReasonName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateOnly>("ScoreDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ScoreValue")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TermId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("TermName")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnteredByUserId");
+
+                    b.HasIndex("IsDeleted", "ScoreDate");
+
+                    b.HasIndex("TermId", "IsDeleted", "Displayed", "ScoreDate");
+
+                    b.ToTable("ScoutScores", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ScoutScores_DeleteAudit", "([IsDeleted] = 0 AND [DeletedAt] IS NULL AND [DeletedByUserId] IS NULL) OR ([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL AND [DeletedByUserId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ScoutScores_ScoreValue", "[ScoreValue] IN (-1, 1)");
+                        });
+                });
+
             modelBuilder.Entity("ProgramX.Model.ServiceCatalogEntry", b =>
                 {
                     b.Property<Guid>("Id")

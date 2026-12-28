@@ -17,6 +17,7 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
     public DbSet<PageVisit> PageVisits => Set<PageVisit>();
     public DbSet<OsmCacheGeneration> OsmCacheGenerations => Set<OsmCacheGeneration>();
     public DbSet<OsmCacheEntry> OsmCacheEntries => Set<OsmCacheEntry>();
+    public DbSet<ScoutScore> ScoutScores => Set<ScoutScore>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -36,6 +37,29 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
             entity.HasIndex(x => x.StoredAt);
             entity.HasOne<OsmCacheGeneration>().WithMany().HasForeignKey(x => x.Generation)
                 .HasPrincipalKey(x => x.Token).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ScoutScore>(entity =>
+        {
+            entity.ToTable("ScoutScores", table =>
+            {
+                table.HasCheckConstraint("CK_ScoutScores_ScoreValue", "[ScoreValue] IN (-1, 1)");
+                table.HasCheckConstraint("CK_ScoutScores_DeleteAudit",
+                    "([IsDeleted] = 0 AND [DeletedAt] IS NULL AND [DeletedByUserId] IS NULL) OR ([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL AND [DeletedByUserId] IS NOT NULL)");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.MemberId).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.PatrolId).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.PatrolName).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.ReasonId).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.ReasonName).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.Details).HasMaxLength(2000);
+            entity.Property(x => x.TermId).HasMaxLength(32);
+            entity.Property(x => x.TermName).HasMaxLength(128);
+            entity.HasIndex(x => new { x.TermId, x.IsDeleted, x.Displayed, x.ScoreDate });
+            entity.HasIndex(x => new { x.IsDeleted, x.ScoreDate });
+            entity.HasIndex(x => x.EnteredByUserId);
         });
 
         builder.Entity<PageVisit>(entity =>

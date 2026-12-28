@@ -11,11 +11,16 @@ public interface IOsmTokenClient
     Task<string> GetAccessTokenAsync(CancellationToken cancellationToken);
 }
 
-public sealed class OsmTokenException(int statusCode, string? retryAfter = null, bool transient = false) : Exception("OSM authorization is unavailable.")
+public sealed class OsmTokenException(
+    int statusCode,
+    string? retryAfter = null,
+    bool transient = false,
+    string? failureReason = null) : Exception("OSM authorization is unavailable.")
 {
     public int StatusCode { get; } = statusCode;
     public string? RetryAfter { get; } = retryAfter;
     public bool Transient { get; } = transient;
+    public string? FailureReason { get; } = failureReason;
 }
 
 public sealed record OsmTokens(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAt);

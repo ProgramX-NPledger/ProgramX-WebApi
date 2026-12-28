@@ -348,10 +348,10 @@ describe('App', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.brand-lockup')?.textContent).toContain('Program.X platform');
-    expect(root.querySelectorAll('.rail-link')).toHaveLength(1);
+    expect(root.querySelectorAll('.rail-link')).toHaveLength(2);
     expect(root.querySelector('.rail a[href="/"]')).not.toBeNull();
     expect(root.querySelector('.scouts-rail-link')).toBeNull();
-    expect(root.querySelector('.scout-scores-rail-link')).toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).not.toBeNull();
     expect(root.querySelector('.rail a[href="/administration"]')).toBeNull();
     expect(root.querySelector('.rail a[href="/signin"]')).toBeNull();
   });
@@ -511,7 +511,7 @@ describe('App', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.scouts-rail-link')).toBeNull();
-    expect(root.querySelector('.scout-scores-rail-link')).toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).not.toBeNull();
     expect(window.sessionStorage.getItem('programx.scoutingActivated')).toBeNull();
   });
 
@@ -1697,7 +1697,7 @@ describe('App', () => {
     expect(root.querySelector('.rail a[href="/"]')).not.toBeNull();
     expect(root.querySelector('.rail a[href="/administration"]')).toBeNull();
     expect(root.querySelector('.scouts-rail-link')).toBeNull();
-    expect(root.querySelector('.scout-scores-rail-link')).toBeNull();
+    expect(root.querySelector('.scout-scores-rail-link')).not.toBeNull();
   });
 
   it('offers sign in to a guest without signing out', async () => {

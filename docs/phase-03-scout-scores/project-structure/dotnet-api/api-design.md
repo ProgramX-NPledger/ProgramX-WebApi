@@ -9,15 +9,19 @@
 
 The public dashboard provides a chart and weekly score summaries by Patrol for an OSM term selected by the user. It uses only displayed, non-deleted scores.
 
-All users may read public dashboard data. Users with the `scouting` role may manage scores.
+All users may read public dashboard data. Users with current `scouting` role membership may manage scores. The API checks this membership against Identity on each management request instead of relying only on the role claims captured when the JWT was issued, so role changes apply without requiring a new sign-in.
 
-Member details and Patrol membership are obtained from OSM. The score ledger stores the Member ID, Patrol ID, and Patrol name snapshot. Member names may be used transiently in the authorized score-entry UI but are never persisted. Public responses must not include Member IDs, Member names, or the identity of the person who entered a score. The protected management view may include the `Entered by` value.
+Member details and Patrol membership are obtained from OSM using the `section:member:read` scope. Existing OSM tokens do not gain that permission automatically; an administrator must reconnect OSM after enabling the scope. The score ledger stores the Member ID, Patrol ID, and Patrol name snapshot. Member names may be used transiently in the authorized score-entry UI but are never persisted. Public responses must not include Member IDs, Member names, or the identity of the person who entered a score. The protected management view may include the `Entered by` value.
+
+Member lookup requests the current OSM term's Member list, falling back to the term with the latest start date when no term is current, as on the dashboard. It fails explicitly if OSM supplies no terms.
+
+Trailing `APL` and `PL` suffixes are removed from OSM Patrol names before new score snapshots are saved. Existing snapshots are normalized when displayed; stored records and Patrol IDs are not changed.
 
 OSM terms define the available term list and date ranges. A score is associated with the term containing its score date; dates will not overlap between terms. Scores without a matching term remain unassigned. Term selection defaults to the current term when available.
 
 Scores are stored in a SQL ledger. Each entry retains its score date, Member ID, Patrol ID and name, reason and signed score, optional details, displayed flag, and term association. Score date is separate from the term's date range; there is no entry-date restriction.
 
-The reason catalogue is fixed. Deletion is soft and retained for audit; deleted records are excluded from dashboard and management lists. CSV imports include a validation preview and commit all rows or none.
+The reason catalogue is fixed. Deletion is soft and retained for audit; deleted records are excluded from dashboard and management lists. CSV imports include a validation preview, skip Members not found in OSM, and commit all remaining valid rows or none.
 
 ```mermaid
 flowchart LR
@@ -45,6 +49,7 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | `GET /api/scouts/scores/reasons` | List the fixed reason and signed-score catalogue. | `200` |
 | `GET /api/scouts/scores?termId={id}` | Return public chart and Patrol-card data for the selected term. If `termId` is omitted, use the current term when available. Exclude hidden and deleted entries; omit Member IDs, names, and entered-by identity. | `200` |
 | `GET /api/scouts/scores/manage` | Return a paged, sortable, filterable score ledger including hidden but not deleted entries. Requires `scouting`; page size is at most 15. | `200` |
+| `GET /api/scouts/scores/manage/{scoreId}` | Return one active score for the protected `scouting`-role management view. | `200` |
 | `GET /api/scouts/scores/members` | Find OSM Members and Patrols for the score-entry selector. Requires `scouting`; do not persist member names or expose them through public score responses. | `200` |
 | `POST /api/scouts/scores` | Add one score. Resolve Patrol and term from OSM Member ID and score date. Requires `scouting`. | `201` |
 | `POST /api/scouts/scores/import/preview` | Validate and preview a CSV, including row-level errors and reason mapping. Does not persist scores. Requires `scouting`. | `200` |
@@ -60,7 +65,7 @@ The management endpoint supports sorting by every displayed column; filters for 
 
 `POST /api/scouts/scores` accepts an OSM Member ID, date-only score date, fixed-catalogue reason ID, optional details, and optional displayed flag (default `true`). The server resolves and stores the Patrol and term; there is no date-entry range limit.
 
-The CSV preview accepts the uploaded file and returns every parsed row with its row number, resolved values, and validation errors without writing data. A Member must resolve uniquely through OSM; missing or ambiguous Members are row errors that the user must correct in the CSV and upload again. The user resolves unmatched or ambiguous reason rows using the fixed catalogue. The commit accepts the resolved rows, revalidates them, and persists them in one transaction only if every row is valid. Every CSV row creates a separate score, including repeated rows. Bulk deletion accepts the selected score IDs and soft-deletes them.
+The CSV preview returns every parsed row, including notes, validation errors and a flag for named Members not found in OSM. Those rows are skipped; blank or ambiguous Members require correction. The user resolves unmatched or ambiguous reasons for remaining rows using the fixed catalogue. The commit revalidates submitted rows, skips Members no longer found in OSM and reports the skipped count, and persists all remaining rows in one transaction only if they are valid. At least one row must be importable. Every imported row creates a separate score, including repeated rows. Bulk deletion accepts the selected score IDs and soft-deletes them.
 
 For score endpoints, use the existing `{ "error": { "code": "...", "message": "...", "details": ... } }` envelope with a correlation ID in `details`, without secrets, Member IDs in public responses, or stack traces. Return `400` for invalid score or CSV input, `401` for unauthenticated management requests, `403` when the authenticated user lacks the `scouting` role, and `404` for an unknown or already soft-deleted score. CSV preview returns `200` with row errors; commit rejects invalid rows without persisting any score.
 

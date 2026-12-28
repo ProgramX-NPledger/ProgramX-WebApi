@@ -1,0 +1,288 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Microsoft.AspNetCore.WebUtilities;
+using ProgramX.Api.Osm;
+
+namespace ProgramX.Api.ScoutScores;
+
+public sealed class OsmScoreDirectoryClient(
+    HttpClient httpClient,
+    IOsmTokenClient tokens,
+    IConfiguration configuration,
+    TimeProvider clock,
+    ILogger<OsmScoreDirectoryClient> logger) : IOsmScoreDirectoryClient
+{
+    private static readonly Uri BaseUri = new("https://www.onlinescoutmanager.co.uk/");
+    private static readonly SemaphoreSlim Limit = new(3, 3);
+
+    public async Task<IReadOnlyList<OsmScoreTerm>> GetTermsAsync(CancellationToken cancellationToken)
+    {
+        var sectionId = GetSectionId();
+        using var document = await GetDocumentAsync(
+            "api.php",
+            new Dictionary<string, string?> { ["action"] = "getTerms" },
+            "score_terms",
+            cancellationToken);
+
+        if (document.RootElement.ValueKind != JsonValueKind.Object ||
+            !document.RootElement.TryGetProperty(sectionId, out var terms) ||
+            terms.ValueKind != JsonValueKind.Array ||
+            terms.GetArrayLength() > 100)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+
+        var result = new List<OsmScoreTerm>();
+        foreach (var term in terms.EnumerateArray())
+        {
+            var id = Required(term, "termid");
+            var name = Optional(term, "name") ?? Optional(term, "termname");
+            var start = RequiredDate(term, "startdate");
+            var end = RequiredDate(term, "enddate");
+            if (!IsIdentifier(id) || string.IsNullOrWhiteSpace(name) || name.Length > 128 || start > end)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            result.Add(new OsmScoreTerm(id, name, start, end));
+        }
+
+        return result.OrderBy(term => term.StartDate).ThenBy(term => term.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    public async Task<IReadOnlyList<OsmScoreMember>> GetMembersAsync(CancellationToken cancellationToken)
+    {
+        var sectionId = GetSectionId();
+        var terms = await GetTermsAsync(cancellationToken);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var term = terms.FirstOrDefault(item => item.StartDate <= today && today <= item.EndDate)
+            ?? terms.OrderByDescending(item => item.StartDate).FirstOrDefault()
+            ?? throw new OsmTokenException(StatusCodes.Status502BadGateway, failureReason: "no_osm_terms");
+        using var document = await GetDocumentAsync(
+            "ext/members/contact/",
+            new Dictionary<string, string?>
+            {
+                ["action"] = "getListOfMembers",
+                ["sectionid"] = sectionId,
+                ["termid"] = term.Id,
+                ["sort"] = "firstname"
+            },
+            "score_members",
+            cancellationToken);
+
+        try
+        {
+            return ParseMembers(document.RootElement);
+        }
+        catch (OsmTokenException exception) when (
+            exception.StatusCode == StatusCodes.Status502BadGateway && exception.FailureReason is null)
+        {
+            throw new OsmTokenException(
+                StatusCodes.Status502BadGateway,
+                failureReason: "invalid_member_response");
+        }
+    }
+
+    private static IReadOnlyList<OsmScoreMember> ParseMembers(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("items", out var members) ||
+            members.ValueKind != JsonValueKind.Array ||
+            members.GetArrayLength() > 10000)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+
+        var result = new List<OsmScoreMember>();
+        foreach (var member in members.EnumerateArray())
+        {
+            var id = Required(member, "scoutid");
+            var firstName = Optional(member, "firstname");
+            var lastName = Optional(member, "lastname");
+            var name = Optional(member, "full_name") ??
+                string.Join(' ', new[] { firstName, lastName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            var patrolId = Optional(member, "patrolid");
+            var patrolName = Optional(member, "patrol");
+            var active = OptionalBoolean(member, "active");
+            if (!IsIdentifier(id) || active is null)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            if (!active.Value || !string.IsNullOrWhiteSpace(Optional(member, "enddate")))
+                continue;
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 256 || name.Any(char.IsControl))
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            if (!long.TryParse(patrolId, NumberStyles.None, CultureInfo.InvariantCulture, out var numericPatrolId) ||
+                numericPatrolId <= 0 || string.IsNullOrWhiteSpace(patrolName))
+                continue;
+            if (patrolName.Length > 128 || patrolName.Any(char.IsControl))
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            patrolName = ScoutScorePatrolName.Normalize(patrolName);
+            if (string.IsNullOrWhiteSpace(patrolName))
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            result.Add(new OsmScoreMember(id, name, patrolId!, patrolName));
+        }
+
+        return result.OrderBy(member => member.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(member => member.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    private string GetSectionId()
+    {
+        var sectionId = configuration["Osm:SectionId"];
+        return !string.IsNullOrWhiteSpace(sectionId) && IsIdentifier(sectionId)
+            ? sectionId
+            : throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+    }
+
+    private async Task<JsonDocument> GetDocumentAsync(
+        string path,
+        Dictionary<string, string?> query,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        if (!await Limit.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken))
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
+
+        try
+        {
+            var token = await tokens.GetAccessTokenAsync(cancellationToken);
+            var uri = QueryHelpers.AddQueryString(new Uri(BaseUri, path).ToString(), query);
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            var correlationId = Guid.NewGuid();
+            var timer = Stopwatch.StartNew();
+            int? statusCode = null;
+            string? retryAfter = null;
+            var outcome = "failure";
+            logger.LogInformation("OSM request started: {CorrelationId} {Operation} {Method} {Attempt}",
+                correlationId, operation, "GET", 1);
+            try
+            {
+                using var response = await httpClient.SendAsync(request, cancellationToken);
+                statusCode = (int)response.StatusCode;
+                if (!response.IsSuccessStatusCode)
+                {
+                    retryAfter = response.StatusCode == HttpStatusCode.TooManyRequests
+                        ? response.Headers.RetryAfter?.ToString()
+                        : null;
+                    throw new OsmTokenException(
+                        response.StatusCode switch
+                        {
+                            HttpStatusCode.TooManyRequests => StatusCodes.Status429TooManyRequests,
+                            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => StatusCodes.Status403Forbidden,
+                            _ => StatusCodes.Status502BadGateway
+                        },
+                        retryAfter,
+                        response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500,
+                        FailureReason(response));
+                }
+
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+                outcome = "success";
+                return document;
+            }
+            catch (JsonException)
+            {
+                outcome = "invalid_response";
+                throw new OsmTokenException(StatusCodes.Status502BadGateway, failureReason: "invalid_json");
+            }
+            catch (HttpRequestException)
+            {
+                outcome = "transport_error";
+                throw new OsmTokenException(
+                    StatusCodes.Status503ServiceUnavailable, transient: true, failureReason: "transport_error");
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                outcome = "timeout";
+                throw new OsmTokenException(
+                    StatusCodes.Status504GatewayTimeout, transient: true, failureReason: "timeout");
+            }
+            catch (OperationCanceledException)
+            {
+                outcome = "cancelled";
+                throw;
+            }
+            finally
+            {
+                logger.LogInformation(
+                    "OSM request completed: {CorrelationId} {Operation} {Method} {Attempt} {StatusCode} {Outcome} {RetryAfter} {DurationMs}",
+                    correlationId, operation, "GET", 1, statusCode, outcome, retryAfter, timer.ElapsedMilliseconds);
+            }
+        }
+        finally
+        {
+            Limit.Release();
+        }
+    }
+
+    private static DateOnly RequiredDate(JsonElement item, string field)
+    {
+        var text = Required(item, field);
+        return DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : throw new OsmTokenException(StatusCodes.Status502BadGateway);
+    }
+
+    private static string Required(JsonElement item, string field) =>
+        Optional(item, field) ?? throw new OsmTokenException(StatusCodes.Status502BadGateway);
+
+    private static string? Optional(JsonElement item, string field)
+    {
+        if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty(field, out var value) ||
+            value.ValueKind == JsonValueKind.Null)
+            return null;
+        var text = value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number => value.GetRawText(),
+            _ => null
+        };
+        return !string.IsNullOrWhiteSpace(text) && text.Length <= 512 && !text.Any(char.IsControl)
+            ? text
+            : throw new OsmTokenException(StatusCodes.Status502BadGateway);
+    }
+
+    private static bool? OptionalBoolean(JsonElement item, string field)
+    {
+        if (!item.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null)
+            return null;
+        if (value.ValueKind == JsonValueKind.True) return true;
+        if (value.ValueKind == JsonValueKind.False) return false;
+        var text = value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText();
+        return text switch
+        {
+            "1" or "true" => true,
+            "0" or "false" => false,
+            _ => throw new OsmTokenException(StatusCodes.Status502BadGateway)
+        };
+    }
+
+    private static bool IsIdentifier(string value) =>
+        value.Length is > 0 and <= 32 && value.All(char.IsAsciiDigit);
+
+    private static string FailureReason(HttpResponseMessage response)
+    {
+        var reason = $"upstream_http_{(int)response.StatusCode}";
+        if (response.StatusCode != HttpStatusCode.MethodNotAllowed)
+            return reason;
+
+        var allowedMethods = GetAllowedMethods(response)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        return allowedMethods.Length == 0
+            ? reason
+            : $"{reason}_allow_{string.Join("_", allowedMethods)}";
+    }
+
+    private static IEnumerable<string> GetAllowedMethods(HttpResponseMessage response)
+    {
+        var values = new List<string>();
+        if (response.Headers.TryGetValues("Allow", out var responseHeaderValues))
+            values.AddRange(responseHeaderValues);
+        if (response.Content is not null &&
+            response.Content.Headers.TryGetValues("Allow", out var contentHeaderValues))
+            values.AddRange(contentHeaderValues);
+
+        return values.SelectMany(value => value.Split(','))
+            .Select(method => method.Trim().ToLowerInvariant())
+            .Where(method => method.Length > 0 && method.All(char.IsAsciiLetter));
+    }
+}

@@ -65,11 +65,11 @@
             <span class="scouts-logo" aria-hidden="true"></span>
             <span>Scouts</span>
           </a>
-          <a class="rail-link scout-scores-rail-link" routerLink="/scout-scores" [class.active]="activeService() === 'scout-scores'" [attr.aria-current]="activeService() === 'scout-scores' ? 'page' : null">
-            <svg lucideAward [size]="19" aria-hidden="true"></svg>
-            <span>Scout scores</span>
-          </a>
         }
+        <a class="rail-link scout-scores-rail-link" routerLink="/scout-scores" [class.active]="activeService() === 'scout-scores'" [attr.aria-current]="activeService() === 'scout-scores' ? 'page' : null">
+          <svg lucideAward [size]="19" aria-hidden="true"></svg>
+          <span>Scout scores</span>
+        </a>
         @if (currentUser()?.role === 'admin') {
           <a class="rail-link" routerLink="/administration" routerLinkActive="active">
             <svg lucidePanelsTopLeft [size]="19" aria-hidden="true"></svg>

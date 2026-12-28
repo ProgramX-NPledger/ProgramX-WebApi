@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +17,7 @@ using ProgramX.Api.Logging;
 using ProgramX.Api.Bootstrap;
 using ProgramX.Api.Osm;
 using ProgramX.Api.Visits;
+using ProgramX.Api.ScoutScores;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +36,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ClientIpFingerprint>();
 builder.Services.AddScoped<IPageVisitService, PageVisitService>();
 builder.Services.AddHostedService<PageVisitRetentionService>();
+builder.Services.AddScoped<IScoutScoreRepository, ScoutScoreRepository>();
+builder.Services.AddScoped<IScoutScoresService, ScoutScoresService>();
+builder.Services.AddScoped<IAuthorizationHandler, ScoutingRoleAuthorizationHandler>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? @"Server=(localdb)\MSSQLLocalDB;Database=ProgramX;Trusted_Connection=True";
@@ -110,6 +115,15 @@ builder.Services.AddHttpClient<OsmSectionFilesClient>(client =>
     .RemoveAllLoggers();
 builder.Services.AddScoped<IOsmUpcomingClient, CachedOsmUpcomingClient>();
 builder.Services.AddScoped<IOsmSectionFilesClient, CachedOsmSectionFilesClient>();
+builder.Services.AddHttpClient<OsmScoreDirectoryClient>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(15);
+        client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
+builder.Services.AddScoped<IOsmScoreDirectoryClient>(services =>
+    services.GetRequiredService<OsmScoreDirectoryClient>());
 
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 var issuer = builder.Configuration["Jwt:Issuer"];
@@ -146,6 +160,8 @@ builder.Services
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("admin", policy => policy.RequireRole(ProgramXConstants.AdminRole));
+    options.AddPolicy(ProgramXConstants.ScoutingRole, policy =>
+        policy.RequireAuthenticatedUser().AddRequirements(new ScoutingRoleRequirement()));
 });
 
 builder.Services.AddRateLimiter(options =>

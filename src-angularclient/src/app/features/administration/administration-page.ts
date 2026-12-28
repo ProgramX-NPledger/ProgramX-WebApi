@@ -104,7 +104,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
       <section class="card mb-5 border border-base-300 bg-base-100 shadow-sm" aria-labelledby="osm-heading">
         <div class="card-body">
           <h2 id="osm-heading">Online Scout Manager</h2>
-          <p>Authorize ProgramX to read the Scouts programme and events.</p>
+          <p>Authorize ProgramX to read the Scouts programme, events, and Member data needed for score entry.</p>
           <div class="flex flex-wrap gap-2">
             <button class="btn btn-outline btn-sm" type="button" (click)="authorizeOsm()" [disabled]="osmAuthorizing()">
               {{ osmAuthorizing() ? 'Connecting…' : 'Connect OSM' }}
