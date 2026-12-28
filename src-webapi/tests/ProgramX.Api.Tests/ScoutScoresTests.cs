@@ -173,6 +173,10 @@ public sealed class ScoutScoresTests
             Assert.That(patrol.CurrentWeekScores, Has.Count.EqualTo(2));
             Assert.That(result.Series.Single().Points.Single(point => point.Date.Day == 28).Total, Is.Zero);
             Assert.That(result.Series.Single().Points[^1].Total, Is.EqualTo(1));
+            Assert.That(result.ActivityWeek.IsCurrentWeek, Is.True);
+            Assert.That(result.ActivityWeek.StartDate, Is.EqualTo(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero)));
+            Assert.That(result.ActivityWeek.EndDate, Is.EqualTo(new DateTimeOffset(2027, 1, 3, 0, 0, 0, TimeSpan.Zero)));
+            Assert.That(result.ActivityWeek.Scores.Select(item => item.Date.Day), Is.EqualTo(new[] { 2, 28 }));
         });
         var serialized = System.Text.Json.JsonSerializer.Serialize(result);
         Assert.That(serialized, Does.Not.Contain("internal-member"));
@@ -197,6 +201,55 @@ public sealed class ScoutScoresTests
         Assert.That(result!.Patrols.Single().PatrolName, Is.EqualTo("Wolves"));
         Assert.That(result.Series.Single().PatrolName, Is.EqualTo("Wolves"));
         Assert.That(score.PatrolName, Is.EqualTo(patrolName));
+    }
+
+    [Test]
+    public async Task DashboardCountsUndisplayedWeeksWithoutExposingHiddenScoresAndIdentifiesObservedPoints()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        ScoutScore Entry(int day, int value, bool displayed = true, bool deleted = false)
+        {
+            var score = Score(new DateOnly(2026, 12, day), value, "won-game", displayed, deleted);
+            if (!displayed)
+                score.ReasonName = "hidden-reason";
+            return score;
+        }
+        var otherTerm = Entry(28, 1, displayed: false);
+        otherTerm.TermId = "other";
+        var hiddenOnly = Entry(28, 1, displayed: false);
+        hiddenOnly.TermId = "hidden-only";
+        db.ScoutScores.AddRange(
+            Entry(1, 1), Entry(15, 1), Entry(15, -1),
+            Entry(2, 1, displayed: false), Entry(3, -1, displayed: false),
+            Entry(8, 1, displayed: false), Entry(22, 1, displayed: false, deleted: true),
+            otherTerm, hiddenOnly);
+        await db.SaveChangesAsync();
+        var osm = Substitute.For<IOsmScoreDirectoryClient>();
+        osm.GetTermsAsync(Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new OsmScoreTerm("term-1", "Term", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
+            new OsmScoreTerm("hidden-only", "Hidden only", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31))
+        });
+        var service = new ScoutScoresService(new ScoutScoreRepository(db), osm,
+            new FixedClock(new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero)));
+
+        var dashboard = await service.GetDashboardAsync("term-1", CancellationToken.None);
+        var hiddenOnlyDashboard = await service.GetDashboardAsync("hidden-only", CancellationToken.None);
+
+        Assert.That(dashboard!.UndisplayedWeeks.Count, Is.EqualTo(2));
+        Assert.That(dashboard.UndisplayedWeeks.MostRecentDisplayedWeekStart, Is.EqualTo(new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero)));
+        Assert.That(dashboard.UndisplayedWeeks.MostRecentDisplayedWeekEnd, Is.EqualTo(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero)));
+        Assert.That(dashboard.Series.Single().ObservedPoints.Select(point => point.Date.Day), Is.EqualTo(new[] { 1, 15 }));
+        Assert.That(dashboard.Series.Single().ObservedPoints.Select(point => point.Total), Is.EqualTo(new[] { 1, 1 }));
+        Assert.That(hiddenOnlyDashboard!.UndisplayedWeeks.Count, Is.EqualTo(1));
+        Assert.That(hiddenOnlyDashboard.UndisplayedWeeks.MostRecentDisplayedWeekStart, Is.Null);
+        Assert.That(hiddenOnlyDashboard.UndisplayedWeeks.MostRecentDisplayedWeekEnd, Is.Null);
+        Assert.That(hiddenOnlyDashboard.Series, Is.Empty);
+        var serialized = System.Text.Json.JsonSerializer.Serialize(dashboard);
+        Assert.That(serialized, Does.Not.Contain("hidden-reason"));
+        Assert.That(serialized, Does.Not.Contain("internal-member"));
     }
 
     [Test]
@@ -250,10 +303,57 @@ public sealed class ScoutScoresTests
         Assert.That(dashboard.PreviousWeekActivity.Select(item => item.PatrolName),
             Is.EqualTo(new[] { "Beavers", "Beavers", "Wolves", "Wolves" }));
         Assert.That(otherDashboard!.PreviousWeekActivity, Is.Empty);
+        Assert.That(dashboard.ActivityWeek.IsCurrentWeek, Is.True);
+        Assert.That(dashboard.ActivityWeek.Scores, Is.Empty);
         var serialized = System.Text.Json.JsonSerializer.Serialize(dashboard);
         Assert.That(serialized, Does.Not.Contain("internal-member"));
         Assert.That(serialized, Does.Not.Contain("private-note"));
         Assert.That(serialized, Does.Not.Contain("Other term"));
+    }
+
+    [Test]
+    public async Task DashboardActivityUsesLatestPublicScoringWeekAcrossPatrolsForPastTerm()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        ScoutScore Entry(int day, string patrol, bool displayed = true, bool deleted = false)
+        {
+            var score = Score(new DateOnly(2026, 12, day), 1, "won-game", displayed, deleted);
+            score.PatrolId = patrol;
+            score.PatrolName = patrol + " PL";
+            score.Details = "private-note";
+            return score;
+        }
+        var otherTerm = Entry(25, "Other");
+        otherTerm.TermId = "other";
+        db.ScoutScores.AddRange(
+            Entry(20, "Wolves"), Entry(21, "Wolves"), Entry(23, "Beavers"),
+            Entry(29, "Wolves", displayed: false), Entry(30, "Wolves", deleted: true), otherTerm);
+        await db.SaveChangesAsync();
+        var osm = Substitute.For<IOsmScoreDirectoryClient>();
+        osm.GetTermsAsync(Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new OsmScoreTerm("term-1", "Past term", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
+            new OsmScoreTerm("empty", "Empty term", new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30))
+        });
+        var service = new ScoutScoresService(new ScoutScoreRepository(db), osm,
+            new FixedClock(new DateTimeOffset(2027, 1, 5, 12, 0, 0, TimeSpan.Zero)));
+
+        var dashboard = await service.GetDashboardAsync("term-1", CancellationToken.None);
+        var empty = await service.GetDashboardAsync("empty", CancellationToken.None);
+
+        Assert.That(dashboard!.ActivityWeek.IsCurrentWeek, Is.False);
+        Assert.That(dashboard.ActivityWeek.StartDate, Is.EqualTo(new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero)));
+        Assert.That(dashboard.ActivityWeek.EndDate, Is.EqualTo(new DateTimeOffset(2026, 12, 27, 0, 0, 0, TimeSpan.Zero)));
+        Assert.That(dashboard.ActivityWeek.Scores.Select(item => item.Date.Day), Is.EqualTo(new[] { 23, 21 }));
+        Assert.That(dashboard.ActivityWeek.Scores.Select(item => item.PatrolName), Is.EqualTo(new[] { "Beavers", "Wolves" }));
+        Assert.That(empty!.ActivityWeek.StartDate, Is.Null);
+        Assert.That(empty.ActivityWeek.EndDate, Is.Null);
+        Assert.That(empty.ActivityWeek.Scores, Is.Empty);
+        var serialized = System.Text.Json.JsonSerializer.Serialize(dashboard.ActivityWeek);
+        Assert.That(serialized, Does.Not.Contain("internal-member"));
+        Assert.That(serialized, Does.Not.Contain("private-note"));
     }
 
     [TestCase(1, 1, 1)]

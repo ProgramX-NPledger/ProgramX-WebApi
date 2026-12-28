@@ -18,7 +18,7 @@ Each card will contain:
   * If a positive score, use "+(score) (reason)" in green text
   * If a negative score, use "-(score) (reason)" in red text
 
-Beneath the Patrol cards, show one activity card with a table of displayed scores from the Monday–Sunday immediately before each Patrol's latest scoring week, restricted to the selected term. Show date, Patrol, reason, and signed score, newest first. Different Patrols may have different previous weeks. Show an empty state when there are no scores.
+Beneath the Patrol cards, show one activity card with a table of displayed scores for the current Monday–Sunday in the current term, or the latest week containing displayed scores in another selected term. Use GMT calendar dates and restrict scores to the selected term. Show the week dates in a lighter colour after the heading, followed by date, Patrol, reason, and signed score in the table, newest first. Show an empty state when there are no scores; when another term has no displayed scores, there is no week range to show.
 
 Public cards and score lists must not include Member IDs, member names, or the identity of the person who entered a score.
 

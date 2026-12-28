@@ -258,6 +258,7 @@ export interface ScoutScoreChartSeries {
   patrolId: string;
   patrolName: string;
   points: ScoutScoreChartPoint[];
+  observedPoints: ScoutScoreChartPoint[] | null;
 }
 
 export interface ScoutScoreWeekItem {
@@ -291,6 +292,13 @@ export interface ScoutScoreActivity {
   score: number;
 }
 
+export interface ScoutScoreActivityWeek {
+  isCurrentWeek: boolean;
+  startDate: string | null;
+  endDate: string | null;
+  scores: ScoutScoreActivity[];
+}
+
 export interface ScoutScoreDashboard {
   termId: string;
   termName: string;
@@ -299,6 +307,12 @@ export interface ScoutScoreDashboard {
   series: ScoutScoreChartSeries[];
   patrols: ScoutScorePatrolSummary[];
   previousWeekActivity: ScoutScoreActivity[] | null;
+  activityWeek: ScoutScoreActivityWeek | null;
+  undisplayedWeeks: {
+    count: number;
+    mostRecentDisplayedWeekStart: string | null;
+    mostRecentDisplayedWeekEnd: string | null;
+  } | null;
 }
 
 export interface ScoutScoreMember {

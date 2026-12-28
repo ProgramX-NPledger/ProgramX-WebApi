@@ -23,6 +23,7 @@ public sealed record ScoutScoreManagementQuery(
 public interface IScoutScoreRepository
 {
     Task<IReadOnlyList<ScoutScore>> GetPublicByTermAsync(string termId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DateOnly>> GetNonDisplayedDatesByTermAsync(string termId, CancellationToken cancellationToken);
     Task<ScoutScoreManagementPage> GetManagementPageAsync(ScoutScoreManagementQuery query, CancellationToken cancellationToken);
     Task<ScoutScoreManagementRecord?> GetManagementByIdAsync(Guid id, CancellationToken cancellationToken);
     Task AddAsync(ScoutScore score, CancellationToken cancellationToken);

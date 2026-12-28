@@ -18,10 +18,10 @@ type ScorePage = 'dashboard' | 'management' | 'add';
   selector: 'app-scout-scores-page',
   imports: [FormsModule],
   template: `
-    <div class="score-page">
+    <div class="page-content score-page">
       <header class="page-heading">
         <div>
-          <p class="eyebrow">Program.X · Scouts</p>
+          <p class="eyebrow eyebrow--plain">1st Marown Scouts</p>
           <h1>Scout scores</h1>
           <p>See how Patrols are doing and celebrate the effort behind every score.</p>
         </div>
@@ -60,30 +60,55 @@ type ScorePage = 'dashboard' | 'management' | 'add';
               <span>{{ data.termName }}</span>
               <span>{{ formatDate(data.startDate) }} – {{ formatDate(data.endDate) }}</span>
             </div>
-            @if (data.series.length > 0) {
+            @if (chartAvailable(data)) {
               <div class="chart-shell">
-                <svg class="score-chart" viewBox="0 0 900 320" role="img" [attr.aria-label]="'Cumulative Patrol scores for ' + data.termName">
+                <svg class="score-chart" [attr.viewBox]="'0 0 ' + chartWidth(data) + ' 320'" [style.min-width.px]="chartWidth(data)" role="img" [attr.aria-label]="'Cumulative Patrol scores for ' + data.termName + ', with weeks beginning on Monday'">
                   <line x1="54" y1="20" x2="54" y2="276" class="chart-axis"></line>
-                  <line x1="54" y1="276" x2="878" y2="276" class="chart-axis"></line>
-                  <line x1="54" y1="148" x2="878" y2="148" class="chart-grid"></line>
-                  <line x1="54" y1="20" x2="878" y2="20" class="chart-grid"></line>
+                  <line x1="54" y1="276" [attr.x2]="chartWidth(data) - 22" y2="276" class="chart-axis"></line>
+                  <line x1="54" y1="148" [attr.x2]="chartWidth(data) - 22" y2="148" class="chart-grid"></line>
+                  <line x1="54" y1="20" [attr.x2]="chartWidth(data) - 22" y2="20" class="chart-grid"></line>
                   <text x="4" y="25" class="chart-label">{{ chartMaximum(data) }}</text>
                   <text x="4" y="153" class="chart-label">{{ chartMidpoint(data) }}</text>
                   <text x="24" y="281" class="chart-label">{{ chartMinimum(data) }}</text>
-                  <text x="54" y="304" class="chart-label">{{ formatDate(data.startDate) }}</text>
-                  <text x="878" y="304" text-anchor="end" class="chart-label">{{ formatDate(data.endDate) }}</text>
+                  @for (tick of chartWeekTicks(data); track tick.date) {
+                    <line [attr.x1]="tick.x" y1="276" [attr.x2]="tick.x" y2="282" class="chart-axis"></line>
+                    <text [attr.x]="tick.x" y="304" text-anchor="middle" class="chart-label chart-week-label">{{ formatDate(tick.date) }}</text>
+                  }
                   @for (series of data.series; track series.patrolId; let index = $index) {
                     <path [attr.d]="chartPath(series, data)" fill="none" [attr.stroke]="chartColor(index)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+                    @for (point of chartPoints(series, data); track point.date) {
+                      <circle [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="chartColor(index)"></circle>
+                    }
                   }
                 </svg>
               </div>
-              <div class="chart-legend" aria-label="Patrol chart legend">
-                @for (series of data.series; track series.patrolId; let index = $index) {
-                  <span><i [style.backgroundColor]="chartColor(index)"></i>{{ series.patrolName }}</span>
-                }
-              </div>
+              @if (data.series.length > 0) {
+                <div class="chart-legend" aria-label="Patrol chart legend">
+                  @for (series of data.series; track series.patrolId; let index = $index) {
+                    <span><i [style.backgroundColor]="chartColor(index)"></i>{{ series.patrolName }}</span>
+                  }
+                </div>
+              } @else {
+                <div class="empty-state">No displayed scores have been recorded for this term yet.</div>
+              }
             } @else {
-              <div class="empty-state">No displayed scores have been recorded for this term yet.</div>
+              <p class="alert alert-warning" role="status">Chart data is unavailable. The API must be updated.</p>
+            }
+            @if (data.undisplayedWeeks; as undisplayed) {
+              @if (undisplayed.count > 0) {
+                <div class="alert alert-warning undisplayed-warning" role="status">
+                  <p>There {{ undisplayed.count === 1 ? 'is 1 week' : 'are ' + undisplayed.count + ' weeks' }} of scores not displayed.</p>
+                  @if (undisplayed.mostRecentDisplayedWeekStart; as startDate) {
+                    @if (undisplayed.mostRecentDisplayedWeekEnd; as endDate) {
+                      <p class="undisplayed-warning-detail">The most recent week's displayed scores are from {{ formatDate(startDate) }} – {{ formatDate(endDate) }}.</p>
+                    }
+                  } @else {
+                    <p class="undisplayed-warning-detail">No displayed scores have been recorded in this term.</p>
+                  }
+                </div>
+              }
+            } @else {
+              <p class="muted" role="status">Undisplayed score information is unavailable. The API must be updated.</p>
             }
           } @else {
             <div class="empty-state">There are no OSM terms available.</div>
@@ -154,21 +179,29 @@ type ScorePage = 'dashboard' | 'management' | 'add';
           @if (data.patrols.length === 0) {
             <div class="empty-state">No Patrols have displayed scores in this term.</div>
           }
-          <section class="score-panel last-week-panel" aria-labelledby="last-week-heading">
+          @let activityWeek = data.activityWeek;
+          <section class="score-panel activity-week-panel" aria-labelledby="activity-week-heading">
             <div class="section-heading mt-0">
               <div>
-                <h2 id="last-week-heading">Previous week's activity</h2>
-                <p>The week before each Patrol's latest scoring week · {{ data.termName }}</p>
+                <h2 id="activity-week-heading">
+                  {{ activityWeek?.isCurrentWeek ? "This week's activity" : activityWeek ? "Latest week's activity" : 'Weekly activity' }}
+                  @if (activityWeek?.startDate; as startDate) {
+                    @if (activityWeek?.endDate; as endDate) {
+                      <span class="activity-week-dates"> · {{ formatDate(startDate) }} – {{ formatDate(endDate) }}</span>
+                    }
+                  }
+                </h2>
+                <p>{{ data.termName }}</p>
               </div>
             </div>
-            @if (data.previousWeekActivity === null) {
-              <p class="alert alert-warning" role="status">Previous week's activity is unavailable. The API must be updated.</p>
-            } @else if (data.previousWeekActivity.length > 0) {
+            @if (activityWeek === null) {
+              <p class="alert alert-warning" role="status">Weekly activity is unavailable. The API must be updated.</p>
+            } @else if (activityWeek.scores.length > 0) {
               <div class="table-scroll">
-                <table class="score-table" aria-label="Previous week's Patrol activity">
+                <table class="score-table" aria-label="Weekly Patrol activity">
                   <thead><tr><th scope="col">Date</th><th scope="col">Patrol</th><th scope="col">Reason</th><th scope="col">Score</th></tr></thead>
                   <tbody>
-                    @for (activity of data.previousWeekActivity; track $index) {
+                    @for (activity of activityWeek.scores; track $index) {
                       <tr>
                         <td><time [attr.datetime]="activity.date">{{ formatDate(activity.date) }}</time></td>
                         <td>{{ activity.patrolName }}</td>
@@ -180,7 +213,7 @@ type ScorePage = 'dashboard' | 'management' | 'add';
                 </table>
               </div>
             } @else {
-              <div class="empty-state">No displayed scores were recorded in the previous week for any Patrol in this term.</div>
+              <div class="empty-state">No displayed scores were recorded in this activity week.</div>
             }
           </section>
         }
@@ -707,19 +740,54 @@ export class ScoutScoresPageComponent implements OnInit {
     }
   }
 
-  chartPath(series: ScoutScoreDashboard['series'][number], dashboard: ScoutScoreDashboard): string {
-    if (series.points.length === 0) return '';
+  chartAvailable(dashboard: ScoutScoreDashboard): boolean {
+    return dashboard.series.every(series => series.observedPoints !== null);
+  }
+
+  private weekStart(date: number): number {
+    return date - ((new Date(date).getUTCDay() + 6) % 7) * 86400000;
+  }
+
+  chartWidth(dashboard: ScoutScoreDashboard): number {
+    const weeks = (this.weekStart(Date.parse(dashboard.endDate)) - this.weekStart(Date.parse(dashboard.startDate))) / 604800000 + 1;
+    return Math.max(900, 76 + weeks * 90);
+  }
+
+  private chartX(date: number, dashboard: ScoutScoreDashboard): number {
+    const start = this.weekStart(Date.parse(dashboard.startDate));
+    const end = this.weekStart(Date.parse(dashboard.endDate)) + 6 * 86400000;
+    return 54 + (date - start) / (end - start) * (this.chartWidth(dashboard) - 76);
+  }
+
+  chartWeekTicks(dashboard: ScoutScoreDashboard): { date: string; x: number }[] {
+    const first = this.weekStart(Date.parse(dashboard.startDate));
+    const last = this.weekStart(Date.parse(dashboard.endDate));
+    const ticks: { date: string; x: number }[] = [];
+    for (let date = first; date <= last; date += 604800000) {
+      ticks.push({ date: new Date(date).toISOString(), x: this.chartX(date, dashboard) });
+    }
+    return ticks;
+  }
+
+  chartPoints(series: ScoutScoreDashboard['series'][number], dashboard: ScoutScoreDashboard): { date: string; x: number; y: number; weekStart: number }[] {
     const allValues = dashboard.series.flatMap(item => item.points.map(point => point.total));
     const minimum = Math.min(0, ...allValues);
     const maximum = Math.max(0, ...allValues);
     const range = Math.max(1, maximum - minimum);
-    const start = Date.parse(dashboard.startDate);
-    const end = Date.parse(dashboard.endDate);
-    return series.points.map((point, index) => {
+    return (series.observedPoints ?? []).map(point => {
       const date = Date.parse(point.date);
-      const x = 54 + (end === start ? 0 : (date - start) / (end - start) * 824);
+      const x = this.chartX(date, dashboard);
       const y = 20 + (maximum - point.total) / range * 256;
-      return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+      const weekStart = this.weekStart(date);
+      return { date: point.date, x, y, weekStart };
+    });
+  }
+
+  chartPath(series: ScoutScoreDashboard['series'][number], dashboard: ScoutScoreDashboard): string {
+    const points = this.chartPoints(series, dashboard);
+    return points.map((point, index) => {
+      const connected = index > 0 && point.weekStart - points[index - 1].weekStart <= 7 * 86400000;
+      return `${connected ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
     }).join(' ');
   }
 

@@ -7,7 +7,7 @@
 
 ## Scout Scores API
 
-The public dashboard provides a chart and weekly score summaries by Patrol for an OSM term selected by the user. It uses only displayed, non-deleted scores.
+The public dashboard provides a chart and weekly score summaries by Patrol for an OSM term selected by the user. It uses only displayed, non-deleted scores, and separately reports the aggregate number of weeks containing non-deleted, undisplayed scores.
 
 All users may read public dashboard data. Users with current `scouting` role membership may manage scores. The API checks this membership against Identity on each management request instead of relying only on the role claims captured when the JWT was issued, so role changes apply without requiring a new sign-in.
 
@@ -57,11 +57,11 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | `DELETE /api/scouts/scores/{scoreId}` | Soft-delete one score. Requires `scouting`. | `204` |
 | `POST /api/scouts/scores/bulk-delete` | Soft-delete the selected scores. Requires `scouting`. | `204` |
 
-The management endpoint supports sorting by every displayed column; filters for term, score, reason, and entered-by; and pagination of up to 15 records per page. Public score data is grouped by Patrol. The chart plots cumulative totals by date, retaining all dates in the selected term; cards compare each Patrol's latest scoring Monday–Sunday with the preceding Monday–Sunday.
+The management endpoint supports sorting by every displayed column; filters for term, score, reason, and entered-by; and pagination of up to 15 records per page. Public score data is grouped by Patrol. The chart retains the selected term's date axis and identifies observed displayed-score points so clients can break lines across missing scoring weeks; cards compare each Patrol's latest scoring Monday–Sunday with the preceding Monday–Sunday.
 
 ### Score API request and response behavior
 
-`GET /api/scouts/scores/manage` accepts page, page size (maximum 15), sort column/direction, and the required term, score, reason, and entered-by filters. The public dashboard response contains term dates, chart points, Patrol-card totals and each Patrol's latest scoring week and preceding week, and displayed score activity from those preceding weeks in the selected term. It retains current-calendar-week fields for existing clients. It must not include score details, Member IDs, Member names, or entered-by identity.
+`GET /api/scouts/scores/manage` accepts page, page size (maximum 15), sort column/direction, and the required term, score, reason, and entered-by filters. The public dashboard response contains term dates, chart points, Patrol-card totals, displayed weekly activity, and the aggregate count of weeks with undisplayed scores. It retains legacy daily chart points and weekly fields for existing clients. It must not include individual undisplayed scores or their dates, score details, Member IDs, Member names, or entered-by identity.
 
 `POST /api/scouts/scores` accepts an OSM Member ID, date-only score date, fixed-catalogue reason ID, optional details, and optional displayed flag (default `true`). The server resolves and stores the Patrol and term; there is no date-entry range limit.
 

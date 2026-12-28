@@ -38,6 +38,7 @@ public sealed class ScoutScoresService(
             return null;
 
         var ledger = await scores.GetPublicByTermAsync(selected.Id, cancellationToken);
+        var undisplayedDates = await scores.GetNonDisplayedDatesByTermAsync(selected.Id, cancellationToken);
         var weekStart = StartOfWeek(today);
         var previousWeekStart = weekStart.AddDays(-7);
         var grouped = ledger.GroupBy(score => score.PatrolId, StringComparer.Ordinal)
@@ -62,16 +63,21 @@ public sealed class ScoutScoresService(
             var byDate = group.Scores.GroupBy(score => score.ScoreDate)
                 .ToDictionary(date => date.Key, date => date.Sum(score => score.ScoreValue));
             var points = new List<ScoutScoreChartPointDto>();
+            var observedPoints = new List<ScoutScoreChartPointDto>();
             var cumulative = 0;
             for (var date = selected.StartDate; ; date = date.AddDays(1))
             {
-                if (byDate.TryGetValue(date, out var daily))
+                var hasScore = byDate.TryGetValue(date, out var daily);
+                if (hasScore)
                     cumulative += daily;
-                points.Add(new ScoutScoreChartPointDto(ToDateTimeOffset(date), cumulative));
+                var point = new ScoutScoreChartPointDto(ToDateTimeOffset(date), cumulative);
+                points.Add(point);
+                if (hasScore)
+                    observedPoints.Add(point);
                 if (date == selected.EndDate)
                     break;
             }
-            return new ScoutScoreChartSeriesDto(group.PatrolId, group.PatrolName, points);
+            return new ScoutScoreChartSeriesDto(group.PatrolId, group.PatrolName, points, observedPoints);
         }).ToArray();
 
         var patrols = grouped.Select(group =>
@@ -118,6 +124,24 @@ public sealed class ScoutScoresService(
                 ToDateTimeOffset(item.Score.ScoreDate), item.PatrolName, item.Score.ReasonName, item.Score.ScoreValue))
             .ToArray();
 
+        var isCurrentTerm = selected.StartDate <= today && today <= selected.EndDate;
+        DateOnly? latestDisplayedWeek = grouped.Length > 0 ? grouped.Max(group => group.LatestWeekStart) : null;
+        DateOnly? activityStart = isCurrentTerm
+            ? weekStart
+            : latestDisplayedWeek;
+        var activityEnd = activityStart is { } start ? ShiftDate(start, 6) : (DateOnly?)null;
+        var activityScores = grouped
+            .SelectMany(group => group.Scores
+                .Where(score => activityStart is { } from && activityEnd is { } to &&
+                    score.ScoreDate >= from && score.ScoreDate <= to)
+                .Select(score => new { group.PatrolName, Score = score }))
+            .OrderByDescending(item => item.Score.ScoreDate)
+            .ThenByDescending(item => item.Score.EnteredAt)
+            .ThenBy(item => item.Score.Id)
+            .Select(item => new ScoutScoreActivityDto(
+                ToDateTimeOffset(item.Score.ScoreDate), item.PatrolName, item.Score.ReasonName, item.Score.ScoreValue))
+            .ToArray();
+
         return new ScoutScoreDashboardDto(
             selected.Id,
             selected.Name,
@@ -125,7 +149,16 @@ public sealed class ScoutScoresService(
             ToDateTimeOffset(selected.EndDate),
             series,
             patrols,
-            previousWeekActivity);
+            previousWeekActivity,
+            new ScoutScoreActivityWeekDto(
+                isCurrentTerm,
+                activityStart is { } activityFrom ? ToDateTimeOffset(activityFrom) : null,
+                activityEnd is { } activityTo ? ToDateTimeOffset(activityTo) : null,
+                activityScores),
+            new ScoutScoreUndisplayedWeeksDto(
+                undisplayedDates.Select(StartOfWeek).Distinct().Count(),
+                latestDisplayedWeek is { } latestStart ? ToDateTimeOffset(latestStart) : null,
+                latestDisplayedWeek is { } latestEnd ? ToDateTimeOffset(ShiftDate(latestEnd, 6)) : null));
     }
 
     public async Task<IReadOnlyList<ScoutScoreMemberDto>> GetMembersAsync(CancellationToken cancellationToken)

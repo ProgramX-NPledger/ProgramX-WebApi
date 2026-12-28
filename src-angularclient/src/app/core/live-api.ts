@@ -180,6 +180,13 @@ function parseScoutScoreManagementItem(input: unknown): ScoutScoreManagementItem
 
 function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
   const dashboard = asRecord(input, 'Scout score dashboard');
+  const parseChartPoint = (inputPoint: unknown) => {
+    const point = asRecord(inputPoint, 'score chart point');
+    return {
+      date: asDateString(point['date'], 'score chart date'),
+      total: asNumber(point['total'], 'score chart total')
+    };
+  };
   const parseWeekItem = (inputScore: unknown) => {
     const score = asRecord(inputScore, 'week score');
     return {
@@ -193,13 +200,9 @@ function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
     return {
       patrolId: asString(item['patrolId'], 'Patrol id'),
       patrolName: asString(item['patrolName'], 'Patrol name'),
-      points: asArray(item['points'], 'score chart points').map((inputPoint) => {
-        const point = asRecord(inputPoint, 'score chart point');
-        return {
-          date: asDateString(point['date'], 'score chart date'),
-          total: asNumber(point['total'], 'score chart total')
-        };
-      })
+      points: asArray(item['points'], 'score chart points').map(parseChartPoint),
+      observedPoints: item['observedPoints'] === undefined ? null
+        : asArray(item['observedPoints'], 'observed score chart points').map(parseChartPoint)
     };
   });
   const patrols = asArray(dashboard['patrols'], 'score Patrol summaries').map((inputPatrol) => {
@@ -223,6 +226,23 @@ function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
       }
     };
   });
+  const parseActivity = (inputActivity: unknown) => {
+    const activity = asRecord(inputActivity, 'week activity');
+    return {
+      date: asDateString(activity['date'], 'activity date'),
+      patrolName: asString(activity['patrolName'], 'activity Patrol name'),
+      reason: asString(activity['reason'], 'activity reason'),
+      score: asNumber(activity['score'], 'activity score')
+    };
+  };
+  const activityWeek = dashboard['activityWeek'] === undefined ? null
+    : asRecord(dashboard['activityWeek'], 'activity week');
+  const undisplayedWeeks = dashboard['undisplayedWeeks'] === undefined ? null
+    : asRecord(dashboard['undisplayedWeeks'], 'undisplayed weeks');
+  const undisplayedCount = undisplayedWeeks === null ? null : asNumber(undisplayedWeeks['count'], 'undisplayed week count');
+  if (undisplayedCount !== null && (!Number.isInteger(undisplayedCount) || undisplayedCount < 0)) {
+    throw new Error('Invalid undisplayed week count response.');
+  }
   return {
     termId: asString(dashboard['termId'], 'score term id'),
     termName: asString(dashboard['termName'], 'score term name'),
@@ -231,15 +251,20 @@ function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
     series,
     patrols,
     previousWeekActivity: dashboard['previousWeekActivity'] === undefined ? null
-      : asArray(dashboard['previousWeekActivity'], 'previous week activity').map((inputActivity) => {
-      const activity = asRecord(inputActivity, 'previous week activity');
-      return {
-        date: asDateString(activity['date'], 'activity date'),
-        patrolName: asString(activity['patrolName'], 'activity Patrol name'),
-        reason: asString(activity['reason'], 'activity reason'),
-        score: asNumber(activity['score'], 'activity score')
-      };
-    })
+      : asArray(dashboard['previousWeekActivity'], 'previous week activity').map(parseActivity),
+    activityWeek: activityWeek === null ? null : {
+      isCurrentWeek: asBoolean(activityWeek['isCurrentWeek'], 'activity week type'),
+      startDate: activityWeek['startDate'] === null ? null : asDateString(activityWeek['startDate'], 'activity week start'),
+      endDate: activityWeek['endDate'] === null ? null : asDateString(activityWeek['endDate'], 'activity week end'),
+      scores: asArray(activityWeek['scores'], 'activity week scores').map(parseActivity)
+    },
+    undisplayedWeeks: undisplayedWeeks === null || undisplayedCount === null ? null : {
+      count: undisplayedCount,
+      mostRecentDisplayedWeekStart: undisplayedWeeks['mostRecentDisplayedWeekStart'] === null ? null
+        : asDateString(undisplayedWeeks['mostRecentDisplayedWeekStart'], 'latest displayed week start'),
+      mostRecentDisplayedWeekEnd: undisplayedWeeks['mostRecentDisplayedWeekEnd'] === null ? null
+        : asDateString(undisplayedWeeks['mostRecentDisplayedWeekEnd'], 'latest displayed week end')
+    }
   };
 }
 
