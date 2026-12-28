@@ -8,12 +8,13 @@ import { ApiRequestError } from '../../core/live-api';
 import { StatusIndicatorComponent } from '../../shared/status-indicator.component';
 import { ScoutsActivityCardComponent, type ActivityExtraState } from './scouts-activity-card.component';
 import { ScoutsLoadingComponent } from './scouts-loading.component';
+import { ScoutMessagesPanelComponent } from './scout-messages-panel.component';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
 @Component({
   selector: 'app-scouts-dashboard',
-  imports: [ScoutsActivityCardComponent, ScoutsLoadingComponent, LucideExternalLink, StatusIndicatorComponent],
+  imports: [ScoutsActivityCardComponent, ScoutsLoadingComponent, ScoutMessagesPanelComponent, LucideExternalLink, StatusIndicatorComponent],
   template: `
     <div class="scouts-page">
       <header class="scouts-heading">
@@ -25,6 +26,8 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           Parent Portal <svg lucideExternalLink [size]="15" aria-hidden="true"></svg>
         </a>
       </header>
+
+      <app-scout-messages-panel />
 
       <div class="scouts-grid">
         <section aria-labelledby="activities-heading">

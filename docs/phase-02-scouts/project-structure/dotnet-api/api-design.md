@@ -54,6 +54,11 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 
 | Method and route | Purpose | Success |
 |---|---|---|
+| `GET /api/scouts/messages` | Public, non-deleted messages whose optional expiration is strictly after the current time, newest first. | `200` array |
+| `GET /api/scouts/messages/manage` | Scouting-role paginated management list, including expired and excluding deleted messages; maximum 15 per page. | `200` page |
+| `GET /api/scouts/messages/manage/{id}` | Scouting-role access to a non-deleted message. | `200` or `404` |
+| `POST /api/scouts/messages` | Scouting-role message creation with an optional Isle of Man local expiration. | `201` |
+| `POST /api/scouts/messages/bulk-delete` | Scouting-role atomic soft deletion of up to 15 selected messages. | `204` |
 | `GET /api/scouts/upcoming` | Public meetings and events across available current and future terms, ascending by local date, subject to the SQL cache policy. | `200` with activity details including `description` and `descriptionUnavailable`; descriptions that could not be retrieved are reported as unavailable and incomplete lists are not cached |
 | `GET /api/scouts/upcoming/at-home` | At-home availability for upcoming meetings and events. | `200` array of `{ "type", "id", "enabled" }`; enabled is null if unknown |
 | `GET /api/scouts/upcoming/files` | Identify upcoming meetings and events with at least one file. | `200` array of `{ "type", "id" }`; failed checks return an error rather than a partial list |
@@ -68,6 +73,8 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | `GET /api/scouts/files/{id}` | Download a file currently present in the configured section manifest. | `200` attachment |
 
 Recent post items contain `source`, `title`, `published`, `url` and `dateKind`. The current RSS and YouTube sources produce `published` items; there is no Manx events source in the current API. Results are cached in memory for two minutes; source errors are logged and included in `unavailableSources`.
+
+Message creation accepts an optional `expirationLocal` in `yyyy-MM-ddTHH:mm` Isle of Man local time, rejects skipped or repeated daylight-saving times, and stores the resulting UTC instant. A server timestamp sets the posting date. Message text and author are public; soft deletion retains the actor and deletion time.
 
 The following is a proposed design for the fixture-backed `GET /activities`, not the live upcoming endpoint. It accepts optional ISO 8601 `from` and `to` timestamps, inclusive at `from` and exclusive at `to`, plus `offset` (default 0, minimum 0) and `limit` (default 20, range 1–100). Default a missing `from` to 90 days before the request and a missing `to` to 365 days after the request, in the configured section's time zone; reject inverted ranges or ranges longer than two years. Merge all publicly approved meetings and events in the requested interval before sorting and paging. Sort by start time descending, then type and ID ascending for ties. Offset pagination reflects live upstream data, so changes between requests may cause duplicates or omissions. An empty result is a successful `200` with `items: []`, not an upstream-error fallback.
 

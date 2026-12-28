@@ -1,0 +1,34 @@
+@baseUrl = http://localhost:5202
+@token = replace-with-scouting-token
+
+### Public active messages
+GET {{baseUrl}}/api/scouts/messages
+
+### Manage non-deleted messages, including expired messages
+GET {{baseUrl}}/api/scouts/messages/manage?page=1&pageSize=15
+Authorization: Bearer {{token}}
+
+### Get a managed message
+GET {{baseUrl}}/api/scouts/messages/manage/00000000-0000-0000-0000-000000000001
+Authorization: Bearer {{token}}
+
+### Add a message (expiration is Isle of Man local time)
+POST {{baseUrl}}/api/scouts/messages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "heading": "Welcome",
+  "body": "See the **programme** for upcoming activities.",
+  "author": "Scout leader",
+  "expirationLocal": "2027-07-01T18:00"
+}
+
+### Soft-delete selected messages
+POST {{baseUrl}}/api/scouts/messages/bulk-delete
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ids": ["00000000-0000-0000-0000-000000000001"]
+}

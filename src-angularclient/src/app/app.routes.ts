@@ -8,6 +8,7 @@ import { ActivityDetailComponent } from './features/scouts/activity-detail.compo
 import { UpcomingActivityDetailComponent } from './features/scouts/upcoming-activity-detail.component';
 import { AtHomeActivityComponent } from './features/scouts/at-home-activity.component';
 import { ScoutScoresPageComponent } from './features/scout-scores/scout-scores-page';
+import { ScoutMessagesPageComponent } from './features/scouts/scout-messages-page.component';
 
 export const routes: Routes = [
   { path: '', component: HomePageComponent, title: 'Home · ProgramX' },
@@ -16,6 +17,7 @@ export const routes: Routes = [
   { path: 'scouts/activities/:type/:id', component: ActivityDetailComponent, title: 'Scouts activity · ProgramX' },
   { path: 'scouts/upcoming/:type/:id/at-home/:activityId', component: AtHomeActivityComponent, title: 'At-home activity · ProgramX' },
   { path: 'scouts/upcoming/:type/:id', component: UpcomingActivityDetailComponent, title: 'Scouts activity · ProgramX' },
+  { path: 'scouts/messages', component: ScoutMessagesPageComponent, title: 'Scouts messages · ProgramX' },
   { path: 'scout-scores', component: ScoutScoresPageComponent, title: 'Scout scores · ProgramX' },
   { path: '**', redirectTo: '' }
 ];

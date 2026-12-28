@@ -18,6 +18,7 @@ using ProgramX.Api.Bootstrap;
 using ProgramX.Api.Osm;
 using ProgramX.Api.Visits;
 using ProgramX.Api.ScoutScores;
+using ProgramX.Api.ScoutMessages;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,6 +39,8 @@ builder.Services.AddScoped<IPageVisitService, PageVisitService>();
 builder.Services.AddHostedService<PageVisitRetentionService>();
 builder.Services.AddScoped<IScoutScoreRepository, ScoutScoreRepository>();
 builder.Services.AddScoped<IScoutScoresService, ScoutScoresService>();
+builder.Services.AddScoped<IScoutMessageRepository, ScoutMessageRepository>();
+builder.Services.AddScoped<IScoutMessagesService, ScoutMessagesService>();
 builder.Services.AddScoped<IAuthorizationHandler, ScoutingRoleAuthorizationHandler>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")

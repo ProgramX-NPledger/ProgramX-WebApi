@@ -18,6 +18,7 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
     public DbSet<OsmCacheGeneration> OsmCacheGenerations => Set<OsmCacheGeneration>();
     public DbSet<OsmCacheEntry> OsmCacheEntries => Set<OsmCacheEntry>();
     public DbSet<ScoutScore> ScoutScores => Set<ScoutScore>();
+    public DbSet<ScoutMessage> ScoutMessages => Set<ScoutMessage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -37,6 +38,20 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
             entity.HasIndex(x => x.StoredAt);
             entity.HasOne<OsmCacheGeneration>().WithMany().HasForeignKey(x => x.Generation)
                 .HasPrincipalKey(x => x.Token).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ScoutMessage>(entity =>
+        {
+            entity.ToTable("ScoutMessages", table =>
+                table.HasCheckConstraint("CK_ScoutMessages_DeleteAudit",
+                    "([IsDeleted] = 0 AND [DeletedAt] IS NULL AND [DeletedByUserId] IS NULL) OR ([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL AND [DeletedByUserId] IS NOT NULL)"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Heading).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Body).HasMaxLength(10000).IsRequired();
+            entity.Property(x => x.Author).HasMaxLength(128).IsRequired();
+            entity.HasIndex(x => new { x.IsDeleted, x.PostedAt });
+            entity.HasIndex(x => new { x.IsDeleted, x.ExpiresAt });
         });
 
         builder.Entity<ScoutScore>(entity =>

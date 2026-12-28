@@ -1,16 +1,8 @@
-import { Lexer, Marked } from 'marked';
+import { Lexer } from 'marked';
+import { createSafeMarkdown } from '../../shared/safe-markdown';
 import { plainText } from './plain-text';
 
-const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, character =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
-
-const markdown = new Marked({
-  breaks: true,
-  renderer: {
-    html: ({ text }) => escapeHtml(text),
-    image: ({ text }) => escapeHtml(text)
-  }
-});
+const markdown = createSafeMarkdown();
 
 function descriptionText(value: string | null): string {
   const source = value ?? '';

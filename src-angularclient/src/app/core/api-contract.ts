@@ -97,6 +97,33 @@ export interface ApiClient {
   commitScoutScoreImport(request: CommitScoutScoreImportRequest): Promise<ScoutScoreImportResult>;
   deleteScoutScore(id: string): Promise<void>;
   bulkDeleteScoutScores(ids: string[]): Promise<void>;
+  listScoutMessages(): Promise<ScoutMessage[]>;
+  listManagedScoutMessages(page: number): Promise<ScoutMessagePage>;
+  addScoutMessage(request: CreateScoutMessage): Promise<ScoutMessage>;
+  deleteScoutMessages(ids: string[]): Promise<void>;
+}
+
+export interface ScoutMessage {
+  id: string;
+  heading: string;
+  body: string;
+  author: string;
+  postedAt: string;
+  expiresAt: string | null;
+}
+
+export interface ScoutMessagePage {
+  items: ScoutMessage[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface CreateScoutMessage {
+  heading: string;
+  body: string;
+  author: string;
+  expirationLocal: string | null;
 }
 
 export interface ScoutsSectionFile {

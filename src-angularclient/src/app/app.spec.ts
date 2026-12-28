@@ -22,6 +22,7 @@ describe('App', () => {
     vi.spyOn(githubStatus, 'getDeployment').mockResolvedValue(null);
     vi.spyOn(githubStatus, 'getDeploymentTime').mockResolvedValue(null);
     vi.spyOn(api, 'listScoutsFiles').mockRejectedValue(new Error('Files unavailable'));
+    vi.spyOn(api, 'listScoutMessages').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingScoutsFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingActivitiesWithFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingAtHome').mockResolvedValue([]);

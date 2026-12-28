@@ -23,7 +23,7 @@ Program.X caches public programme details and file lists in SQL until the cache 
 
 ## Privacy and Parent Portal
 
-The Scouts information published by Program.X is intended to contain no personally identifiable information (PII). Page-visit records are separate and may contain personal data, as described below. The section owner must ensure that the following contain no PII before publishing:
+Scouts programme information published by Program.X is intended to contain no personally identifiable information (PII). Leader and trustee messages are an exception: their author names and content are public. Page-visit records are separate and may contain personal data, as described below. The section owner must ensure that the following contain no PII before publishing:
 
 - All title fields, including meeting, event and activity titles.
 - All description fields, including introductions, instructions and resources.
@@ -48,6 +48,12 @@ Select **Scouts** in the left-hand navigation when it is available. The Scouts a
 To activate the links for a tab, open `/?app=scouting` on your Program.X site. To activate them and open the dashboard directly, use `/?app=scouting&service=1stmarown-scouts`. Activation is remembered in that tab through reloads and sign-in or sign-out. It controls navigation visibility and is not an authorization credential.
 
 You can also open the dashboard directly at `/?service=1stmarown-scouts`; this selects the dashboard but does not itself activate the navigation links. Public activity information is accessible without signing in.
+
+## Messages from leaders and trustees
+
+Active messages appear above Activities and are public, including their author names. Anyone with the `scouting` role can select **Edit messages** to add messages or select and soft-delete them. The management list includes expired messages and shows 15 per page. Deletions require confirmation and retain audit records.
+
+Enter a heading, body and author; the author defaults to your username. The body supports Markdown, including links, lists and emphasis. Images and raw HTML are not displayed. Expiration is optional and uses Isle of Man local time, including daylight saving; skipped or repeated clock-change times must be changed. Messages disappear at their expiration time. Only publish content and author names suitable for public access.
 
 ## Meetings and events
 

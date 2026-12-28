@@ -17,7 +17,10 @@ import type {
   ScoutsRssResponse,
   ScoutsSectionFile,
   CommitScoutScoreImportRequest,
+  CreateScoutMessage,
   CreateScoutScoreRequest,
+  ScoutMessage,
+  ScoutMessagePage,
   ScoutScoreChartSeries,
   ScoutScoreDashboard,
   ScoutScoreImportPreview,
@@ -175,6 +178,18 @@ function parseScoutScoreManagementItem(input: unknown): ScoutScoreManagementItem
     enteredBy: asString(item['enteredBy'], 'score entry identity'),
     termId: asNullableString(item['termId'], 'score term id'),
     termName: asNullableString(item['termName'], 'score term name')
+  };
+}
+
+function parseScoutMessage(input: unknown): ScoutMessage {
+  const message = asRecord(input, 'Scout message');
+  return {
+    id: asString(message['id'], 'message id'),
+    heading: asString(message['heading'], 'message heading'),
+    body: asString(message['body'], 'message body'),
+    author: asString(message['author'], 'message author'),
+    postedAt: asDateString(message['postedAt'], 'message posting date'),
+    expiresAt: message['expiresAt'] === null ? null : asDateString(message['expiresAt'], 'message expiration')
   };
 }
 
@@ -981,6 +996,28 @@ export class LiveApiClient implements ApiClient {
       method: 'POST',
       body: JSON.stringify({ ids })
     });
+  }
+
+  async listScoutMessages(): Promise<ScoutMessage[]> {
+    return asArray(await this.request('/scouts/messages'), 'Scout messages').map(parseScoutMessage);
+  }
+
+  async listManagedScoutMessages(page: number): Promise<ScoutMessagePage> {
+    const result = asRecord(await this.request(`/scouts/messages/manage?page=${page}&pageSize=15`), 'message page');
+    return {
+      items: asArray(result['items'], 'message page items').map(parseScoutMessage),
+      page: asNumber(result['page'], 'message page number'),
+      pageSize: asNumber(result['pageSize'], 'message page size'),
+      totalCount: asNumber(result['totalCount'], 'message total count')
+    };
+  }
+
+  async addScoutMessage(request: CreateScoutMessage): Promise<ScoutMessage> {
+    return parseScoutMessage(await this.request('/scouts/messages', { method: 'POST', body: JSON.stringify(request) }));
+  }
+
+  async deleteScoutMessages(ids: string[]): Promise<void> {
+    await this.request('/scouts/messages/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) });
   }
 
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {
