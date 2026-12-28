@@ -27,7 +27,7 @@ flowchart LR
 | Database | Stores application data, encrypted OSM tokens, and data-protection keys without separate key encryption. Hosted outside the API container. | SQL Server; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
 | OSM API | External source of approved Scouts content, accessed by the ProgramX API. | Online Scout Manager | [Scouts API design](dotnet-api/api-design.md#scouts-api) | |
 
-Processed public OSM dashboard content and file lists are cached in SQL for one hour, with up to seven days' stale fallback on transient OSM failures. Downloaded files are not cached. Recent posts are cached in memory for two minutes. The .NET API manages its database through Entity Framework Core. LocalDB is a native Windows development option; containerized development uses a network-reachable SQL Server.
+Processed public OSM dashboard content and file lists are cached in SQL until invalidated by an administrator or OSM reconnection, and reloaded on demand. Downloaded files are not cached. Recent posts are cached in memory for two minutes. The .NET API manages its database through Entity Framework Core. LocalDB is a native Windows development option; containerized development uses a network-reachable SQL Server.
 
 ## Repository layout
 

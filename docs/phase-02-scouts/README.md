@@ -50,7 +50,7 @@ Activation deliverables:
 
 ### OSM integration and privacy
 
-- The Angular client calls the ProgramX API, which caches processed public OSM programme data and file lists in SQL for one hour, with a maximum seven-day stale fallback during transient OSM outages. Downloaded files are not cached. Recent posts are cached in memory for two minutes.
+- The Angular client calls the ProgramX API, which caches processed public OSM programme data and file lists in SQL until invalidated by an administrator or OSM reconnection. Downloaded files are not cached. Recent posts are cached in memory for two minutes.
 - An administrator authorizes OSM through the authorization-code flow. Tokens are encrypted using data-protection keys stored alongside them in SQL and never sent to the client. Secure database access and backups because the keys have no separate encryption.
 - Titles, dates, times, helper status, parent-facing descriptions, assigned event kit lists and selected at-home content are public without an automatic restriction filter; the section owner must remove restricted or personal content in OSM before publication. Do not expose member information or precise locations. The OSM event detail response may include member records, which are discarded without logging or returning them. Log request metadata without bodies or credentials.
 - Required OSM request failures, including `429` and any `Retry-After`, are relayed to Angular. Optional badge and at-home detail lookup failures leave the main activity available; see [error handling](project-structure/dotnet-api/api-design.md#errors-and-verification).

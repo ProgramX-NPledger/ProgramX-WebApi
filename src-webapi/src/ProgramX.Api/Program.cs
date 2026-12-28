@@ -88,7 +88,6 @@ builder.Services.AddHttpClient("scouts-posts", client =>
 builder.Services.AddScoped<IOsmTokenStore, OsmTokenStore>();
 builder.Services.AddScoped<IOsmTokenClient, OsmTokenClient>();
 builder.Services.AddScoped<OsmCache>();
-builder.Services.AddHostedService<OsmCacheRetentionService>();
 builder.Services.AddHttpClient<OsmTokenEndpoint>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(15);
