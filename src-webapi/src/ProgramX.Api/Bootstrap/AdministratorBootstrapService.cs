@@ -52,11 +52,16 @@ public sealed class AdministratorBootstrapService(
                 return BootstrapResult.InvalidInput;
             }
 
-            foreach (var roleName in new[] { ProgramXConstants.AdminRole, ProgramXConstants.NormalRole })
+            foreach (var roleName in new[] { ProgramXConstants.AdminRole, ProgramXConstants.NormalRole, ProgramXConstants.ScoutingRole })
             {
                 if (!await roles.RoleExistsAsync(roleName))
                 {
-                    var roleResult = await roles.CreateAsync(new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = roleName });
+                    var roleResult = await roles.CreateAsync(new IdentityRole<Guid>
+                    {
+                        Id = Guid.NewGuid(),
+                        Name = roleName,
+                        NormalizedName = roleName.ToUpperInvariant()
+                    });
                     if (!roleResult.Succeeded)
                     {
                         throw new InvalidOperationException($"Could not create bootstrap role: {string.Join("; ", roleResult.Errors.Select(error => error.Description))}");
@@ -82,6 +87,11 @@ public sealed class AdministratorBootstrapService(
             if (!assigned.Succeeded)
             {
                 throw new InvalidOperationException($"Could not assign bootstrap administrator role: {string.Join("; ", assigned.Errors.Select(error => error.Description))}");
+            }
+            var scoutingAssigned = await users.AddToRoleAsync(account, ProgramXConstants.ScoutingRole);
+            if (!scoutingAssigned.Succeeded)
+            {
+                throw new InvalidOperationException($"Could not assign bootstrap administrator scouting role: {string.Join("; ", scoutingAssigned.Errors.Select(error => error.Description))}");
             }
 
             await transaction.CommitAsync(cancellationToken);

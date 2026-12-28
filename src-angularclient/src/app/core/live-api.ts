@@ -71,6 +71,7 @@ interface HomeDto {
   role: UserRole;
   services: ServiceDto[];
   hasScoutsRole: boolean;
+  roles?: string[];
 }
 
 interface SignInDto extends UserIdentity {
@@ -243,7 +244,10 @@ function parseHome(value: unknown): HomeDto {
     email: asString(home['email'], 'home email'),
     role: asRole(home['role']),
     services: asArray(home['services'], 'home services').map(parseService),
-    hasScoutsRole: asBoolean(home['hasScoutsRole'], 'home Scouts role')
+    hasScoutsRole: asBoolean(home['hasScoutsRole'], 'home Scouts role'),
+    roles: Array.isArray(home['roles'])
+      ? home['roles'].map((role) => asString(role, 'role'))
+      : undefined
   };
 }
 
@@ -254,7 +258,10 @@ function parseSignIn(value: unknown): SignInDto {
     username: asString(result['username'], 'username'),
     email: asString(result['email'], 'email'),
     role: asRole(result['role']),
-    hasScoutsRole: asBoolean(result['hasScoutsRole'], 'sign-in Scouts role')
+    hasScoutsRole: asBoolean(result['hasScoutsRole'], 'sign-in Scouts role'),
+    roles: Array.isArray(result['roles'])
+      ? result['roles'].map((role) => asString(role, 'role'))
+      : undefined
   };
 }
 
@@ -311,7 +318,7 @@ export class LiveApiClient implements ApiClient {
 
     try {
       const home = parseHome(await this.request('/home'));
-      return { username: home.username, email: home.email, role: home.role, hasScoutsRole: home.hasScoutsRole };
+      return { username: home.username, email: home.email, role: home.role, hasScoutsRole: home.hasScoutsRole, roles: home.roles };
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 401) {
         return null;
@@ -326,7 +333,7 @@ export class LiveApiClient implements ApiClient {
       body: JSON.stringify(request)
     }));
     window.localStorage.setItem(accessTokenStorageKey, result.accessToken);
-    return { username: result.username, email: result.email, role: result.role, hasScoutsRole: result.hasScoutsRole };
+    return { username: result.username, email: result.email, role: result.role, hasScoutsRole: result.hasScoutsRole, roles: result.roles };
   }
 
   async signOut(): Promise<void> {
@@ -346,7 +353,7 @@ export class LiveApiClient implements ApiClient {
     }
     const home = parseHome(await this.request('/home'));
     return {
-      user: { username: home.username, email: home.email, role: home.role, hasScoutsRole: home.hasScoutsRole },
+      user: { username: home.username, email: home.email, role: home.role, hasScoutsRole: home.hasScoutsRole, roles: home.roles },
       context: 'Program.X platform',
       services: home.services.map((service) => ({
         id: service.id,

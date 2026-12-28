@@ -57,13 +57,13 @@ public sealed class AuthController : ControllerBase
         var audience = _configuration["Jwt:Audience"];
         var lifetime = int.TryParse(_configuration["Jwt:LifetimeMinutes"], out var parsed) ? parsed : 600;
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, account.Id.ToString()),
             new Claim(ClaimTypes.Name, account.UserName ?? string.Empty),
-            new Claim(ClaimTypes.Email, account.Email ?? string.Empty),
-            new Claim(ClaimTypes.Role, role)
+            new Claim(ClaimTypes.Email, account.Email ?? string.Empty)
         };
+        claims.AddRange(roles.Select(accountRole => new Claim(ClaimTypes.Role, accountRole)));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
         var token = new JwtSecurityToken(
@@ -74,7 +74,7 @@ public sealed class AuthController : ControllerBase
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
 
         var accessToken = new JwtSecurityTokenHandler().WriteToken(token);
-        return Ok(new SignInResponse(accessToken, account.UserName ?? string.Empty, account.Email ?? string.Empty, role, roles.Contains(ProgramXConstants.ScoutsRole)));
+        return Ok(new SignInResponse(accessToken, account.UserName ?? string.Empty, account.Email ?? string.Empty, role, roles.Contains(ProgramXConstants.ScoutsRole), roles.ToArray()));
     }
 
     [Authorize]

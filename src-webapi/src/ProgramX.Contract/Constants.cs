@@ -5,6 +5,7 @@ public static class ProgramXConstants
     public const string AdminRole = "admin";
     public const string NormalRole = "normal";
     public const string ScoutsRole = "scouts";
+    public const string ScoutingRole = "scouting";
     public const string ActiveStatus = "Active";
     public const string SuspendedStatus = "Suspended";
     public const string AvailableStatus = "Available";

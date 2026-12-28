@@ -12,7 +12,8 @@ import {
   LucideInbox,
   LucideLayers,
   LucideMap,
-  LucideRefreshCw
+  LucideRefreshCw,
+  LucideShieldCheck
 } from '@lucide/angular';
 import { api } from '../../core/api';
 import type { HealthResponse, HomeService, UserIdentity } from '../../core/api-contract';
@@ -40,7 +41,8 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     LucideInbox,
     LucideLayers,
     LucideMap,
-    LucideRefreshCw
+    LucideRefreshCw,
+    LucideShieldCheck
   ],
   template: `
     @if (scoutsMode()) {
@@ -123,6 +125,21 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         </section>
 
         @if (identity()) {
+        <section class="access-card card" aria-labelledby="access-heading">
+          <div class="access-card-heading">
+            <span class="section-icon"><svg lucideShieldCheck [size]="18" aria-hidden="true"></svg></span>
+            <div>
+              <h2 id="access-heading">Your access</h2>
+            </div>
+          </div>
+          <h3 class="access-roles-heading">Roles</h3>
+          <div class="access-role-list" aria-label="Roles">
+            @for (role of roles(); track role) {
+              <span class="badge badge-outline access-role">{{ role }}</span>
+            }
+          </div>
+        </section>
+
         <section id="service-catalog" aria-labelledby="services-heading">
           <div class="section-heading">
             <div>
@@ -214,6 +231,12 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     }
   `,
   styles: [`
+    .access-card { margin-top:16px; padding:16px 18px; border:1px solid #d8dee9; background:var(--color-base-100); }
+    .access-card-heading { display:flex; align-items:center; gap:12px; }
+    .access-card-heading h2 { margin:0; font-size:17px; }
+    .access-roles-heading { margin:14px 0 8px; font-size:13px; }
+    .access-role-list { display:flex; flex-wrap:wrap; gap:8px; }
+    .access-role { text-transform:none; }
     .health-panel { margin-top:20px; padding:16px 18px; border:1px solid #d8dee9; background:var(--color-base-100); }
     .health-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .health-heading h2 { margin:0; font-size:17px; }
@@ -235,6 +258,12 @@ export class HomePageComponent implements OnInit {
   protected readonly healthState = signal<'idle' | 'loading' | 'error' | 'data'>('idle');
   protected readonly healthComponents = computed(() =>
     Object.entries(this.health()?.services ?? {}).map(([name, status]) => ({ name, status })));
+  protected readonly roles = computed(() => {
+    const user = this.identity();
+    if (!user) return [];
+    if (user.roles?.length) return [...new Set(user.roles)];
+    return user.hasScoutsRole ? [user.role, 'scouts'] : [user.role];
+  });
   private readonly destroyRef = inject(DestroyRef);
 
   ngOnInit(): void {

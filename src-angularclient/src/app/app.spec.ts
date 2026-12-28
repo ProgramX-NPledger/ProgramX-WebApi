@@ -121,6 +121,7 @@ describe('App', () => {
     expect(root.querySelector('app-home-page a[href="/signin"]')?.textContent).toContain('Sign in');
     expect(root.querySelector('app-home-page a[href="/administration"]')).toBeNull();
     expect(root.querySelector('#service-catalog')).toBeNull();
+    expect(root.querySelector('.access-card')).toBeNull();
     expect(root.querySelector('app-home-page [role="alert"]')).toBeNull();
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(String(fetchMock.mock.calls[0][0])).toContain('/api/health');
@@ -181,7 +182,7 @@ describe('App', () => {
   });
 
   it('keeps the authenticated home catalog available', async () => {
-    const user = { username: 'scout', email: 'scout@example.test', role: 'normal' as const, hasScoutsRole: false };
+    const user = { username: 'scout', email: 'scout@example.test', role: 'normal' as const, hasScoutsRole: true, roles: ['normal', 'scouting'] };
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(user);
     vi.spyOn(api, 'getHome').mockResolvedValue({
       user, context: 'Program.X platform',
@@ -195,6 +196,10 @@ describe('App', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('#welcome-heading')?.textContent).toContain('Welcome, scout');
+    expect(root.querySelector('.access-card h2')?.textContent).toContain('Your access');
+    expect(root.querySelector('.access-card h3')?.textContent).toContain('Roles');
+    expect(root.querySelector('.access-card')?.textContent).toContain('normal');
+    expect(root.querySelector('.access-card')?.textContent).toContain('scouting');
     expect(root.querySelector('#services-heading')?.textContent).toContain('Your applications');
     expect(root.querySelector('#service-catalog')?.textContent).toContain('Home service');
     expect(root.querySelector('.health-panel dd[role="status"]')?.textContent).toContain('Healthy');

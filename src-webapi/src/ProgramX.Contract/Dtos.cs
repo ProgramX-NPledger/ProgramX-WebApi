@@ -5,7 +5,7 @@ public sealed record BootstrapAdminRequest(string? Email, string? Password);
 
 public sealed record SignInRequest(string Username, string Password);
 
-public sealed record SignInResponse(string AccessToken, string Username, string Email, string Role, bool HasScoutsRole);
+public sealed record SignInResponse(string AccessToken, string Username, string Email, string Role, bool HasScoutsRole, IReadOnlyCollection<string>? Roles = null);
 
 public sealed record AccountDto(Guid Id, string Username, string Email, string Role, string Status, bool HasScoutsRole);
 
@@ -23,7 +23,7 @@ public sealed record ServiceDto(Guid Id, string Name, string FriendlyName, strin
 
 public sealed record UpdateServiceRequest(string Name, int DisplayOrder, string Audience);
 
-public sealed record HomeResponse(string Username, string Email, string Role, IReadOnlyCollection<ServiceDto> Services, bool HasScoutsRole);
+public sealed record HomeResponse(string Username, string Email, string Role, IReadOnlyCollection<ServiceDto> Services, bool HasScoutsRole, IReadOnlyCollection<string>? Roles = null);
 
 public sealed record HealthResponse(string Status, IReadOnlyDictionary<string, string> Services);
 

@@ -8,6 +8,7 @@ export interface UserIdentity {
   email: string;
   role: UserRole;
   hasScoutsRole: boolean;
+  roles?: string[];
 }
 
 export interface HomeService {
