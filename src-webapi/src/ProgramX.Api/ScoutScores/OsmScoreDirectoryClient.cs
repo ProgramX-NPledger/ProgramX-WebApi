@@ -83,43 +83,84 @@ public sealed class OsmScoreDirectoryClient(
 
     private static IReadOnlyList<OsmScoreMember> ParseMembers(JsonElement root)
     {
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("items", out var members) ||
+        if (root.ValueKind != JsonValueKind.Object)
+            throw InvalidMemberResponse("invalid_member_list");
+        if (root.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.False)
+        {
+            if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String &&
+                code.GetString() == "access-error-3")
+                throw new OsmTokenException(StatusCodes.Status403Forbidden, failureReason: "osm_member_access_denied");
+            throw InvalidMemberResponse("osm_member_request_rejected");
+        }
+        if (!root.TryGetProperty("items", out var members) ||
             members.ValueKind != JsonValueKind.Array ||
             members.GetArrayLength() > 10000)
-            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            throw InvalidMemberResponse("invalid_member_list");
 
         var result = new List<OsmScoreMember>();
         foreach (var member in members.EnumerateArray())
         {
-            var id = Required(member, "scoutid");
-            var firstName = Optional(member, "firstname");
-            var lastName = Optional(member, "lastname");
-            var name = Optional(member, "full_name") ??
-                string.Join(' ', new[] { firstName, lastName }.Where(part => !string.IsNullOrWhiteSpace(part)));
-            var patrolId = Optional(member, "patrolid");
-            var patrolName = Optional(member, "patrol");
-            var active = OptionalBoolean(member, "active");
-            if (!IsIdentifier(id) || active is null)
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
-            if (!active.Value || !string.IsNullOrWhiteSpace(Optional(member, "enddate")))
+            if (member.ValueKind != JsonValueKind.Object)
+                throw InvalidMemberResponse("invalid_member_entry");
+            bool? active;
+            try
+            {
+                active = OptionalBoolean(member, "active");
+            }
+            catch (OsmTokenException)
+            {
+                throw InvalidMemberResponse("invalid_member_active");
+            }
+            if (active is null)
+                throw InvalidMemberResponse("invalid_member_active");
+            if (!active.Value || MemberField(member, "enddate") is not null)
                 continue;
-            if (string.IsNullOrWhiteSpace(name) || name.Length > 256 || name.Any(char.IsControl))
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+            var patrolId = MemberField(member, "patrolid");
+            var patrolName = MemberField(member, "patrol");
             if (!long.TryParse(patrolId, NumberStyles.None, CultureInfo.InvariantCulture, out var numericPatrolId) ||
                 numericPatrolId <= 0 || string.IsNullOrWhiteSpace(patrolName))
                 continue;
+            var id = MemberField(member, "scoutid");
+            if (id is null || !IsIdentifier(id))
+                throw InvalidMemberResponse("invalid_member_id");
+            var firstName = MemberField(member, "firstname");
+            var lastName = MemberField(member, "lastname");
+            var name = MemberField(member, "full_name") ??
+                string.Join(' ', new[] { firstName, lastName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 256 || name.Any(char.IsControl))
+                throw InvalidMemberResponse("invalid_member_name");
             if (patrolName.Length > 128 || patrolName.Any(char.IsControl))
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                throw InvalidMemberResponse("invalid_member_patrol");
             patrolName = ScoutScorePatrolName.Normalize(patrolName);
             if (string.IsNullOrWhiteSpace(patrolName))
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                throw InvalidMemberResponse("invalid_member_patrol");
             result.Add(new OsmScoreMember(id, name, patrolId!, patrolName));
         }
 
         return result.OrderBy(member => member.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(member => member.Id, StringComparer.Ordinal).ToArray();
     }
+
+    private static string? MemberField(JsonElement member, string field)
+    {
+        if (!member.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null)
+            return null;
+        var text = value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number => value.GetRawText(),
+            _ => throw InvalidMemberResponse($"invalid_member_field_{field}")
+        };
+        if (text is null)
+            return null;
+        if (text.Length > 512 || text.Any(char.IsControl))
+            throw InvalidMemberResponse($"invalid_member_field_{field}");
+        return string.IsNullOrWhiteSpace(text) ? null : text;
+    }
+
+    private static OsmTokenException InvalidMemberResponse(string reason) =>
+        new(StatusCodes.Status502BadGateway, failureReason: reason);
 
     private string GetSectionId()
     {

@@ -52,7 +52,7 @@ public sealed class OsmScoreDirectoryClientTests
         var exception = await Assert.ThrowsAsync<OsmTokenException>(
             () => client.GetMembersAsync(CancellationToken.None));
 
-        Assert.That(exception!.FailureReason, Is.EqualTo("invalid_member_response"));
+        Assert.That(exception!.FailureReason, Is.EqualTo("invalid_member_list"));
     }
 
     [Test]
@@ -159,7 +159,66 @@ public sealed class OsmScoreDirectoryClientTests
         var exception = await Assert.ThrowsAsync<OsmTokenException>(
             () => client.GetMembersAsync(CancellationToken.None));
 
-        Assert.That(exception!.FailureReason, Is.EqualTo("invalid_member_response"));
+        Assert.That(exception!.FailureReason, Is.EqualTo("invalid_member_patrol"));
+    }
+
+    [Test]
+    public async Task MemberLookupAcceptsBlankOptionalFieldsAndIgnoresInactiveRecords()
+    {
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Osm:SectionId"] = "54338" }).Build();
+        using var httpClient = new HttpClient(new TermsHandler(TermsJson, new JsonHandler(
+            """{"items":[{"scoutid":3100001,"firstname":"Alex","lastname":"","full_name":"","patrolid":12001,"patrol":"Blue","enddate":"","active":true},{"active":false,"firstname":{}}]}""")));
+        var client = new OsmScoreDirectoryClient(
+            httpClient, tokens, configuration, Clock, NullLogger<OsmScoreDirectoryClient>.Instance);
+
+        var members = await client.GetMembersAsync(CancellationToken.None);
+
+        Assert.That(members.Single().Name, Is.EqualTo("Alex"));
+    }
+
+    [Test]
+    public async Task MemberLookupRecognizesOsmAccessDenialInSuccessfulHttpResponse()
+    {
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Osm:SectionId"] = "54338" }).Build();
+        using var httpClient = new HttpClient(new TermsHandler(TermsJson, new JsonHandler(
+            """{"status":false,"error":{"message":"sensitive upstream message","code":"access-error-3"},"data":[]}""")));
+        var client = new OsmScoreDirectoryClient(
+            httpClient, tokens, configuration, Clock, NullLogger<OsmScoreDirectoryClient>.Instance);
+
+        var exception = await Assert.ThrowsAsync<OsmTokenException>(
+            () => client.GetMembersAsync(CancellationToken.None));
+
+        Assert.That(exception!.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        Assert.That(exception.FailureReason, Is.EqualTo("osm_member_access_denied"));
+        Assert.That(exception.Message, Does.Not.Contain("sensitive upstream message"));
+    }
+
+    [TestCase("""{"status":false,"error":{"code":"unknown-error"}}""", "osm_member_request_rejected")]
+    [TestCase("""{"items":[null]}""", "invalid_member_entry")]
+    [TestCase("""{"items":[{"active":"unknown"}]}""", "invalid_member_active")]
+    [TestCase("""{"items":[{"active":true,"patrolid":12001,"patrol":"Blue","scoutid":"secret"}]}""", "invalid_member_id")]
+    [TestCase("""{"items":[{"active":true,"patrolid":12001,"patrol":"Blue","scoutid":1,"firstname":{}}]}""", "invalid_member_field_firstname")]
+    public async Task MemberLookupReportsSafeFailureCategoryForMalformedResponses(string json, string expectedReason)
+    {
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Osm:SectionId"] = "54338" }).Build();
+        using var httpClient = new HttpClient(new TermsHandler(TermsJson, new JsonHandler(json)));
+        var client = new OsmScoreDirectoryClient(
+            httpClient, tokens, configuration, Clock, NullLogger<OsmScoreDirectoryClient>.Instance);
+
+        var exception = await Assert.ThrowsAsync<OsmTokenException>(
+            () => client.GetMembersAsync(CancellationToken.None));
+
+        Assert.That(exception!.FailureReason, Is.EqualTo(expectedReason));
+        Assert.That(exception.FailureReason, Does.Not.Contain("secret"));
     }
 
     private sealed class ForbiddenHandler : HttpMessageHandler

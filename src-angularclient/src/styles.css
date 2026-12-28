@@ -795,10 +795,12 @@ select {
 .score-page .chart-legend span { display: inline-flex; align-items: center; gap: .45rem; font-size: .82rem; font-weight: 650; }
 .score-page .chart-legend i { width: .65rem; height: .65rem; border-radius: 50%; }
 .score-page .patrol-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 1rem; margin-top: 1rem; }
+.score-page .last-week-panel { margin-top: 1rem; }
 .score-page .patrol-card { padding: 1.15rem; }
 .score-page .patrol-total { color: #138344; font-size: 2rem; font-weight: 850; }
 .score-page .total-caption { margin: -.15rem 0 1rem; color: color-mix(in srgb, var(--color-base-content) 58%, transparent); font-size: .82rem; }
 .score-page .weekly-summary { display: flex; justify-content: space-between; border-block: 1px solid color-mix(in srgb, var(--color-base-content) 10%, transparent); padding: .7rem 0; font-size: .85rem; }
+.score-page .week-range { margin: .6rem 0 0; font-size: .78rem; }
 .score-page .patrol-card h3, .score-page .import-panel h3 { margin: 1rem 0 .5rem; font-size: .95rem; font-weight: 750; }
 .score-page .week-list { display: grid; gap: .55rem; padding: 0; margin: 0; list-style: none; }
 .score-page .week-list li { display: grid; grid-template-columns: 5rem 1fr auto; gap: .5rem; align-items: baseline; font-size: .8rem; }

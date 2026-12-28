@@ -38,4 +38,45 @@ describe('LiveApiClient scout score CSV preview', () => {
     expect(preview.rows[0].memberNotFound).toBe(true);
     expect(result).toEqual({ createdCount: 1, skippedCount: 1 });
   });
+
+  it('parses Patrol-relative weeks and previous week activity from the public dashboard', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      termId: 'term-1', termName: 'Winter term',
+      startDate: '2026-12-01T00:00:00Z', endDate: '2026-12-31T00:00:00Z',
+      series: [], patrols: [{
+        patrolId: '1', patrolName: 'Wolves', currentTotal: 2, weeklyDifference: null, currentWeekScores: [],
+        latestScoringWeek: {
+          startDate: '2026-12-14T00:00:00Z', endDate: '2026-12-20T00:00:00Z',
+          previousStartDate: '2026-12-07T00:00:00Z', previousEndDate: '2026-12-13T00:00:00Z',
+          difference: 1, scores: [{ date: '2026-12-15T00:00:00Z', reason: 'Won game', score: 1 }]
+        }
+      }],
+      previousWeekActivity: [{ date: '2026-12-13T00:00:00Z', patrolName: 'Wolves', reason: 'Won game', score: 1 }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+    const dashboard = await new LiveApiClient().getScoutScoreDashboard('term-1');
+
+    expect(dashboard.patrols[0].latestScoringWeek?.previousStartDate).toBe('2026-12-07T00:00:00Z');
+    expect(dashboard.patrols[0].latestScoringWeek?.scores[0].date).toBe('2026-12-15T00:00:00Z');
+    expect(dashboard.previousWeekActivity).toEqual([
+      { date: '2026-12-13T00:00:00Z', patrolName: 'Wolves', reason: 'Won game', score: 1 }
+    ]);
+  });
+
+  it('keeps older dashboard responses usable while rejecting partially missing activity data', async () => {
+    const dashboard = {
+      termId: 'term-1', termName: 'Winter term',
+      startDate: '2026-12-01T00:00:00Z', endDate: '2026-12-31T00:00:00Z',
+      series: [], patrols: []
+    };
+    const response = (value: object) => new Response(JSON.stringify(value),
+      { status: 200, headers: { 'Content-Type': 'application/json' } });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response(dashboard))
+      .mockResolvedValueOnce(response({ ...dashboard, previousWeekActivity: null })));
+    const client = new LiveApiClient();
+
+    expect((await client.getScoutScoreDashboard()).previousWeekActivity).toBeNull();
+    await expect(client.getScoutScoreDashboard()).rejects.toThrow('Invalid previous week activity response.');
+  });
 });

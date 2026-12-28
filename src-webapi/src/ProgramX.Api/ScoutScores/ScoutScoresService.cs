@@ -49,7 +49,8 @@ public sealed class ScoutScoresService(
                 {
                     PatrolId = group.Key,
                     PatrolName = ScoutScorePatrolName.Normalize(latest.PatrolName),
-                    Scores = ordered
+                    Scores = ordered,
+                    LatestWeekStart = StartOfWeek(latest.ScoreDate)
                 };
             })
             .OrderBy(group => group.PatrolName, StringComparer.OrdinalIgnoreCase)
@@ -84,14 +85,38 @@ public sealed class ScoutScoresService(
             var previousWeek = group.Scores.Where(score =>
                 score.ScoreDate >= previousWeekStart && score.ScoreDate < weekStart).ToArray();
             var hasWeekData = currentWeek.Length > 0 || previousWeek.Length > 0;
+            var latestWeek = group.Scores.Where(score =>
+                score.ScoreDate >= group.LatestWeekStart && score.ScoreDate <= ShiftDate(group.LatestWeekStart, 6)).ToArray();
+            var priorWeek = group.Scores.Where(score =>
+                score.ScoreDate >= ShiftDate(group.LatestWeekStart, -7) && score.ScoreDate < group.LatestWeekStart).ToArray();
             return new ScoutScorePatrolSummaryDto(
                 group.PatrolId,
                 group.PatrolName,
                 group.Scores.Where(score => score.ScoreDate <= today).Sum(score => score.ScoreValue),
                 hasWeekData ? currentWeekTotal - previousWeek.Sum(score => score.ScoreValue) : null,
                 currentWeek.Select(score => new ScoutScoreWeekItemDto(
-                    ToDateTimeOffset(score.ScoreDate), score.ScoreValue, score.ReasonName)).ToArray());
+                    ToDateTimeOffset(score.ScoreDate), score.ScoreValue, score.ReasonName)).ToArray(),
+                new ScoutScoreScoringWeekDto(
+                    ToDateTimeOffset(group.LatestWeekStart),
+                    ToDateTimeOffset(ShiftDate(group.LatestWeekStart, 6)),
+                    ToDateTimeOffset(ShiftDate(group.LatestWeekStart, -7)),
+                    ToDateTimeOffset(ShiftDate(group.LatestWeekStart, -1)),
+                    latestWeek.Sum(score => score.ScoreValue) - priorWeek.Sum(score => score.ScoreValue),
+                    latestWeek.Select(score => new ScoutScoreWeekItemDto(
+                        ToDateTimeOffset(score.ScoreDate), score.ScoreValue, score.ReasonName)).ToArray()));
         }).ToArray();
+
+        var previousWeekActivity = grouped
+            .SelectMany(group => group.Scores
+                .Where(score => score.ScoreDate >= ShiftDate(group.LatestWeekStart, -7) &&
+                    score.ScoreDate < group.LatestWeekStart)
+                .Select(score => new { group.PatrolName, Score = score }))
+            .OrderByDescending(item => item.Score.ScoreDate)
+            .ThenByDescending(item => item.Score.EnteredAt)
+            .ThenBy(item => item.Score.Id)
+            .Select(item => new ScoutScoreActivityDto(
+                ToDateTimeOffset(item.Score.ScoreDate), item.PatrolName, item.Score.ReasonName, item.Score.ScoreValue))
+            .ToArray();
 
         return new ScoutScoreDashboardDto(
             selected.Id,
@@ -99,7 +124,8 @@ public sealed class ScoutScoresService(
             ToDateTimeOffset(selected.StartDate),
             ToDateTimeOffset(selected.EndDate),
             series,
-            patrols);
+            patrols,
+            previousWeekActivity);
     }
 
     public async Task<IReadOnlyList<ScoutScoreMemberDto>> GetMembersAsync(CancellationToken cancellationToken)
@@ -322,6 +348,9 @@ public sealed class ScoutScoresService(
         var daysSinceMonday = ((int)date.DayOfWeek + 6) % 7;
         return date.AddDays(-daysSinceMonday);
     }
+
+    private static DateOnly ShiftDate(DateOnly date, int days) =>
+        DateOnly.FromDayNumber(Math.Clamp(date.DayNumber + days, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber));
 
     private static void ValidateDate(DateTimeOffset date)
     {

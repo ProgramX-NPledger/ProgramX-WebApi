@@ -15,13 +15,26 @@ public sealed record ScoutScoreChartSeriesDto(string PatrolId, string PatrolName
 /// <summary>A public score item for the current week.</summary>
 public sealed record ScoutScoreWeekItemDto(DateTimeOffset Date, int Score, string Reason);
 
+/// <summary>A Patrol's latest scoring week and comparison with the preceding week.</summary>
+public sealed record ScoutScoreScoringWeekDto(
+    DateTimeOffset StartDate,
+    DateTimeOffset EndDate,
+    DateTimeOffset PreviousStartDate,
+    DateTimeOffset PreviousEndDate,
+    int Difference,
+    IReadOnlyList<ScoutScoreWeekItemDto> Scores);
+
 /// <summary>Public score totals and weekly details for one Patrol.</summary>
 public sealed record ScoutScorePatrolSummaryDto(
     string PatrolId,
     string PatrolName,
     int CurrentTotal,
     int? WeeklyDifference,
-    IReadOnlyList<ScoutScoreWeekItemDto> CurrentWeekScores);
+    IReadOnlyList<ScoutScoreWeekItemDto> CurrentWeekScores,
+    ScoutScoreScoringWeekDto LatestScoringWeek);
+
+/// <summary>A public score entry in a Patrol's previous scoring-week activity.</summary>
+public sealed record ScoutScoreActivityDto(DateTimeOffset Date, string PatrolName, string Reason, int Score);
 
 /// <summary>Public chart and Patrol summaries for one selected OSM term.</summary>
 public sealed record ScoutScoreDashboardDto(
@@ -30,7 +43,8 @@ public sealed record ScoutScoreDashboardDto(
     DateTimeOffset StartDate,
     DateTimeOffset EndDate,
     IReadOnlyList<ScoutScoreChartSeriesDto> Series,
-    IReadOnlyList<ScoutScorePatrolSummaryDto> Patrols);
+    IReadOnlyList<ScoutScorePatrolSummaryDto> Patrols,
+    IReadOnlyList<ScoutScoreActivityDto> PreviousWeekActivity);
 
 /// <summary>A score row shown to an authorized score manager.</summary>
 public sealed record ScoutScoreManagementItemDto(

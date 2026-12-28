@@ -57,11 +57,11 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | `DELETE /api/scouts/scores/{scoreId}` | Soft-delete one score. Requires `scouting`. | `204` |
 | `POST /api/scouts/scores/bulk-delete` | Soft-delete the selected scores. Requires `scouting`. | `204` |
 
-The management endpoint supports sorting by every displayed column; filters for term, score, reason, and entered-by; and pagination of up to 15 records per page. Public score data is grouped by Patrol. The chart plots cumulative totals by date, retaining all dates in the selected term; cards show the cumulative displayed total through today and displayed entries for the current Monday–Sunday week compared with the previous Monday–Sunday week.
+The management endpoint supports sorting by every displayed column; filters for term, score, reason, and entered-by; and pagination of up to 15 records per page. Public score data is grouped by Patrol. The chart plots cumulative totals by date, retaining all dates in the selected term; cards compare each Patrol's latest scoring Monday–Sunday with the preceding Monday–Sunday.
 
 ### Score API request and response behavior
 
-`GET /api/scouts/scores/manage` accepts page, page size (maximum 15), sort column/direction, and the required term, score, reason, and entered-by filters. The public dashboard response contains term dates, chart points by date and Patrol, and Patrol-card totals and current-week score/reason items. It must not include score details, Member IDs, Member names, or entered-by identity.
+`GET /api/scouts/scores/manage` accepts page, page size (maximum 15), sort column/direction, and the required term, score, reason, and entered-by filters. The public dashboard response contains term dates, chart points, Patrol-card totals and each Patrol's latest scoring week and preceding week, and displayed score activity from those preceding weeks in the selected term. It retains current-calendar-week fields for existing clients. It must not include score details, Member IDs, Member names, or entered-by identity.
 
 `POST /api/scouts/scores` accepts an OSM Member ID, date-only score date, fixed-catalogue reason ID, optional details, and optional displayed flag (default `true`). The server resolves and stores the Patrol and term; there is no date-entry range limit.
 

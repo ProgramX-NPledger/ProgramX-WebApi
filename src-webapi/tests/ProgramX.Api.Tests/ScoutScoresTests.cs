@@ -200,6 +200,80 @@ public sealed class ScoutScoresTests
     }
 
     [Test]
+    public async Task DashboardPreviousWeekUsesEachPatrolsLatestScoreAndPublicScoresInSelectedTerm()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        ScoutScore Entry(int day, string patrol, int value, bool displayed = true, bool deleted = false)
+        {
+            var score = Score(new DateOnly(2026, 12, day), value, "won-game", displayed, deleted);
+            score.PatrolId = patrol;
+            score.PatrolName = patrol + " PL";
+            score.Details = "private-note";
+            return score;
+        }
+        var otherTerm = Entry(12, "Wolves", 1);
+        otherTerm.TermId = "term-2";
+        otherTerm.ReasonName = "Other term";
+        db.ScoutScores.AddRange(
+            Entry(15, "Wolves", 1), Entry(13, "Wolves", -1), Entry(7, "Wolves", 1),
+            Entry(6, "Wolves", 1), Entry(10, "Wolves", 1, displayed: false),
+            Entry(11, "Wolves", 1, deleted: true),
+            Entry(23, "Beavers", 1), Entry(20, "Beavers", 1), Entry(14, "Beavers", -1),
+            otherTerm);
+        await db.SaveChangesAsync();
+        var osm = Substitute.For<IOsmScoreDirectoryClient>();
+        osm.GetTermsAsync(Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new OsmScoreTerm("term-1", "Winter term", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
+            new OsmScoreTerm("term-2", "Other term", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31))
+        });
+        var service = new ScoutScoresService(new ScoutScoreRepository(db), osm,
+            new FixedClock(new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero)));
+
+        var dashboard = await service.GetDashboardAsync("term-1", CancellationToken.None);
+        var otherDashboard = await service.GetDashboardAsync("term-2", CancellationToken.None);
+
+        var wolves = dashboard!.Patrols.Single(patrol => patrol.PatrolName == "Wolves");
+        var beavers = dashboard.Patrols.Single(patrol => patrol.PatrolName == "Beavers");
+        Assert.That(wolves.LatestScoringWeek.StartDate.Day, Is.EqualTo(14));
+        Assert.That(wolves.LatestScoringWeek.PreviousStartDate.Day, Is.EqualTo(7));
+        Assert.That(wolves.LatestScoringWeek.PreviousEndDate.Day, Is.EqualTo(13));
+        Assert.That(wolves.LatestScoringWeek.Difference, Is.EqualTo(1));
+        Assert.That(beavers.LatestScoringWeek.StartDate.Day, Is.EqualTo(21));
+        Assert.That(beavers.LatestScoringWeek.PreviousStartDate.Day, Is.EqualTo(14));
+        Assert.That(beavers.LatestScoringWeek.PreviousEndDate.Day, Is.EqualTo(20));
+        Assert.That(beavers.LatestScoringWeek.Difference, Is.EqualTo(1));
+        Assert.That(dashboard.PreviousWeekActivity.Select(item => item.Date.Day), Is.EqualTo(new[] { 20, 14, 13, 7 }));
+        Assert.That(dashboard.PreviousWeekActivity.Select(item => item.Score), Is.EqualTo(new[] { 1, -1, -1, 1 }));
+        Assert.That(dashboard.PreviousWeekActivity.Select(item => item.PatrolName),
+            Is.EqualTo(new[] { "Beavers", "Beavers", "Wolves", "Wolves" }));
+        Assert.That(otherDashboard!.PreviousWeekActivity, Is.Empty);
+        var serialized = System.Text.Json.JsonSerializer.Serialize(dashboard);
+        Assert.That(serialized, Does.Not.Contain("internal-member"));
+        Assert.That(serialized, Does.Not.Contain("private-note"));
+        Assert.That(serialized, Does.Not.Contain("Other term"));
+    }
+
+    [TestCase(1, 1, 1)]
+    [TestCase(9999, 12, 31)]
+    public async Task DashboardHandlesScoringWeeksAtDateLimits(int year, int month, int day)
+    {
+        var date = new DateOnly(year, month, day);
+        var repository = Substitute.For<IScoutScoreRepository>();
+        repository.GetPublicByTermAsync("term-1", Arg.Any<CancellationToken>()).Returns(new[] { Score(date, 1, "won-game") });
+        var osm = Substitute.For<IOsmScoreDirectoryClient>();
+        osm.GetTermsAsync(Arg.Any<CancellationToken>()).Returns(new[] { new OsmScoreTerm("term-1", "Term", date, date) });
+        var service = new ScoutScoresService(repository, osm, new FixedClock(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero)));
+
+        var dashboard = await service.GetDashboardAsync("term-1", CancellationToken.None);
+
+        Assert.That(dashboard!.Patrols.Single().LatestScoringWeek.Scores, Has.Count.EqualTo(1));
+        Assert.That(dashboard.PreviousWeekActivity, Is.Empty);
+    }
+
+    [Test]
     public void CsvParserPreservesQuotedFieldsAndRepeatedRows()
     {
         var rows = ScoutScoreCsvParser.Parse(

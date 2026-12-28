@@ -112,20 +112,28 @@ type ScorePage = 'dashboard' | 'management' | 'add';
                   <strong class="patrol-total" [class.negative]="patrol.currentTotal < 0">{{ signed(patrol.currentTotal) }}</strong>
                 </div>
                 <p class="total-caption">Current term total</p>
+                @let difference = patrol.latestScoringWeek?.difference ?? patrol.weeklyDifference;
                 <div class="weekly-summary">
-                  <span>This week vs last week</span>
-                  @if (patrol.weeklyDifference === null) {
+                  <span>{{ patrol.latestScoringWeek ? 'Latest scoring week vs previous week' : 'This week vs previous week' }}</span>
+                  @if (difference === null) {
                     <strong class="muted">No score data</strong>
                   } @else {
-                    <strong [class.positive]="patrol.weeklyDifference > 0" [class.negative]="patrol.weeklyDifference < 0">
-                      {{ signed(patrol.weeklyDifference) }}
+                    <strong [class.positive]="difference > 0" [class.negative]="difference < 0">
+                      {{ signed(difference) }}
                     </strong>
                   }
                 </div>
-                <h3>This week</h3>
-                @if (patrol.currentWeekScores.length > 0) {
+                @if (patrol.latestScoringWeek; as week) {
+                  <p class="muted week-range">
+                    Latest: {{ formatDate(week.startDate) }} – {{ formatDate(week.endDate) }}<br>
+                    Previous: {{ formatDate(week.previousStartDate) }} – {{ formatDate(week.previousEndDate) }}
+                  </p>
+                }
+                <h3>{{ patrol.latestScoringWeek ? 'Latest scoring week' : 'This week' }}</h3>
+                @let weekScores = patrol.latestScoringWeek?.scores ?? patrol.currentWeekScores;
+                @if (weekScores.length > 0) {
                   <ul class="week-list">
-                    @for (item of patrol.currentWeekScores; track $index) {
+                    @for (item of weekScores; track $index) {
                       <li>
                         <time [attr.datetime]="item.date">{{ formatDate(item.date) }}</time>
                         <span>{{ item.reason }}</span>
@@ -142,6 +150,35 @@ type ScorePage = 'dashboard' | 'management' | 'add';
           @if (data.patrols.length === 0) {
             <div class="empty-state">No Patrols have displayed scores in this term.</div>
           }
+          <section class="score-panel last-week-panel" aria-labelledby="last-week-heading">
+            <div class="section-heading mt-0">
+              <div>
+                <h2 id="last-week-heading">Previous week's activity</h2>
+                <p>The week before each Patrol's latest scoring week · {{ data.termName }}</p>
+              </div>
+            </div>
+            @if (data.previousWeekActivity === null) {
+              <p class="alert alert-warning" role="status">Previous week's activity is unavailable. The API must be updated.</p>
+            } @else if (data.previousWeekActivity.length > 0) {
+              <div class="table-scroll">
+                <table class="score-table" aria-label="Previous week's Patrol activity">
+                  <thead><tr><th scope="col">Date</th><th scope="col">Patrol</th><th scope="col">Reason</th><th scope="col">Score</th></tr></thead>
+                  <tbody>
+                    @for (activity of data.previousWeekActivity; track $index) {
+                      <tr>
+                        <td><time [attr.datetime]="activity.date">{{ formatDate(activity.date) }}</time></td>
+                        <td>{{ activity.patrolName }}</td>
+                        <td>{{ activity.reason }}</td>
+                        <td><strong [class.positive]="activity.score > 0" [class.negative]="activity.score < 0">{{ signed(activity.score) }}</strong></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="empty-state">No displayed scores were recorded in the previous week for any Patrol in this term.</div>
+            }
+          </section>
         }
       }
 

@@ -180,6 +180,14 @@ function parseScoutScoreManagementItem(input: unknown): ScoutScoreManagementItem
 
 function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
   const dashboard = asRecord(input, 'Scout score dashboard');
+  const parseWeekItem = (inputScore: unknown) => {
+    const score = asRecord(inputScore, 'week score');
+    return {
+      date: asDateString(score['date'], 'week score date'),
+      score: asNumber(score['score'], 'week score'),
+      reason: asString(score['reason'], 'week score reason')
+    };
+  };
   const series: ScoutScoreChartSeries[] = asArray(dashboard['series'], 'score chart series').map((inputSeries) => {
     const item = asRecord(inputSeries, 'score chart series');
     return {
@@ -197,19 +205,22 @@ function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
   const patrols = asArray(dashboard['patrols'], 'score Patrol summaries').map((inputPatrol) => {
     const patrol = asRecord(inputPatrol, 'score Patrol summary');
     const weeklyDifference = patrol['weeklyDifference'];
+    const week = patrol['latestScoringWeek'] === undefined ? null
+      : asRecord(patrol['latestScoringWeek'], 'latest scoring week');
     return {
       patrolId: asString(patrol['patrolId'], 'Patrol id'),
       patrolName: asString(patrol['patrolName'], 'Patrol name'),
       currentTotal: asNumber(patrol['currentTotal'], 'Patrol total'),
       weeklyDifference: weeklyDifference == null ? null : asNumber(weeklyDifference, 'weekly difference'),
-      currentWeekScores: asArray(patrol['currentWeekScores'], 'current week scores').map((inputScore) => {
-        const score = asRecord(inputScore, 'current week score');
-        return {
-          date: asDateString(score['date'], 'week score date'),
-          score: asNumber(score['score'], 'week score'),
-          reason: asString(score['reason'], 'week score reason')
-        };
-      })
+      currentWeekScores: asArray(patrol['currentWeekScores'], 'current week scores').map(parseWeekItem),
+      latestScoringWeek: week === null ? null : {
+        startDate: asDateString(week['startDate'], 'latest scoring week start'),
+        endDate: asDateString(week['endDate'], 'latest scoring week end'),
+        previousStartDate: asDateString(week['previousStartDate'], 'previous scoring week start'),
+        previousEndDate: asDateString(week['previousEndDate'], 'previous scoring week end'),
+        difference: asNumber(week['difference'], 'scoring week difference'),
+        scores: asArray(week['scores'], 'latest scoring week scores').map(parseWeekItem)
+      }
     };
   });
   return {
@@ -218,7 +229,17 @@ function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
     startDate: asDateString(dashboard['startDate'], 'score term start date'),
     endDate: asDateString(dashboard['endDate'], 'score term end date'),
     series,
-    patrols
+    patrols,
+    previousWeekActivity: dashboard['previousWeekActivity'] === undefined ? null
+      : asArray(dashboard['previousWeekActivity'], 'previous week activity').map((inputActivity) => {
+      const activity = asRecord(inputActivity, 'previous week activity');
+      return {
+        date: asDateString(activity['date'], 'activity date'),
+        patrolName: asString(activity['patrolName'], 'activity Patrol name'),
+        reason: asString(activity['reason'], 'activity reason'),
+        score: asNumber(activity['score'], 'activity score')
+      };
+    })
   };
 }
 

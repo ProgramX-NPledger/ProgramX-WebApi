@@ -30,8 +30,20 @@ describe('ScoutScoresPageComponent', () => {
       patrolName: 'Beavers',
       currentTotal: 2,
       weeklyDifference: 1,
-      currentWeekScores: [{ date: '2026-12-28T00:00:00Z', score: 1, reason: 'Attended session' }]
-    }]
+      currentWeekScores: [],
+      latestScoringWeek: {
+        startDate: '2026-12-14T00:00:00Z',
+        endDate: '2026-12-20T00:00:00Z',
+        previousStartDate: '2026-12-07T00:00:00Z',
+        previousEndDate: '2026-12-13T00:00:00Z',
+        difference: -2,
+        scores: [{ date: '2026-12-15T00:00:00Z', score: 1, reason: 'Attended session' }]
+      }
+    }],
+    previousWeekActivity: [
+      { date: '2026-12-13T00:00:00Z', patrolName: 'Beavers', reason: 'Won game', score: 1 },
+      { date: '2026-12-07T00:00:00Z', patrolName: 'Wolves', reason: 'Did not attend', score: -1 }
+    ]
   };
 
   beforeEach(async () => {
@@ -55,6 +67,64 @@ describe('ScoutScoresPageComponent', () => {
     expect(root.textContent).toContain('Beavers');
     expect(root.textContent).toContain('+2');
     expect([...root.querySelectorAll('button')].some(button => button.textContent?.includes('Manage scores'))).toBe(false);
+  });
+
+  it('shows previous week activity below the Patrol cards', async () => {
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const panel = root.querySelector('.last-week-panel') as HTMLElement;
+    expect(root.querySelector('.patrol-grid')?.nextElementSibling).toBe(panel);
+    expect(panel.querySelector('h2')?.textContent).toContain("Previous week's activity");
+    const card = root.querySelector('.patrol-card');
+    expect(card?.textContent).toContain('Latest scoring week vs previous week');
+    expect(card?.textContent).toContain('14 Dec 2026');
+    expect(card?.textContent).toContain('7 Dec 2026');
+    expect(card?.textContent).toContain('-2');
+    expect(card?.textContent).toContain('Attended session');
+    expect(panel.textContent).toContain("The week before each Patrol's latest scoring week");
+    expect(panel.textContent).toContain('7 Dec 2026');
+    expect(panel.textContent).toContain('13 Dec 2026');
+    const rows = panel.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Beavers');
+    expect(rows[0].textContent).toContain('Won game');
+    expect(rows[0].textContent).toContain('+1');
+    expect(rows[1].textContent).toContain('Wolves');
+    expect(rows[1].textContent).toContain('-1');
+  });
+
+  it('shows an empty state when no scores were recorded in the previous week', async () => {
+    vi.mocked(api.getScoutScoreDashboard).mockResolvedValue({ ...dashboard, previousWeekActivity: [] });
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('.last-week-panel');
+    expect(panel?.textContent).toContain('No displayed scores were recorded in the previous week for any Patrol in this term.');
+    expect(panel?.querySelector('table')).toBeNull();
+  });
+
+  it('reports unavailable activity without hiding the dashboard', async () => {
+    vi.mocked(api.getScoutScoreDashboard).mockResolvedValue({
+      ...dashboard, previousWeekActivity: null,
+      patrols: dashboard.patrols.map(patrol => ({ ...patrol, latestScoringWeek: null }))
+    });
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.patrol-card')?.textContent).toContain('Beavers');
+    expect(root.querySelector('.last-week-panel')?.textContent).toContain("Previous week's activity is unavailable");
   });
 
   it('offers score management only to a user with the scouting role', async () => {

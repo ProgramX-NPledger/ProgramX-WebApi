@@ -297,7 +297,7 @@ public sealed class ScoutScoresController(
     }
 
     private const string MemberAccessDeniedMessage =
-        "OSM denied Member access. An administrator must reconnect OSM and grant section:member:read for the configured section.";
+        "OSM denied Member access. Check that the OSM account has Member access to the configured section and reconnect with section:member:read if needed.";
 
     private ObjectResult Error(int status, string code, string message) =>
         ErrorResponseFactory.Create(status, code, message,
