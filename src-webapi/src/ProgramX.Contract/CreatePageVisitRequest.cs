@@ -17,6 +17,9 @@ public sealed record CreatePageVisitRequest
     [MaxLength(2048)]
     public string? ReferrerOrigin { get; init; }
 
+    /// <summary>True when the visitor followed a link from this page into Parent Portal.</summary>
+    public bool NavigatedToParentPortal { get; init; }
+
     /// <summary>HTTP status for the initial document request, when available.</summary>
     [Range(100, 599)]
     public int? StatusCode { get; init; }

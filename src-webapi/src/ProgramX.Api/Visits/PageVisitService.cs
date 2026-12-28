@@ -23,6 +23,7 @@ public sealed class PageVisitService(ProgramXDbContext db, ClientIpFingerprint f
             ReferrerOrigin = request.ReferrerOrigin,
             Page = request.Page,
             QueryString = request.QueryString,
+            NavigatedToParentPortal = request.NavigatedToParentPortal,
             StatusCode = request.StatusCode,
             RequestStartedAt = request.RequestStartedAt,
             ResponseCompletedAt = request.ResponseCompletedAt,

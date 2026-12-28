@@ -22,12 +22,19 @@ describe('page visit reporting', () => {
     expect(JSON.parse(String(options?.body))).toEqual({
       page: '/scouts/upcoming/event/20',
       queryString: '?app=scouting&service=1stmarown-scouts&x=1&x=2',
+      navigatedToParentPortal: false,
       referrerOrigin: 'https://source.example',
       statusCode: 200,
       requestStartedAt: '2026-01-01T00:00:00.010Z',
       responseCompletedAt: '2026-01-01T00:00:00.035Z',
       responseDurationMs: 25
     });
+  });
+
+  it('flags navigation into Parent Portal', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    await pageVisits.record('/scouts', false, true);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ page: '/scouts', navigatedToParentPortal: true });
   });
 
   it('does not invent a response status or timing for in-app navigation', async () => {

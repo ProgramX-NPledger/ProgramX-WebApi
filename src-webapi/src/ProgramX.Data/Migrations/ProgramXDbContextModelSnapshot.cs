@@ -340,6 +340,9 @@ namespace ProgramX.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<bool>("NavigatedToParentPortal")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Page")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");

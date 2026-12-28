@@ -47,6 +47,8 @@ export class App {
     this.applySavedTheme();
     this.updateNavigation(window.location.pathname + window.location.search);
     void this.refreshIdentity();
+    document.addEventListener('click', (event) => this.recordParentPortalNavigation(event));
+    document.addEventListener('auxclick', (event) => event.button === 1 && this.recordParentPortalNavigation(event));
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationStart) {
         this.activateScoutingFromUrl(event.url);
@@ -62,6 +64,16 @@ export class App {
         this.updateNavigation(event.urlAfterRedirects);
         void this.refreshIdentity();
       }
+    });
+  }
+
+  private recordParentPortalNavigation(event: MouseEvent): void {
+    const link = (event.target as Element | null)?.closest?.('a[href]');
+    if (!link || new URL((link as HTMLAnchorElement).href, window.location.origin).origin !== 'https://www.onlinescoutmanager.co.uk') {
+      return;
+    }
+    void pageVisits.record(this.router.url, false, true).catch(() => {
+      console.error('Parent Portal navigation could not be recorded.');
     });
   }
 
