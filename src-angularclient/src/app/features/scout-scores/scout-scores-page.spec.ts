@@ -69,6 +69,51 @@ describe('ScoutScoresPageComponent', () => {
     expect([...root.querySelectorAll('button')].some(button => button.textContent?.includes('Manage scores'))).toBe(false);
   });
 
+  it('matches Patrol card markers to chart lines by Patrol ID', async () => {
+    const beavers = dashboard.patrols[0];
+    vi.mocked(api.getScoutScoreDashboard).mockResolvedValue({
+      ...dashboard,
+      series: [
+        dashboard.series[0],
+        { ...dashboard.series[0], patrolId: 'patrol-2', patrolName: 'Wolves' }
+      ],
+      patrols: [{ ...beavers, patrolId: 'patrol-2', patrolName: 'Wolves' }, beavers]
+    });
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const lines = root.querySelectorAll<SVGPathElement>('.score-chart path');
+    const cards = root.querySelectorAll<HTMLElement>('.patrol-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].querySelector('h2')?.textContent).toContain('Wolves');
+    expect(cards[1].querySelector('h2')?.textContent).toContain('Beavers');
+    expect(root.querySelector('.patrol-card .eyebrow')).toBeNull();
+    for (const [cardIndex, lineIndex] of [[0, 1], [1, 0]]) {
+      const marker = cards[cardIndex].querySelector<HTMLElement>('.patrol-color');
+      const expected = document.createElement('span');
+      expected.style.backgroundColor = lines[lineIndex].getAttribute('stroke')!;
+      expect(marker?.style.backgroundColor).toBe(expected.style.backgroundColor);
+      expect(marker?.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+
+  it('reports an unavailable chart colour when the Patrol has no matching series', async () => {
+    vi.mocked(api.getScoutScoreDashboard).mockResolvedValue({ ...dashboard, series: [] });
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector('.patrol-card');
+    expect(card?.textContent).toContain('Chart colour unavailable');
+    expect(card?.querySelector('.patrol-color')).toBeNull();
+  });
+
   it('shows previous week activity below the Patrol cards', async () => {
     const fixture = TestBed.createComponent(ScoutScoresPageComponent);
     fixture.detectChanges();

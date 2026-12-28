@@ -105,8 +105,12 @@ type ScorePage = 'dashboard' | 'management' | 'add';
             @for (patrol of data.patrols; track patrol.patrolId) {
               <article class="patrol-card">
                 <div class="patrol-card-heading section-heading mt-0">
-                  <div>
-                    <p class="eyebrow">Patrol</p>
+                  <div class="patrol-title">
+                    @if (patrolColor(patrol.patrolId, data); as color) {
+                      <span class="patrol-color" [style.backgroundColor]="color" aria-hidden="true"></span>
+                    } @else {
+                      <span class="muted" role="status">Chart colour unavailable</span>
+                    }
                     <h2>{{ patrol.patrolName }}</h2>
                   </div>
                   <strong class="patrol-total" [class.negative]="patrol.currentTotal < 0">{{ signed(patrol.currentTotal) }}</strong>
@@ -723,6 +727,10 @@ export class ScoutScoresPageComponent implements OnInit {
   chartMaximum(dashboard: ScoutScoreDashboard): number { return Math.max(0, ...dashboard.series.flatMap(series => series.points.map(point => point.total))); }
   chartMidpoint(dashboard: ScoutScoreDashboard): number { return Math.round((this.chartMinimum(dashboard) + this.chartMaximum(dashboard)) / 2); }
   chartColor(index: number): string { return ['#2563eb', '#db2777', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#4d7c0f'][index % 8]; }
+  patrolColor(patrolId: string, dashboard: ScoutScoreDashboard): string | null {
+    const index = dashboard.series.findIndex(series => series.patrolId === patrolId);
+    return index < 0 ? null : this.chartColor(index);
+  }
   signed(score: number): string { return score > 0 ? `+${score}` : String(score); }
 
   formatDate(value: string): string {

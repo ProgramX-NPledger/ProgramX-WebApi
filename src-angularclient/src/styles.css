@@ -797,6 +797,8 @@ select {
 .score-page .patrol-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 1rem; margin-top: 1rem; }
 .score-page .last-week-panel { margin-top: 1rem; }
 .score-page .patrol-card { padding: 1.15rem; }
+.score-page .patrol-title { display: flex; align-items: center; gap: .55rem; }
+.score-page .patrol-color { flex: 0 0 .75rem; width: .75rem; height: .75rem; border-radius: 50%; }
 .score-page .patrol-total { color: #138344; font-size: 2rem; font-weight: 850; }
 .score-page .total-caption { margin: -.15rem 0 1rem; color: color-mix(in srgb, var(--color-base-content) 58%, transparent); font-size: .82rem; }
 .score-page .weekly-summary { display: flex; justify-content: space-between; border-block: 1px solid color-mix(in srgb, var(--color-base-content) 10%, transparent); padding: .7rem 0; font-size: .85rem; }
