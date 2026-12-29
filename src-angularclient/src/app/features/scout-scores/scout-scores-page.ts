@@ -95,7 +95,19 @@ type ScorePage = 'dashboard' | 'management' | 'add';
               <p class="alert alert-warning" role="status">Chart data is unavailable. The API must be updated.</p>
             }
             @if (data.undisplayedWeeks; as undisplayed) {
-              @if (undisplayed.count > 0) {
+              @if (undisplayed.count > 0 && data.includesUndisplayed) {
+                <div class="alert alert-success undisplayed-warning all-scores-notice" role="status">
+                  <p>You're seeing all Scores because you're logged in with the <code>scouting</code> role.</p>
+                  <p class="undisplayed-warning-detail">
+                    Other users will not see these Scores,
+                    @if (undisplayed.mostRecentDisplayedWeekStart && undisplayed.mostRecentDisplayedWeekEnd) {
+                      and only see until {{ formatDate(undisplayed.mostRecentDisplayedWeekStart) }} – {{ formatDate(undisplayed.mostRecentDisplayedWeekEnd) }}.
+                    } @else {
+                      and see no scores for this term.
+                    }
+                  </p>
+                </div>
+              } @else if (undisplayed.count > 0) {
                 <div class="alert alert-warning undisplayed-warning" role="status">
                   <p>There {{ undisplayed.count === 1 ? 'is 1 week' : 'are ' + undisplayed.count + ' weeks' }} of scores not displayed.</p>
                   @if (undisplayed.mostRecentDisplayedWeekStart; as startDate) {

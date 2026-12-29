@@ -106,7 +106,7 @@ public sealed class ScoutScoresTests
         var scores = Substitute.For<IScoutScoresService>();
         scores.GetMembersAsync(Arg.Any<CancellationToken>())
             .Returns<Task<IReadOnlyList<ScoutScoreMemberDto>>>(_ => throw new OsmTokenException(StatusCodes.Status403Forbidden));
-        var controller = new ScoutScoresController(scores, NullLogger<ScoutScoresController>.Instance)
+        var controller = new ScoutScoresController(scores, NullLogger<ScoutScoresController>.Instance, Substitute.For<IAuthorizationService>())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -125,7 +125,7 @@ public sealed class ScoutScoresTests
         scores.GetMembersAsync(Arg.Any<CancellationToken>())
             .Returns<Task<IReadOnlyList<ScoutScoreMemberDto>>>(_ =>
                 throw new OsmTokenException(StatusCodes.Status502BadGateway, failureReason: "invalid_member_response"));
-        var controller = new ScoutScoresController(scores, NullLogger<ScoutScoresController>.Instance)
+        var controller = new ScoutScoresController(scores, NullLogger<ScoutScoresController>.Instance, Substitute.For<IAuthorizationService>())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -250,6 +250,13 @@ public sealed class ScoutScoresTests
         var serialized = System.Text.Json.JsonSerializer.Serialize(dashboard);
         Assert.That(serialized, Does.Not.Contain("hidden-reason"));
         Assert.That(serialized, Does.Not.Contain("internal-member"));
+
+        var managerDashboard = await service.GetDashboardAsync("term-1", CancellationToken.None, includeUndisplayed: true);
+
+        Assert.That(dashboard.IncludesUndisplayed, Is.False);
+        Assert.That(managerDashboard!.IncludesUndisplayed, Is.True);
+        Assert.That(managerDashboard.Series.Single().ObservedPoints.Select(point => point.Date.Day), Is.EqualTo(new[] { 1, 2, 3, 8, 15 }));
+        Assert.That(managerDashboard.UndisplayedWeeks, Is.EqualTo(dashboard.UndisplayedWeeks));
     }
 
     [Test]

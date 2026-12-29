@@ -12,6 +12,12 @@ public sealed class ScoutScoreRepository(ProgramXDbContext db) : IScoutScoreRepo
             .OrderBy(score => score.ScoreDate)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<ScoutScore>> GetActiveByTermAsync(string termId, CancellationToken cancellationToken) =>
+        await db.ScoutScores.AsNoTracking()
+            .Where(score => !score.IsDeleted && score.TermId == termId)
+            .OrderBy(score => score.ScoreDate)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<DateOnly>> GetNonDisplayedDatesByTermAsync(string termId, CancellationToken cancellationToken) =>
         await db.ScoutScores.AsNoTracking()
             .Where(score => !score.IsDeleted && !score.Displayed && score.TermId == termId)

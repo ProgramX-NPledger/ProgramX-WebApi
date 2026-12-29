@@ -53,7 +53,7 @@ public sealed record ScoutScoreUndisplayedWeeksDto(
     DateTimeOffset? MostRecentDisplayedWeekStart,
     DateTimeOffset? MostRecentDisplayedWeekEnd);
 
-/// <summary>Public chart and Patrol summaries for one selected OSM term.</summary>
+/// <summary>Chart and Patrol summaries for one selected OSM term. Undisplayed scores are included only for the scouting role.</summary>
 public sealed record ScoutScoreDashboardDto(
     string TermId,
     string TermName,
@@ -63,7 +63,8 @@ public sealed record ScoutScoreDashboardDto(
     IReadOnlyList<ScoutScorePatrolSummaryDto> Patrols,
     IReadOnlyList<ScoutScoreActivityDto> PreviousWeekActivity,
     ScoutScoreActivityWeekDto ActivityWeek,
-    ScoutScoreUndisplayedWeeksDto UndisplayedWeeks);
+    ScoutScoreUndisplayedWeeksDto UndisplayedWeeks,
+    bool IncludesUndisplayed);
 
 /// <summary>A score row shown to an authorized score manager.</summary>
 public sealed record ScoutScoreManagementItemDto(

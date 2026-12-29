@@ -52,7 +52,8 @@ describe('ScoutScoresPageComponent', () => {
         { date: '2026-12-13T00:00:00Z', patrolName: 'Beavers', reason: 'Won game', score: 1 },
         { date: '2026-12-07T00:00:00Z', patrolName: 'Wolves', reason: 'Did not attend', score: -1 }
       ]
-    }
+    },
+    includesUndisplayed: false
   };
 
   beforeEach(async () => {
@@ -236,6 +237,24 @@ describe('ScoutScoresPageComponent', () => {
     const panel = (fixture.nativeElement as HTMLElement).querySelector('.undisplayed-warning');
     expect(panel?.textContent).toContain('There are 2 weeks of scores not displayed.');
     expect(panel?.querySelector('.undisplayed-warning-detail')?.textContent).toContain('14 Dec 2026 – 20 Dec 2026');
+  });
+
+  it('tells scouting users that they are seeing undisplayed scores', async () => {
+    vi.mocked(api.getScoutScoreDashboard).mockResolvedValue({
+      ...dashboard, includesUndisplayed: true,
+      undisplayedWeeks: { count: 2, mostRecentDisplayedWeekStart: '2026-12-14T00:00:00Z', mostRecentDisplayedWeekEnd: '2026-12-20T00:00:00Z' }
+    });
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const panel = root.querySelector('.all-scores-notice.alert-success');
+    expect(panel?.textContent).toContain("You're seeing all Scores because you're logged in with the scouting role.");
+    expect(panel?.querySelector('.undisplayed-warning-detail')?.textContent).toContain('only see until 14 Dec 2026 – 20 Dec 2026.');
+    expect(root.querySelector('.alert-warning.undisplayed-warning')).toBeNull();
   });
 
   it('reports when hidden scores exist without any displayed scores', async () => {

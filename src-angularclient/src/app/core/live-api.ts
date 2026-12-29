@@ -279,7 +279,9 @@ function parseScoutScoreDashboard(input: unknown): ScoutScoreDashboard {
         : asDateString(undisplayedWeeks['mostRecentDisplayedWeekStart'], 'latest displayed week start'),
       mostRecentDisplayedWeekEnd: undisplayedWeeks['mostRecentDisplayedWeekEnd'] === null ? null
         : asDateString(undisplayedWeeks['mostRecentDisplayedWeekEnd'], 'latest displayed week end')
-    }
+    },
+    includesUndisplayed: dashboard['includesUndisplayed'] === undefined ? false
+      : asBoolean(dashboard['includesUndisplayed'], 'undisplayed score inclusion')
   };
 }
 

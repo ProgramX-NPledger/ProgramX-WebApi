@@ -14,7 +14,8 @@ namespace ProgramX.Api.ScoutScores;
 [Route("api/scouts/scores")]
 public sealed class ScoutScoresController(
     IScoutScoresService scores,
-    ILogger<ScoutScoresController> logger) : ControllerBase
+    ILogger<ScoutScoresController> logger,
+    IAuthorizationService authorization) : ControllerBase
 {
     private const long MaximumCsvBytes = 2 * 1024 * 1024;
 
@@ -50,9 +51,9 @@ public sealed class ScoutScoresController(
         return Ok(await scores.GetReasonsAsync());
     }
 
-    /// <summary>Returns public chart and Patrol summaries for an OSM term.</summary>
-    [EndpointSummary("Get the public score dashboard")]
-    [EndpointDescription("Returns cumulative Patrol chart data and weekly summaries without Member or score-entry identity.")]
+    /// <summary>Returns chart and Patrol summaries for an OSM term.</summary>
+    [EndpointSummary("Get the score dashboard")]
+    [EndpointDescription("Returns cumulative Patrol chart data and weekly summaries without Member or score-entry identity. Undisplayed scores are included only for users with the scouting role.")]
     [AllowAnonymous]
     [HttpGet]
     [ProducesResponseType(typeof(ScoutScoreDashboardDto), StatusCodes.Status200OK)]
@@ -62,7 +63,8 @@ public sealed class ScoutScoresController(
         Response.Headers.CacheControl = "no-store";
         try
         {
-            var result = await scores.GetDashboardAsync(termId, cancellationToken);
+            var access = await authorization.AuthorizeAsync(User, ProgramXConstants.ScoutingRole);
+            var result = await scores.GetDashboardAsync(termId, cancellationToken, access.Succeeded);
             return result is null
                 ? Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The score term was not found.")
                 : Ok(result);

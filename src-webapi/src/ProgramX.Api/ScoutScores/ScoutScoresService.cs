@@ -23,7 +23,7 @@ public sealed class ScoutScoresService(
     public Task<IReadOnlyList<ScoutScoreReasonDto>> GetReasonsAsync() =>
         Task.FromResult<IReadOnlyList<ScoutScoreReasonDto>>(ScoutScoreRules.Reasons.Select(ToReasonDto).ToArray());
 
-    public async Task<ScoutScoreDashboardDto?> GetDashboardAsync(string? termId, CancellationToken cancellationToken)
+    public async Task<ScoutScoreDashboardDto?> GetDashboardAsync(string? termId, CancellationToken cancellationToken, bool includeUndisplayed = false)
     {
         var terms = await osm.GetTermsAsync(cancellationToken);
         if (terms.Count == 0)
@@ -37,7 +37,9 @@ public sealed class ScoutScoresService(
         if (selected is null)
             return null;
 
-        var ledger = await scores.GetPublicByTermAsync(selected.Id, cancellationToken);
+        var ledger = includeUndisplayed
+            ? await scores.GetActiveByTermAsync(selected.Id, cancellationToken)
+            : await scores.GetPublicByTermAsync(selected.Id, cancellationToken);
         var undisplayedDates = await scores.GetNonDisplayedDatesByTermAsync(selected.Id, cancellationToken);
         var weekStart = StartOfWeek(today);
         var previousWeekStart = weekStart.AddDays(-7);
@@ -125,10 +127,14 @@ public sealed class ScoutScoresService(
             .ToArray();
 
         var isCurrentTerm = selected.StartDate <= today && today <= selected.EndDate;
-        DateOnly? latestDisplayedWeek = grouped.Length > 0 ? grouped.Max(group => group.LatestWeekStart) : null;
+        DateOnly? latestScoringWeek = grouped.Length > 0 ? grouped.Max(group => group.LatestWeekStart) : null;
+        // What the public sees, even when this response also contains undisplayed scores.
+        DateOnly? latestDisplayedWeek = ledger.Where(score => score.Displayed)
+            .Select(score => (DateOnly?)StartOfWeek(score.ScoreDate))
+            .Max();
         DateOnly? activityStart = isCurrentTerm
             ? weekStart
-            : latestDisplayedWeek;
+            : latestScoringWeek;
         var activityEnd = activityStart is { } start ? ShiftDate(start, 6) : (DateOnly?)null;
         var activityScores = grouped
             .SelectMany(group => group.Scores
@@ -158,7 +164,8 @@ public sealed class ScoutScoresService(
             new ScoutScoreUndisplayedWeeksDto(
                 undisplayedDates.Select(StartOfWeek).Distinct().Count(),
                 latestDisplayedWeek is { } latestStart ? ToDateTimeOffset(latestStart) : null,
-                latestDisplayedWeek is { } latestEnd ? ToDateTimeOffset(ShiftDate(latestEnd, 6)) : null));
+                latestDisplayedWeek is { } latestEnd ? ToDateTimeOffset(ShiftDate(latestEnd, 6)) : null),
+            includeUndisplayed);
     }
 
     public async Task<IReadOnlyList<ScoutScoreMemberDto>> GetMembersAsync(CancellationToken cancellationToken)

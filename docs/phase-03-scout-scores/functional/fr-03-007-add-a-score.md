@@ -26,6 +26,6 @@ On confirmation:
 
 The Member ID may be stored internally for attribution but must not be included in public responses. The Member name may be displayed transiently in the selection UI but must never be persisted.
 
-There is no date-entry range restriction. Hidden scores are retained but excluded from all public dashboard views.
+There is no date-entry range restriction. Hidden scores are retained but excluded from all dashboard views, except for users with the `scouting` role.
 
 On completion, the user is sent back to the Management screen with a toast display confirming addition of score.

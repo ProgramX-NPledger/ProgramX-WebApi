@@ -340,6 +340,7 @@ export interface ScoutScoreDashboard {
     mostRecentDisplayedWeekStart: string | null;
     mostRecentDisplayedWeekEnd: string | null;
   } | null;
+  includesUndisplayed: boolean;
 }
 
 export interface ScoutScoreMember {

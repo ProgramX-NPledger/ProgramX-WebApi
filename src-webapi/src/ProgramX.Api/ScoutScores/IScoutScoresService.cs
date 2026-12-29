@@ -9,7 +9,7 @@ public interface IScoutScoresService
 {
     Task<IReadOnlyList<ScoutScoreTermDto>> GetTermsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<ScoutScoreReasonDto>> GetReasonsAsync();
-    Task<ScoutScoreDashboardDto?> GetDashboardAsync(string? termId, CancellationToken cancellationToken);
+    Task<ScoutScoreDashboardDto?> GetDashboardAsync(string? termId, CancellationToken cancellationToken, bool includeUndisplayed = false);
     Task<IReadOnlyList<ScoutScoreMemberDto>> GetMembersAsync(CancellationToken cancellationToken);
     Task<ScoutScoreManagementPageDto> GetManagementPageAsync(ScoutScoreManagementQuery query, CancellationToken cancellationToken);
     Task<ScoutScoreManagementItemDto?> GetManagementByIdAsync(Guid id, CancellationToken cancellationToken);
