@@ -30,6 +30,9 @@ import type {
   ScoutScoreReason,
   ScoutScoreTerm,
   ScoutScoreManagementQuery,
+  ScoutRequestPage,
+  ScoutRequestQuery,
+  ScoutRequestSummary,
   UserIdentity,
   UserRole,
   UpcomingScoutsActivity,
@@ -936,6 +939,61 @@ export class LiveApiClient implements ApiClient {
         patrolName: asString(member['patrolName'], 'Patrol name')
       };
     });
+  }
+
+  async getScoutRequestSummary(termId: string): Promise<ScoutRequestSummary> {
+    const result = asRecord(
+      await this.request(`/scouts/requests/summary?termId=${encodeURIComponent(termId)}`), 'Scout request summary');
+    return {
+      startDate: asDateString(result['startDate'], 'request term start date'),
+      endDate: asDateString(result['endDate'], 'request term end date'),
+      days: asArray(result['days'], 'request days').map((input) => {
+        const day = asRecord(input, 'request day');
+        return {
+          date: asDateString(day['date'], 'request date'),
+          visits: asNumber(day['visits'], 'visit count'),
+          parentPortalVisits: asNumber(day['parentPortalVisits'], 'Parent Portal count')
+        };
+      }),
+      sources: asArray(result['sources'], 'request sources').map((input) => {
+        const source = asRecord(input, 'request source');
+        return {
+          source: source['source'] == null ? null : asString(source['source'], 'request source'),
+          type: source['type'] == null ? null : asString(source['type'], 'request type'),
+          count: asNumber(source['count'], 'source count')
+        };
+      })
+    };
+  }
+
+  async listScoutRequests(query: ScoutRequestQuery): Promise<ScoutRequestPage> {
+    const parameters = new URLSearchParams();
+    for (const [name, value] of Object.entries(query)) {
+      if (value !== undefined && value !== '') parameters.set(name, String(value));
+    }
+    const result = asRecord(await this.request(`/scouts/requests?${parameters}`), 'Scout request page');
+    const text = (value: unknown, label: string) => value == null ? null : asString(value, label);
+    const number = (value: unknown, label: string) => value == null ? null : asNumber(value, label);
+    return {
+      items: asArray(result['items'], 'Scout requests').map((input) => {
+        const item = asRecord(input, 'Scout request');
+        return {
+          id: asNumber(item['id'], 'request id'),
+          recordedAt: asDateString(item['recordedAt'], 'request time'),
+          page: asString(item['page'], 'request page'),
+          source: text(item['source'], 'request source'),
+          type: text(item['type'], 'request type'),
+          parentPortal: asBoolean(item['parentPortal'], 'Parent Portal flag'),
+          referrer: text(item['referrer'], 'request referrer'),
+          statusCode: number(item['statusCode'], 'request status'),
+          durationMs: number(item['durationMs'], 'request duration'),
+          browser: asString(item['browser'], 'request browser')
+        };
+      }),
+      page: asNumber(result['page'], 'request page number'),
+      pageSize: asNumber(result['pageSize'], 'request page size'),
+      totalCount: asNumber(result['totalCount'], 'request count')
+    };
   }
 
   async listScoutScores(query: ScoutScoreManagementQuery): Promise<ScoutScoreManagementPage> {

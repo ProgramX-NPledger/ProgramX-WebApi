@@ -10,6 +10,9 @@ public sealed class PageVisit
     public string Page { get; set; } = "";
     public bool NavigatedToParentPortal { get; set; }
     public string QueryString { get; set; } = "";
+    public string? Source { get; set; }
+    public string? SourceType { get; set; }
+    public bool IsAnonymised { get; set; }
     public int? StatusCode { get; set; }
     public DateTimeOffset? RequestStartedAt { get; set; }
     public DateTimeOffset? ResponseCompletedAt { get; set; }

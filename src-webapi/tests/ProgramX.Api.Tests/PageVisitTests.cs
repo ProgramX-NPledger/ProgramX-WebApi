@@ -16,7 +16,7 @@ namespace ProgramX.Api.Tests;
 public sealed class PageVisitTests
 {
     [Test]
-    public async Task RecordsVisitAndDeletesOnlyRecordsOlderThanThreeDays()
+    public async Task RecordsVisitThenAnonymisesAfterThreeDaysAndDeletesAfterTwelveMonths()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
@@ -29,7 +29,7 @@ public sealed class PageVisitTests
         var request = new CreatePageVisitRequest
         {
             Page = "/scouts/upcoming/event/20",
-            QueryString = "?app=scouting&service=1stmarown-scouts&src=whatsapp",
+            QueryString = "?app=scouting&service=1stmarown-scouts&src=WhatsApp&typ=vanilla&private=value",
             ReferrerOrigin = "https://example.test",
             StatusCode = 200,
             RequestStartedAt = now.AddSeconds(-1),
@@ -39,17 +39,29 @@ public sealed class PageVisitTests
         };
         await service.RecordAsync(request, context, CancellationToken.None);
         db.PageVisits.AddRange(
-            new PageVisit { RecordedAt = now.AddDays(-3).AddSeconds(-1) },
-            new PageVisit { RecordedAt = now.AddDays(-3) });
+            new PageVisit { RecordedAt = now.AddMonths(-12).AddSeconds(-1) },
+            new PageVisit
+            {
+                RecordedAt = now.AddDays(-3).AddSeconds(-1), IpFingerprint = "fingerprint", UserAgent = "Old browser",
+                QueryString = "?src=whatsapp&private=value"
+            });
         await db.SaveChangesAsync();
 
-        await service.DeleteExpiredAsync(CancellationToken.None);
+        await service.ApplyRetentionAsync(CancellationToken.None);
 
         var records = await db.PageVisits.OrderBy(x => x.RecordedAt).ToListAsync();
         Assert.That(records, Has.Count.EqualTo(2));
+        var old = records[0];
         var visit = records[1];
         Assert.Multiple(() =>
         {
+            Assert.That(old.IpFingerprint, Is.Null);
+            Assert.That(old.UserAgent, Is.Empty);
+            Assert.That(old.QueryString, Is.EqualTo("?src=whatsapp"));
+            Assert.That(old.IsAnonymised, Is.True);
+            Assert.That(visit.Source, Is.EqualTo("whatsapp"));
+            Assert.That(visit.SourceType, Is.EqualTo("vanilla"));
+            Assert.That(visit.IsAnonymised, Is.False);
             Assert.That(visit.RecordedAt, Is.EqualTo(now));
             Assert.That(visit.IpFingerprint, Has.Length.EqualTo(64).And.Not.Contains("203.0.113.10"));
             Assert.That(visit.UserAgent, Is.EqualTo("Test browser"));

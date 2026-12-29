@@ -12,6 +12,7 @@
   --programx-theme: #3557a6;
   --scouts-theme: #4d2177;
   --scout-scores-theme: #166534;
+  --scout-requests-theme: #c2410c;
   --color-primary: #3557a6;
   --color-primary-content: #fff;
   --color-secondary: #1f9d8a;
@@ -782,6 +783,11 @@ select {
 }
 
 .score-page { color: var(--color-base-content); }
+.score-page.requests-page { --color-primary: var(--scout-requests-theme); }
+.requests-page .score-panel { margin-bottom: 1rem; }
+.requests-page .panel-title { margin: 0; font-size: 1.05rem; font-weight: 750; }
+.requests-page .browser-cell { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+.requests-page .filter-grid input, .requests-page .filter-grid select { width: 100%; }
 .score-page .page-heading .eyebrow { margin-top: 0; }
 .score-page .manager-invite { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .75rem 0 1rem; padding: 1rem 1.2rem; border: 1px solid color-mix(in srgb, var(--color-primary) 24%, transparent); border-radius: .85rem; background: color-mix(in srgb, var(--color-primary) 6%, var(--color-base-100)); }
 .score-page .patrol-card-heading, .score-page .table-toolbar, .score-page .paginator, .score-page .entry-submit, .score-page .preview-actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }

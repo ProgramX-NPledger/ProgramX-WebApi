@@ -97,6 +97,8 @@ export interface ApiClient {
   commitScoutScoreImport(request: CommitScoutScoreImportRequest): Promise<ScoutScoreImportResult>;
   deleteScoutScore(id: string): Promise<void>;
   bulkDeleteScoutScores(ids: string[]): Promise<void>;
+  getScoutRequestSummary(termId: string): Promise<ScoutRequestSummary>;
+  listScoutRequests(query: ScoutRequestQuery): Promise<ScoutRequestPage>;
   listScoutMessages(): Promise<ScoutMessage[]>;
   listManagedScoutMessages(page: number): Promise<ScoutMessagePage>;
   addScoutMessage(request: CreateScoutMessage): Promise<ScoutMessage>;
@@ -260,6 +262,52 @@ export interface ScoutsRssPost {
 export interface ScoutsRssResponse {
   items: ScoutsRssPost[];
   unavailableSources: string[];
+}
+
+export type ScoutRequestSortBy =
+  'recordedAt' | 'page' | 'source' | 'type' | 'parentPortal' | 'referrer' | 'statusCode' | 'durationMs' | 'browser';
+
+export interface ScoutRequestSummary {
+  startDate: string;
+  endDate: string;
+  days: { date: string; visits: number; parentPortalVisits: number }[];
+  sources: { source: string | null; type: string | null; count: number }[];
+}
+
+export interface ScoutRequest {
+  id: number;
+  recordedAt: string;
+  page: string;
+  source: string | null;
+  type: string | null;
+  parentPortal: boolean;
+  referrer: string | null;
+  statusCode: number | null;
+  durationMs: number | null;
+  browser: string;
+}
+
+export interface ScoutRequestPage {
+  items: ScoutRequest[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface ScoutRequestQuery {
+  termId: string;
+  page: number;
+  sortBy: ScoutRequestSortBy;
+  sortDirection: 'asc' | 'desc';
+  date?: string;
+  pagePath?: string;
+  source?: string;
+  type?: string;
+  parentPortal?: string;
+  referrer?: string;
+  statusCode?: string;
+  minimumDurationMs?: string;
+  browser?: string;
 }
 
 export interface ScoutScoreTerm {

@@ -340,6 +340,9 @@ namespace ProgramX.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<bool>("IsAnonymised")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("NavigatedToParentPortal")
                         .HasColumnType("bit");
 
@@ -367,6 +370,14 @@ namespace ProgramX.Data.Migrations
                     b.Property<double?>("ResponseDurationMs")
                         .HasColumnType("float");
 
+                    b.Property<string>("Source")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("SourceType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<int?>("StatusCode")
                         .HasColumnType("int");
 
@@ -377,6 +388,8 @@ namespace ProgramX.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("RecordedAt");
+
+                    b.HasIndex("IsAnonymised", "RecordedAt");
 
                     b.ToTable("PageVisits");
                 });

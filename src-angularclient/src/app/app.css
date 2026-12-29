@@ -29,6 +29,21 @@
   --tab-theme: var(--scout-scores-theme);
 }
 
+.scout-requests-rail-link {
+  --tab-theme: var(--scout-requests-theme);
+}
+
+.scout-requests-rail-link.active,
+.scout-requests-rail-link:hover {
+  color: var(--scout-requests-theme);
+  background: color-mix(in srgb, var(--scout-requests-theme) 10%, var(--color-base-100));
+  border-left-color: var(--scout-requests-theme);
+}
+
+.workspace.scout-requests-workspace {
+  --workspace-theme: var(--scout-requests-theme);
+}
+
 .scouts-logo {
   width: 23px;
   height: 23px;

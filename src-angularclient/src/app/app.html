@@ -70,6 +70,12 @@
           <svg lucideAward [size]="19" aria-hidden="true"></svg>
           <span>Scout scores</span>
         </a>
+        @if (currentUser()?.roles?.includes('scouting')) {
+          <a class="rail-link scout-requests-rail-link" routerLink="/scout-requests" [class.active]="activeService() === 'scout-requests'" [attr.aria-current]="activeService() === 'scout-requests' ? 'page' : null">
+            <svg lucideChartColumn [size]="19" aria-hidden="true"></svg>
+            <span>Scout requests</span>
+          </a>
+        }
         @if (currentUser()?.role === 'admin') {
           <a class="rail-link" routerLink="/administration" routerLinkActive="active">
             <svg lucidePanelsTopLeft [size]="19" aria-hidden="true"></svg>
@@ -77,7 +83,7 @@
           </a>
         }
       </nav>
-      <main class="workspace" [class.scouts-workspace]="activeService() === 'scouts'" [class.scout-scores-workspace]="activeService() === 'scout-scores'">
+      <main class="workspace" [class.scouts-workspace]="activeService() === 'scouts'" [class.scout-scores-workspace]="activeService() === 'scout-scores'" [class.scout-requests-workspace]="activeService() === 'scout-requests'">
         <router-outlet />
       </main>
     </div>

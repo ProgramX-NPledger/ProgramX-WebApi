@@ -37,6 +37,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ClientIpFingerprint>();
 builder.Services.AddScoped<IPageVisitService, PageVisitService>();
 builder.Services.AddHostedService<PageVisitRetentionService>();
+builder.Services.AddScoped<IScoutRequestsService, ScoutRequestsService>();
 builder.Services.AddScoped<IScoutScoreRepository, ScoutScoreRepository>();
 builder.Services.AddScoped<IScoutScoresService, ScoutScoresService>();
 builder.Services.AddScoped<IScoutMessageRepository, ScoutMessageRepository>();

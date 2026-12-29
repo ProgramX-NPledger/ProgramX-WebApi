@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 import { administratorGuard } from './core/admin.guard';
+import { scoutingGuard } from './core/scouting.guard';
+import { ScoutRequestsPageComponent } from './features/scout-requests/scout-requests-page';
 import { AdministrationPageComponent } from './features/administration/administration-page';
 import { SignInPageComponent } from './features/auth/sign-in-page';
 import { HomePageComponent } from './features/home/home-page';
@@ -19,5 +21,6 @@ export const routes: Routes = [
   { path: 'scouts/upcoming/:type/:id', component: UpcomingActivityDetailComponent, title: 'Scouts activity · ProgramX' },
   { path: 'scouts/messages', component: ScoutMessagesPageComponent, title: 'Scouts messages · ProgramX' },
   { path: 'scout-scores', component: ScoutScoresPageComponent, title: 'Scout scores · ProgramX' },
+  { path: 'scout-requests', component: ScoutRequestsPageComponent, canActivate: [scoutingGuard], title: 'Scout requests · ProgramX' },
   { path: '**', redirectTo: '' }
 ];

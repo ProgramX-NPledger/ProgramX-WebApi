@@ -3,6 +3,7 @@ import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, R
 import {
   LucideChevronDown,
   LucideAward,
+  LucideChartColumn,
   LucideHouse,
   LucideLogIn,
   LucideLogOut,
@@ -28,6 +29,7 @@ import { SlowLoadingBannerComponent } from './shared/slow-loading-banner.compone
     LucideLogOut,
     LucideChevronDown,
     LucideAward,
+    LucideChartColumn,
     LucideSun,
     LucideMoon
   ],
@@ -40,7 +42,7 @@ export class App {
   protected readonly isDark = signal(false);
   protected readonly signOutError = signal('');
   protected readonly scoutingActivated = signal(window.sessionStorage.getItem('programx.scoutingActivated') === 'true');
-  protected readonly activeService = signal<'home' | 'scouts' | 'scout-scores' | 'other'>('other');
+  protected readonly activeService = signal<'home' | 'scouts' | 'scout-scores' | 'scout-requests' | 'other'>('other');
   private initialNavigation = true;
 
   constructor(private readonly router: Router) {
@@ -114,7 +116,7 @@ export class App {
     const scoutsSelected = parsed.queryParams['service'] === '1stmarown-scouts';
     this.activeService.set(path.startsWith('scouts/') || (path === '' && scoutsSelected)
       ? 'scouts'
-      : path === 'scout-scores' ? 'scout-scores' : path === '' ? 'home' : 'other');
+      : path === 'scout-scores' ? 'scout-scores' : path === 'scout-requests' ? 'scout-requests' : path === '' ? 'home' : 'other');
   }
 
   private activateScoutingFromUrl(url: string): void {

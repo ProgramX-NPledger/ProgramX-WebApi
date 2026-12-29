@@ -11,7 +11,7 @@ public sealed class PageVisitRetentionService(
             try
             {
                 using var scope = scopes.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<IPageVisitService>().DeleteExpiredAsync(stoppingToken);
+                await scope.ServiceProvider.GetRequiredService<IPageVisitService>().ApplyRetentionAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

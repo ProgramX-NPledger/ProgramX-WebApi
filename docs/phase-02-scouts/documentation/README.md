@@ -37,7 +37,13 @@ For other OSM information not published by Program.X, including member-specific 
 
 The site reports page views, including in-app navigation, to the API for storage in SQL. Records include the UTC recording time, a keyed fingerprint of the visitor's IP address when it can be verified, browser user agent, referrer origin, requested page, and the complete query string, and a flag showing whether the visitor followed a link from that page into Parent Portal (set by an additional report sent when the link is selected). For the initial page load, the browser also reports the HTTP status and request/response timing when available; these are not applicable to in-app navigation.
 
-IP fingerprints are pseudonymous, not anonymous. Query strings can contain personal information or credentials and are stored without redaction; avoid placing sensitive information in URLs. Limit SQL access to authorised operators and provide an appropriate privacy notice. Records older than three days are deleted by a daily cleanup while the API is running. If the API is stopped or SQL is unavailable, deletion is delayed until cleanup succeeds.
+IP fingerprints are pseudonymous, not anonymous. Query strings can contain personal information or credentials and are initially stored without redaction; avoid placing sensitive information in URLs. Limit SQL access to authorised operators and provide an appropriate privacy notice.
+
+A daily cleanup runs while the API is running. After three days it removes the IP fingerprint and browser user agent, and reduces the query string to the `service`, `app`, `src` and `typ` parameters. After 12 months it deletes the record. If the API is stopped or SQL is unavailable, cleanup is delayed until it next succeeds.
+
+### Scout requests
+
+Users with the `scouting` role can open **Scout requests** to review visits to the Scouts and Scout scores pages for a selected term. It charts daily visits against Parent Portal visits, shows visits by the `src` and `typ` query string parameters, and lists each request with sorting, filtering and 20 rows per page. The list includes the referrer and, for the first three days, the browser user agent. IP fingerprints and full query strings are not shown.
 
 Page-view reporting depends on browser JavaScript and network access. Blocked requests, navigation away before reporting, failures before the application loads and rate limiting can prevent a visit from being recorded.
 
