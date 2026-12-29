@@ -30,7 +30,7 @@ Status text is accompanied by colour and an icon: green indicates success, red f
 Administration is available to administrators. Sign in with an administrator account and select **Admin** in the navigation.
 
 - Under **Accounts**, select **Provision account**, enter a username, email and temporary password, then select **Create account**. New accounts start with the normal role. Passwords must contain at least 12 characters, including an uppercase letter, a lowercase letter, a digit and a non-alphanumeric character.
-- Use the account actions to change the normal or administrator role, grant or remove the separate Scouts role, and suspend or reactivate an account.
+- Use the account actions to change the normal or administrator role, grant or remove the separate Scouts and Scouting roles, and suspend or reactivate an account.
 - Under **Services**, edit a service's name, display order or audience and select **Save** for that row. The displayed status is not editable on this page.
 - Use **Connect OSM** to start Online Scout Manager authorization for the Scouts integration. The relevant OSM account and permissions must be available.
 - Use **Flush OSM cache** after changing programme details or files in OSM, so that Program.X reloads them.
@@ -44,8 +44,8 @@ If administration data or an action fails, review the displayed message and retr
 | `normal` | The default for new accounts. | Set on the Administration page. |
 | `admin` | Administration. | Set on the Administration page. |
 | `scouts` | Shows the Scouts link in the navigation. | **Grant Scouts** on the Administration page. |
-| `scouting` | Manage scores and messages, see hidden scores and message expiry, and view Scout requests. | Cannot currently be granted on the Administration page or through the API. |
+| `scouting` | Manage scores and messages, see hidden scores and message expiry, and view Scout requests. | **Grant Scouting** on the Administration page. |
 
-The first administrator account receives the `scouting` role automatically, as did accounts that were administrators when the role was introduced. Making another account an administrator, or granting it **Scouts**, does not give it `scouting`; a database operator must assign it.
+The first administrator account receives the `scouting` role automatically, as did accounts that were administrators when the role was introduced. Making another account an administrator, or granting it **Scouts**, does not give it `scouting`; use **Grant Scouting**. If you change your own roles, reload the page to update the navigation.
 
 See the [Scouts user guide](../../phase-02-scouts/documentation/README.md) for dashboard access and activities.

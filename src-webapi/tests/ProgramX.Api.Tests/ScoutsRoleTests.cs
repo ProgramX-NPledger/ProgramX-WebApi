@@ -60,6 +60,31 @@ public sealed class ScoutsRoleTests
     }
 
     [Test]
+    public async Task ScoutingRoleCanBeGrantedAndRevokedWithoutChangingOtherRoles()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<ProgramXDbContext>(options => options.UseInMemoryDatabase(Guid.NewGuid().ToString()));
+        services.AddIdentityCore<Account>().AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<ProgramXDbContext>();
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<Account>>();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        var account = new Account { Id = Guid.NewGuid(), UserName = "scout", Email = "scout@example.test", Status = ProgramXConstants.ActiveStatus };
+        Assert.That((await users.CreateAsync(account)).Succeeded, Is.True);
+        Assert.That((await roles.CreateAsync(new IdentityRole<Guid> { Name = ProgramXConstants.ScoutsRole })).Succeeded, Is.True);
+        Assert.That((await users.AddToRoleAsync(account, ProgramXConstants.ScoutsRole)).Succeeded, Is.True);
+        var admin = new AdminAccountsController(users, roles);
+
+        var granted = (OkObjectResult)await admin.UpdateScoutingRole(account.Id, new UpdateScoutingRoleRequest(true));
+        Assert.That(await users.GetRolesAsync(account), Is.EquivalentTo(new[] { "scouts", "scouting" }));
+        Assert.That(granted.Value!.ToString(), Does.Contain("HasScoutingRole = True"));
+
+        await admin.UpdateScoutingRole(account.Id, new UpdateScoutingRoleRequest(false));
+        Assert.That(await users.GetRolesAsync(account), Is.EquivalentTo(new[] { "scouts" }));
+    }
+
+    [Test]
     public async Task MissingScoutsRoleSelectionIsRejected()
     {
         var services = new ServiceCollection();

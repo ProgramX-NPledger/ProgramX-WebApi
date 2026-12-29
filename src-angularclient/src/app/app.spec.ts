@@ -467,6 +467,40 @@ describe('App', () => {
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Cache unavailable');
   });
 
+  it('lets an administrator grant and remove the Scouting role', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'admin', email: 'admin@example.test', role: 'admin', hasScoutsRole: true
+    });
+    const account = {
+      id: 'account-1', username: 'leader', email: 'leader@example.test', role: 'normal' as const,
+      status: 'Active' as const, hasScoutsRole: false, hasScoutingRole: false
+    };
+    vi.spyOn(api, 'listAccounts').mockResolvedValue([account]);
+    vi.spyOn(api, 'listServices').mockResolvedValue([]);
+    const update = vi.spyOn(api, 'updateAccountScoutingRole')
+      .mockImplementation(async (_id, enabled) => ({ ...account, hasScoutingRole: enabled }));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/administration');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const button = (label: string) => Array.from(root.querySelectorAll<HTMLButtonElement>('.admin-table button'))
+      .find(item => item.textContent?.trim() === label)!;
+    button('Grant Scouting').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(update).toHaveBeenLastCalledWith('account-1', true);
+
+    button('Remove Scouting').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(update).toHaveBeenLastCalledWith('account-1', false);
+    expect(button('Grant Scouting')).toBeTruthy();
+  });
+
   it('restores both applications from the session', async () => {
     window.sessionStorage.setItem('programx.scoutingActivated', 'true');
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);

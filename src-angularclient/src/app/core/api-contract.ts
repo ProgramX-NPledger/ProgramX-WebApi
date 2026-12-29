@@ -36,6 +36,7 @@ export interface Account {
   role: UserRole;
   status: AccountStatus;
   hasScoutsRole: boolean;
+  hasScoutingRole: boolean;
 }
 
 export interface ServiceEntry {
@@ -67,6 +68,7 @@ export interface ApiClient {
   provisionAccount(request: CreateAccountRequest): Promise<Account>;
   updateAccountRole(id: string, role: UserRole): Promise<Account>;
   updateAccountScoutsRole(id: string, enabled: boolean): Promise<Account>;
+  updateAccountScoutingRole(id: string, enabled: boolean): Promise<Account>;
   updateAccountStatus(id: string, status: AccountStatus): Promise<Account>;
   listServices(): Promise<ServiceEntry[]>;
   updateService(id: string, update: Pick<ServiceEntry, 'name' | 'displayOrder' | 'audience'>): Promise<ServiceEntry>;

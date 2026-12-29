@@ -69,6 +69,7 @@ interface AccountDto {
   role: UserRole;
   status: AccountStatus;
   hasScoutsRole: boolean;
+  hasScoutingRole: boolean;
 }
 
 interface ServiceDto {
@@ -411,7 +412,8 @@ function parseAccount(value: unknown): AccountDto {
     email: asString(account['email'], 'account email'),
     role: asRole(account['role']),
     status,
-    hasScoutsRole: asBoolean(account['hasScoutsRole'], 'account Scouts role')
+    hasScoutsRole: asBoolean(account['hasScoutsRole'], 'account Scouts role'),
+    hasScoutingRole: asBoolean(account['hasScoutingRole'], 'account Scouting role')
   };
 }
 
@@ -586,6 +588,14 @@ export class LiveApiClient implements ApiClient {
       method: 'PATCH',
       body: JSON.stringify({ enabled })
     }), 'update account Scouts role');
+    return this.toAccount(parseAccount(result['account']));
+  }
+
+  async updateAccountScoutingRole(id: string, enabled: boolean): Promise<Account> {
+    const result = asRecord(await this.request(`/admin/accounts/${encodeURIComponent(id)}/scouting-role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled })
+    }), 'update account Scouting role');
     return this.toAccount(parseAccount(result['account']));
   }
 
@@ -1166,7 +1176,8 @@ export class LiveApiClient implements ApiClient {
       email: account.email,
       role: account.role,
       status: account.status,
-      hasScoutsRole: account.hasScoutsRole
+      hasScoutsRole: account.hasScoutsRole,
+      hasScoutingRole: account.hasScoutingRole
     };
   }
 
