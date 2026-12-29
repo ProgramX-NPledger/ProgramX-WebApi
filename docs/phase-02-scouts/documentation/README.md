@@ -106,7 +106,7 @@ When enabled for a meeting or event, its detail page includes **Participate at H
 
 ## Share an activity
 
-On an activity detail page, use **Copy** to copy its link, scan the QR code with a phone, or select **Share on WhatsApp**. Anyone with the link can view the activity, and all three options activate Scouting navigation for the recipient. WhatsApp links use `https://apps.programx.co.uk` and may show a generic website preview rather than activity-specific details. Copied links and QR codes use the current site's address; a local development address generally works only on that device.
+On an activity detail page, use **Copy** to copy its link, scan the QR code with a phone, or select **Share on WhatsApp**. Anyone with the link can view the activity, and all three options activate Scouting navigation for the recipient. WhatsApp links use `https://apps.programx.co.uk` and may show a generic website preview rather than activity-specific details. Copied links and QR codes use the current site's address and include `src=share&typ=link`, so visits from them appear under that source in **Scout requests**; a local development address generally works only on that device.
 
 ## When information is unavailable
 

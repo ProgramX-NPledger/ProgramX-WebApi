@@ -119,7 +119,7 @@ Event details show a maximum attendee count when OSM sets a limit. If the limit 
 
 Event detail pages also show OSM's booking confirmation deadline and whether parents may change their response before that deadline. Missing settings are shown as unavailable.
 
-The detail page's WhatsApp button shares a public API preview link in a friendly message with the activity title, date and time. The preview and destination URLs include `service=1stmarown-scouts&src=whatsapp&typ=vanilla`. The API serves Open Graph metadata and the Scouts logo, then opens the detail page for visitors. The frontend origin must be listed in `Frontend:Origins`, and both the API and frontend must be publicly reachable. WhatsApp controls preview display and caching; the separately copyable direct link and QR code do not provide activity-specific previews.
+The detail page's WhatsApp button shares a public API preview link in a friendly message with the activity title, date and time. The preview and destination URLs include `service=1stmarown-scouts&src=whatsapp&typ=vanilla`. The API serves Open Graph metadata and the Scouts logo, then opens the detail page for visitors. The frontend origin must be listed in `Frontend:Origins`, and both the API and frontend must be publicly reachable. WhatsApp controls preview display and caching; the separately copyable direct link and QR code, which include `src=share&typ=link`, do not provide activity-specific previews.
 
 Recent posts combine up to 10 items from the 1st Marown, BBC News Scouts, British Scouting Overseas and Scouts UK YouTube feeds. Source failures are logged and shown on the dashboard.
 
