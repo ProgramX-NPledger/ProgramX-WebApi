@@ -17,7 +17,7 @@ import { ScoutsLoadingComponent } from './scouts-loading.component';
     <div class="detail-page">
       <header class="detail-heading">
         <a class="back-link" [routerLink]="['/']" [queryParams]="{ service: '1stmarown-scouts' }">← Back to programme</a>
-        <a class="btn btn-primary btn-sm" href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">
+        <a class="btn btn-primary btn-sm" href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">
           Parent Portal <svg lucideExternalLink [size]="15" aria-hidden="true"></svg>
         </a>
       </header>

@@ -22,7 +22,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           <p class="scouts-kicker">1st Marown Scouts</p>
           <h1>Programme dashboard</h1>
         </div>
-        <a class="btn btn-primary btn-sm" href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">
+        <a class="btn btn-primary btn-sm" href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">
           Parent Portal <svg lucideExternalLink [size]="15" aria-hidden="true"></svg>
         </a>
       </header>
@@ -85,8 +85,8 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         </aside>
       </div>
       <footer class="scouts-footer" aria-label="Scouts dashboard information">
-        <p>Displayed events are not Member-specific and may not be available to book. Please use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for more accurate and detailed information.</p>
-        <p>No personal data is stored for provision of this data. Use <a href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Parent Portal</a> for an experience specifically for a Member.</p>
+        <p>Displayed events are not Member-specific and may not be available to book. Please use <a href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">Parent Portal</a> for more accurate and detailed information.</p>
+        <p>No personal data is stored for provision of this data. Use <a href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">Parent Portal</a> for an experience specifically for a Member.</p>
       </footer>
       @if (activitiesState() === 'error' ||
            rssState() === 'error' || rssUnavailableSources().length > 0 || filesState() === 'error' || fileError()) {

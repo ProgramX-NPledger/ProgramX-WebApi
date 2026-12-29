@@ -386,7 +386,7 @@ describe('App', () => {
     fixture.detectChanges();
     expect(root.textContent).toContain('Programme dashboard');
     expect(root.textContent).not.toContain('Programme notice');
-    expect(root.querySelector('a[href="https://www.onlinescoutmanager.co.uk/"]')).not.toBeNull();
+    expect(root.querySelector('a[href="https://www.onlinescoutmanager.co.uk/login.php"]')).not.toBeNull();
     expect(root.textContent).toContain('OSM unavailable');
     expect(root.textContent).toContain('Files unavailable');
     expect(root.querySelector('.scouts-rail-link')).not.toBeNull();
@@ -630,7 +630,7 @@ describe('App', () => {
     expect(paragraphs?.[1].textContent?.trim()).toBe('No personal data is stored for provision of this data. Use Parent Portal for an experience specifically for a Member.');
     expect(footer?.querySelectorAll('a')).toHaveLength(2);
     for (const link of Array.from(footer?.querySelectorAll('a') ?? [])) {
-      expect(link.getAttribute('href')).toBe('https://www.onlinescoutmanager.co.uk/');
+      expect(link.getAttribute('href')).toBe('https://www.onlinescoutmanager.co.uk/login.php');
       expect(link.getAttribute('rel')).toContain('noreferrer');
     }
   });
@@ -952,7 +952,7 @@ describe('App', () => {
     expect(detail.querySelector('.back-link')?.getAttribute('href')).toBe('/?service=1stmarown-scouts');
     const portal = detail.querySelector('.detail-heading a.btn');
     expect(portal?.textContent).toContain('Parent Portal');
-    expect(portal?.getAttribute('href')).toBe('https://www.onlinescoutmanager.co.uk/');
+    expect(portal?.getAttribute('href')).toBe('https://www.onlinescoutmanager.co.uk/login.php');
     expect(portal?.getAttribute('target')).toBe('_blank');
     expect(portal?.getAttribute('rel')).toContain('noreferrer');
   });

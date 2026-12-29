@@ -43,7 +43,7 @@ import { ScoutsLoadingComponent } from './scouts-loading.component';
         </article>
         <div class="activity-action-bar">
           <button class="btn btn-primary" type="button" (click)="copyPermalink()"><svg lucideLink [size]="16" aria-hidden="true"></svg>{{ copied() ? 'Permalink copied' : 'Copy permalink' }}</button>
-          <a class="btn btn-outline" href="https://www.onlinescoutmanager.co.uk/" target="_blank" rel="noreferrer">Open Parent Portal</a>
+          <a class="btn btn-outline" href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">Open Parent Portal</a>
         </div>
       }
     </div>
