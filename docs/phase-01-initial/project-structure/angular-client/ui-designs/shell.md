@@ -4,18 +4,23 @@ The shell is the main structure of the user interface and represents the top-lev
 
 ## Left-hand navigation rail
 
-There will be a **rail** occupying the entire height of the left-hand edge of the viewport. This will provide all links that are available for the user to use, based on their authentication/authorisation status. Its width will be no more than 70 pixels. All text and iconography will be centre-aligned.
+A **rail** runs down the left-hand edge of the viewport, below the header. It is 70 pixels wide (58 pixels on screens up to 760 pixels wide). Icons and labels are centre-aligned, and long labels wrap onto more than one line.
 
-In Phase 1, Home is the only user-facing service catalog entry. Authentication is provided through the API and is not shown as a navigation service.
+The links are defined in the Angular client, not by the service catalog API, in this order:
 
-This rail will be broken into 3 sections:
+| Link | Theme | Shown to |
+|---|---|---|
+| Home | Default | Everyone |
+| Scouts | Purple | See [Scouting application activation](../../../../phase-02-scouts/README.md#scouting-application-activation) |
+| Scout scores | Green | Everyone |
+| Scout requests | Orange | The `scouting` role |
+| Admin | Default | The `admin` role |
 
-1. **Logo** - A 64x64 square which will be used to display a logo. This logo has not yet been designed.
-2. **Applications** - A list of applications (known as "services") available to the user, ordered by the administrator-configured display order. Each will be represented by an icon, with brief (small) text underneath. A tabbed look and feel will be used, with the selected tab using the themed colour for the application. The order, link, contents, colour and icon will be determined by a call to the API.
-3. **Profile** - Hugging the bottom of the rail, icons to allow the following features:
-   - Logout - logging out of the application. This will ask the user to confirm logout. After confirming the user is logged out and the main home page re-shown.
+The selected application's link appears as a highlighted tab in its theme colour.
 
-If the user selects a service, its "tab" will be selected with its background set to a very pale version of the theme colour. The left hand border should be the theme colour. The top-left and bottom-left corners should be subtly rounded. The appearance should be of a selected tab in a notebook.
+## Header
+
+The header contains the Program.X logo and name, the signed-in user's name and role, a light/dark theme button and the profile menu. The logo is aligned with the rail. The profile menu offers **Sign in** or **Sign out**; signing out does not ask for confirmation.
 
 ## Main content area
 

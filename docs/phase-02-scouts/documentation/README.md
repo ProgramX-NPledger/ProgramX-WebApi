@@ -49,11 +49,11 @@ Page-view reporting depends on browser JavaScript and network access. Blocked re
 
 ## Open Scouts
 
-Select **Scouts** in the left-hand navigation when it is available. The Scouts and Scout scores links appear for signed-in administrators, users with the Scouts role, or when Scouting is activated for the current browser tab.
+Select **Scouts** in the left-hand navigation when it is available. The link appears for signed-in administrators, users with the Scouts role, or when Scouting is activated for the current browser tab. The [Scout scores](../../phase-03-scout-scores/documentation/README.md) link is always shown.
 
-To activate the links for a tab, open `/?app=scouting` on your Program.X site. To activate them and open the dashboard directly, use `/?app=scouting&service=1stmarown-scouts`. Activation is remembered in that tab through reloads and sign-in or sign-out. It controls navigation visibility and is not an authorization credential.
+To activate the Scouts link for a tab, open `/?app=scouting` on your Program.X site. To activate it and open the dashboard directly, use `/?app=scouting&service=1stmarown-scouts`. Activation is remembered in that tab through reloads and sign-in or sign-out. It controls navigation visibility and is not an authorization credential.
 
-You can also open the dashboard directly at `/?service=1stmarown-scouts`; this selects the dashboard but does not itself activate the navigation links. Public activity information is accessible without signing in.
+You can also open the dashboard directly at `/?service=1stmarown-scouts`; this selects the dashboard but does not itself activate the navigation link. Public activity information is accessible without signing in.
 
 ## Messages from leaders and trustees
 

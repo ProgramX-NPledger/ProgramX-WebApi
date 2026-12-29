@@ -10,4 +10,4 @@
 
 - [Phase 1](phase-01-initial/README.md)
 - [Phase 2](phase-02-scouts/README.md)
-- [Phase 3](phase-03-scout-scores/README.md) (placeholder)
+- [Phase 3](phase-03-scout-scores/README.md)

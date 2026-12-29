@@ -24,27 +24,34 @@ This is a Service that has the following attributes:
 
 ### Scouting application activation
 
-The left-hand rail contains two Scouting applications: **Scouts**, selected by `/?service=1stmarown-scouts`, and **Scout scores**, at `/scout-scores` (currently a placeholder).
+The left-hand rail contains three Scouting applications:
 
-Both links are enabled together when either condition is met:
+| Application | Address | When the link appears |
+|---|---|---|
+| **Scouts** | `/?service=1stmarown-scouts` | When activated, as described below |
+| **[Scout scores](../phase-03-scout-scores/README.md)** | `/scout-scores` | Always |
+| **Scout requests** | `/scout-requests` | Signed-in users with the `scouting` role |
 
-1. The signed-in user has the Scouting role (stored as `scouts`) or the `admin` role. Administrators can grant or remove the Scouts role independently of the normal and admin roles.
+The **Scouts** link is enabled when either condition is met:
+
+1. The signed-in user has the Scouts role (stored as `scouts`) or the `admin` role. Administrators can grant or remove the Scouts role independently of the normal and admin roles.
 2. The current URL, or an earlier navigation in the same browser tab session, contains the exact query parameter `app=scouting`. This also works for guests and is remembered through reloads and sign-in or sign-out using browser session storage. The parameter need not remain in later URLs.
 
-If neither condition is met, neither link appears in the rail. OSM availability does not affect their visibility. For example:
+OSM availability does not affect its visibility. For example:
 
 | URL | Result |
 |---|---|
-| `/?app=scouting` | Activates both links for the session and displays Home. |
-| `/?app=scouting&service=1stmarown-scouts` | Activates both links and displays the Scouts dashboard. |
-| `/scout-scores?app=scouting` | Activates both links and displays Scout scores. |
-| `/?service=1stmarown-scouts` | Selects the Scouts dashboard but does not itself activate either link. |
+| `/?app=scouting` | Activates the link for the session and displays Home. |
+| `/?app=scouting&service=1stmarown-scouts` | Activates the link and displays the Scouts dashboard. |
+| `/?service=1stmarown-scouts` | Selects the Scouts dashboard but does not itself activate the link. |
 
 `app=scouting` controls navigation visibility, not API authorization or publication checks. It is not a credential, and hiding a navigation link does not itself protect a route or API.
 
+The `scouting` role, used to manage scores and messages and to view Scout requests, is separate from the Scouts (`scouts`) role. See [roles](../phase-01-initial/documentation/README.md#roles).
+
 Activation deliverables:
 
-- [x] Show both links for users with the Scouts or admin role.
+- [x] Show the Scouts link for users with the Scouts or admin role.
 - [x] Remember `app=scouting` for the browser tab session, including across sign-in changes.
 - [x] Keep dashboard selection separate from activation and OSM availability.
 
@@ -67,7 +74,6 @@ The table provides links to requirements in this phase. For architecture and imp
 
 | Key responsibility/topic | Agent guidance | Expansion reference |
 |---|---|---|
-| Acceptance criteria | Use the [acceptance criteria](acceptance-criteria/README.md) as the definition of done and cover them with automated tests. | [Acceptance criteria](acceptance-criteria/README.md) |
 | Business rules | Implement and validate the [business rules](business-rules/README.md) consistently at the appropriate domain or application layer. Business rules must be proven by validation at the appropriate layer in the architecture. | [Business rules](business-rules/README.md) |
 | Functional requirements | Translate the [functional requirements](functional/README.md) into implemented API behavior and background services as applicable. | [Functional requirements](functional/README.md) |
 | Non-functional requirements | Design for the [non-functional requirements](non-functional/README.md) covering security, performance, reliability, observability, scalability, and maintainability. Use objective measurements and document where possible. Non-functional requirements must be validated through testing. | [Non-functional requirements](non-functional/README.md) |

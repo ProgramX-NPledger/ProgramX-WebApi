@@ -4,9 +4,9 @@ Phase 2 extends the existing Angular client and .NET API with a read-only Online
 
 ```mermaid
 flowchart LR
-    StaticSite["Azure Storage Static Website<br/>Angular assets"]
+    StaticSite["Azure Static Web Apps<br/>Angular assets"]
     Client["Browser<br/>Angular Client"]
-    subgraph ACA["Azure Container Apps"]
+    subgraph ACA["Azure Web App for Containers"]
         subgraph Docker["Alpine-based .NET API container"]
             API[".NET Web API"]
         end
@@ -22,8 +22,8 @@ flowchart LR
 
 | Component | Description | Technology | Reference | Folder name |
 |---|---|---|---|---|
-| Angular client | Provides the dashboard, navigation and loading states; calls the ProgramX API. | Angular, Azure Storage static website | [Angular client overview](angular-client/README.md) | [`src-angularclient`](../../../src-angularclient) |
-| .NET Web API | Serves the client and coordinates the OSM integration. | .NET, Docker (Alpine), GitHub Container Registry, Azure Container Apps | [.NET API architecture](dotnet-api/README.md#architecture) | [`src-webapi`](../../../src-webapi) |
+| Angular client | Provides the dashboard, navigation and loading states; calls the ProgramX API. | Angular, Azure Static Web Apps | [Angular client overview](angular-client/README.md) | [`src-angularclient`](../../../src-angularclient) |
+| .NET Web API | Serves the client and coordinates the OSM integration. | .NET, Docker (Alpine), GitHub Container Registry, Azure Web App for Containers | [.NET API architecture](dotnet-api/README.md#architecture) | [`src-webapi`](../../../src-webapi) |
 | Database | Stores application data, encrypted OSM tokens, and data-protection keys without separate key encryption. Hosted outside the API container. | SQL Server; Azure SQL in production | [Data and database design](dotnet-api/data-and-database-design.md) | |
 | OSM API | External source of approved Scouts content, accessed by the ProgramX API. | Online Scout Manager | [Scouts API design](dotnet-api/api-design.md#scouts-api) | |
 

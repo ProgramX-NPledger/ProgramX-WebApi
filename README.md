@@ -90,7 +90,7 @@ npm.cmd --prefix .\src-angularclient ci
 npm.cmd --prefix .\src-angularclient start
 ```
 
-Open **http://localhost:4200** and select **Sign in** from the profile menu. The sign-in page should show **API status: Connected**; sign in with the administrator account you created. The profile menu shows **Sign out** once authenticated; the rail shows Home and, for administrators, Admin.
+Open **http://localhost:4200** and select **Sign in** from the profile menu. The sign-in page should show **API status: Connected**; sign in with the administrator account you created. The profile menu shows **Sign out** once authenticated; the rail shows Home, Scout scores and, depending on your [roles](docs/phase-01-initial/documentation/README.md#roles), Scouts, Scout requests and Admin.
 
 ### 3. Run automated tests
 
@@ -105,7 +105,7 @@ Press `Ctrl+C` in each application terminal to stop it. The SQL container is for
 
 ## OSM authentication
 
-The Scouts dashboard requests upcoming meetings and events across available current and future terms from OSM for section `54338`, earliest date first. Titles, dates, times, helper status, parent-facing descriptions and assigned event kit lists are **public**, including for guests; there is no automatic restriction or review filter. The section owner must remove restricted or personal content from OSM before it appears. Today's activities are included; unavailable times are marked as such. Meeting details are requested when the programme summary omits a start time. Cards use example tags; their detail pages show the parent-facing description as text. Event detail responses from OSM may contain member information, which is not returned or logged. OSM's unofficial API and its future-term coverage require live verification.
+The Scouts dashboard requests upcoming meetings and events across available current and future terms from OSM for section `54338`, earliest date first. Titles, dates, times, helper status, parent-facing descriptions and assigned event kit lists are **public**, including for guests; there is no automatic restriction or review filter. The section owner must remove restricted or personal content from OSM before it appears. Today's activities are included; unavailable times are marked as such. Meeting details are requested when the programme summary omits a start time. Text in square brackets in a description becomes a tag; detail pages show the rest of the parent-facing description with Markdown formatting. Event detail responses from OSM may contain member information, which is not returned or logged. OSM's unofficial API and its future-term coverage require live verification.
 
 Processed public OSM data and file lists are cached in SQL until invalidated; they do not expire based on age. Changes made directly in OSM, including new activities or terms, are not detected automatically. Administrators can use **Flush OSM cache** to invalidate the cache; each item is reloaded on its next request. OSM reauthorization also invalidates the cache. File downloads and their authorization checks remain live. A complete SQL outage can also prevent live OSM access because OSM credentials are stored in SQL.
 

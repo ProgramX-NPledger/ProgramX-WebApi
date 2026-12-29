@@ -53,7 +53,7 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | `GET /api/scouts/scores/members` | Find OSM Members and Patrols for the score-entry selector. Requires `scouting`; do not persist member names or expose them through public score responses. | `200` |
 | `POST /api/scouts/scores` | Add one score. Resolve Patrol and term from OSM Member ID and score date. Requires `scouting`. | `201` |
 | `POST /api/scouts/scores/import/preview` | Validate and preview a CSV, including row-level errors and reason mapping. Does not persist scores. Requires `scouting`. | `200` |
-| `POST /api/scouts/scores/import` | Commit a fully valid, resolved import atomically. Reject the whole request if any row is invalid. Requires `scouting`. | `201` |
+| `POST /api/scouts/scores/import` | Commit a resolved import of up to 1,000 rows atomically. Skip Members not found in OSM; reject the whole request if any other row is invalid. Requires `scouting`. | `201` |
 | `DELETE /api/scouts/scores/{scoreId}` | Soft-delete one score. Requires `scouting`. | `204` |
 | `POST /api/scouts/scores/bulk-delete` | Soft-delete the selected scores. Requires `scouting`. | `204` |
 

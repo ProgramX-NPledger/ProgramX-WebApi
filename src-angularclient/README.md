@@ -1,6 +1,6 @@
 # ProgramX Angular client
 
-Angular 21 single-page application styled with Tailwind CSS and daisyUI. The application rail contains Home and shows Admin only to authenticated administrators; authentication is available from the profile menu.
+Angular 21 single-page application styled with Tailwind CSS and daisyUI. The application rail contains Home and Scout scores, and shows Scouts, Scout requests and Admin according to the user's roles (Scouts can also be activated with `?app=scouting`); authentication is available from the profile menu.
 
 ## Run locally
 
@@ -15,9 +15,14 @@ The client uses the live API. See the [repository startup instructions](../READM
 
 ## Routes
 
-- `/` — home and service catalog
+- `/` — home and service catalog; `/?service=1stmarown-scouts` shows the Scouts dashboard
 - `/signin` — account sign-in
-- `/administration` — account and service catalog administration
+- `/administration` — account and service catalog administration (`admin` role)
+- `/scouts/activities/:type/:id`, `/scouts/upcoming/:type/:id` — meeting and event details
+- `/scouts/upcoming/:type/:id/at-home/:activityId` — participate-at-home activity
+- `/scouts/messages` — leader and trustee message management (`scouting` role)
+- `/scout-scores` — public score dashboard; score management for the `scouting` role
+- `/scout-requests` — Scouts page visit reports (`scouting` role)
 
 ## Build
 

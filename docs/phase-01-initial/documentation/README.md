@@ -33,7 +33,19 @@ Administration is available to administrators. Sign in with an administrator acc
 - Use the account actions to change the normal or administrator role, grant or remove the separate Scouts role, and suspend or reactivate an account.
 - Under **Services**, edit a service's name, display order or audience and select **Save** for that row. The displayed status is not editable on this page.
 - Use **Connect OSM** to start Online Scout Manager authorization for the Scouts integration. The relevant OSM account and permissions must be available.
+- Use **Flush OSM cache** after changing programme details or files in OSM, so that Program.X reloads them.
 
 If administration data or an action fails, review the displayed message and retry where offered.
+
+## Roles
+
+| Role | What it allows | How it is assigned |
+|---|---|---|
+| `normal` | The default for new accounts. | Set on the Administration page. |
+| `admin` | Administration. | Set on the Administration page. |
+| `scouts` | Shows the Scouts link in the navigation. | **Grant Scouts** on the Administration page. |
+| `scouting` | Manage scores and messages, see hidden scores and message expiry, and view Scout requests. | Cannot currently be granted on the Administration page or through the API. |
+
+The first administrator account receives the `scouting` role automatically, as did accounts that were administrators when the role was introduced. Making another account an administrator, or granting it **Scouts**, does not give it `scouting`; a database operator must assign it.
 
 See the [Scouts user guide](../../phase-02-scouts/documentation/README.md) for dashboard access and activities.
