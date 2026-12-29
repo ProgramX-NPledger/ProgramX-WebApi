@@ -64,6 +64,19 @@ describe('ScoutScoresPageComponent', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it('sorts score reasons alphabetically', async () => {
+    vi.spyOn(api, 'listScoutScoreReasons').mockResolvedValue([
+      { id: '1', name: 'Won game', score: 1 },
+      { id: '2', name: 'attended session', score: 1 },
+      { id: '3', name: 'Did not attend', score: -1 }
+    ]);
+    const component = TestBed.createComponent(ScoutScoresPageComponent).componentInstance;
+
+    await component.loadReasons();
+
+    expect(component.reasons().map(reason => reason.name)).toEqual(['attended session', 'Did not attend', 'Won game']);
+  });
+
   it('renders public Patrol totals without offering management access to guests', async () => {
     const fixture = TestBed.createComponent(ScoutScoresPageComponent);
     fixture.detectChanges();

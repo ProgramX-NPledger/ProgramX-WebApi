@@ -573,7 +573,9 @@ export class ScoutScoresPageComponent implements OnInit {
   }
 
   async loadReasons(): Promise<void> {
-    if (this.reasons().length === 0) this.reasons.set(await api.listScoutScoreReasons());
+    if (this.reasons().length > 0) return;
+    const reasons = await api.listScoutScoreReasons();
+    this.reasons.set(reasons.sort((a, b) => a.name.localeCompare(b.name) || b.score - a.score));
   }
 
   async loadManagement(): Promise<void> {
