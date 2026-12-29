@@ -104,7 +104,8 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 28px;
+  /* Centres the 44px logo slot over the rail icons. */
+  padding: 0 28px 0 18.5px;
   background: #00665f;
   color: #fff;
   border-bottom: 1px solid #00534d;
@@ -228,8 +229,8 @@ select {
 }
 
 .rail {
-  width: 82px;
-  flex: 0 0 82px;
+  width: 70px;
+  flex: 0 0 70px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -240,9 +241,12 @@ select {
 
 .rail-link {
   --tab-theme: var(--programx-theme);
-  width: 74px;
+  width: 62px;
   min-height: 60px;
   margin-left: 8px;
+  padding: 6px 2px;
+  line-height: 1.25;
+  text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -731,7 +735,7 @@ select {
 
 @media (max-width: 760px) {
   .topbar {
-    padding: 0 14px;
+    padding: 0 14px 0 12.5px;
   }
 
   .identity-context,
@@ -740,17 +744,17 @@ select {
   }
 
   .workspace {
-    width: calc(100% - 70px);
+    width: calc(100% - 58px);
     padding: 18px 14px 80px;
   }
 
   .rail {
-    width: 70px;
-    flex-basis: 70px;
+    width: 58px;
+    flex-basis: 58px;
   }
 
   .rail-link {
-    width: 62px;
+    width: 50px;
     margin-left: 8px;
   }
 
