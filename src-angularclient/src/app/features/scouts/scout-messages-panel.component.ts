@@ -28,7 +28,7 @@ import { formatScoutMessageDate, renderScoutMessage } from './scout-message-form
           <article class="scout-message">
             <h3>{{ message.heading }}</h3>
             <p class="scout-message-meta">{{ message.author }} · <time [attr.datetime]="message.postedAt">{{ formatDate(message.postedAt) }}</time></p>
-            <div class="scout-message-body" [innerHTML]="message.html"></div>
+            <div class="scout-message-body activity-description-markdown" [innerHTML]="message.html"></div>
           </article>
         }
       </section>
