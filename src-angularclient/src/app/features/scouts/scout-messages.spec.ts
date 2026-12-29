@@ -61,6 +61,21 @@ describe('Scout messages', () => {
     fixture.destroy();
   });
 
+  it('shows the Isle of Man expiry time to scouting users only', async () => {
+    vi.mocked(api.listScoutMessages).mockResolvedValue([{ ...message, expiresAt: '2099-07-01T20:21:00Z' }]);
+    for (const [identity, visible] of [[null, false], [manager, true]] as const) {
+      vi.mocked(api.getCurrentUser).mockResolvedValue(identity);
+      const fixture = TestBed.createComponent(ScoutMessagesPanelComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).textContent;
+      expect(text?.includes('· Expires 1 Jul 2099 21:21')).toBe(visible);
+      fixture.destroy();
+    }
+  });
+
   it('removes expired messages while the dashboard remains open', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2027-07-01T12:00:00Z'));

@@ -7,7 +7,7 @@ The Dashboard displays a summary of all items the user may find interesting. Thi
 * Files
 * Web site posts
 
-An active message card spans the page above these columns, titled "From your Leaders and Trustees". It shows public messages newest first, with heading, safely rendered Markdown body, author and Isle of Man local posting time. A user with the `scouting` role can open **Edit messages** to add or soft-delete messages. Expired messages do not appear publicly but remain in the management grid.
+An active message card spans the page above these columns, titled "From your Leaders and Trustees". It shows public messages newest first, with heading, safely rendered Markdown body, author and Isle of Man local posting time. A user with the `scouting` role also sees each message's local expiry date and time, when it has one, and can open **Edit messages** to add or soft-delete messages. Expired messages do not appear publicly but remain in the management grid.
 
 Dashboard titles, dates, times, helper status, parent-facing descriptions and linked badges are retrieved across available current and future terms through the ProgramX API. Processed data is cached in SQL until invalidated; an administrator must flush the cache to pick up changes made directly in OSM. Multi-day events show their inclusive number of calendar days beneath the date box when an end date is available. Meeting and event cards display available badge images and coloured tags extracted from bracketed text in descriptions. Badge images load from the OSM CDN. Cards are ordered by ascending date. Their headings use the same bold, dark styling as detail headings and are underlined on hover; headings and the "More details" link open the detail page.
 

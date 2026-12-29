@@ -27,7 +27,12 @@ import { formatScoutMessageDate, renderScoutMessage } from './scout-message-form
         @for (message of messages(); track message.id) {
           <article class="scout-message">
             <h3>{{ message.heading }}</h3>
-            <p class="scout-message-meta">{{ message.author }} · <time [attr.datetime]="message.postedAt">{{ formatDate(message.postedAt) }}</time></p>
+            <p class="scout-message-meta">
+              {{ message.author }} · <time [attr.datetime]="message.postedAt">{{ formatDate(message.postedAt) }}</time>
+              @if (isManager() && message.expiresAt) {
+                <span>· Expires <time [attr.datetime]="message.expiresAt">{{ formatDate(message.expiresAt).replace(',', '') }}</time></span>
+              }
+            </p>
             <div class="scout-message-body activity-description-markdown" [innerHTML]="message.html"></div>
           </article>
         }
