@@ -15,9 +15,9 @@ import { renderScoutMessage } from './scout-message-format';
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
 const didYouKnowTips = [
-  'You can use [https://scouting.programx.co.uk](https://scouting.programx.co.uk) to get here even quicker?',
-  'You can always contact your Leaders and Trustees on WhatsApp or Parent Portal',
-  'If you need any help on using this, Parents Portal or Scouting, ask a Leader!',
+  'You can use [https://scouting.programx.co.uk](https://scouting.programx.co.uk) to get here even quicker.',
+  'You can always contact your Leaders and Trustees on WhatsApp or Parent Portal.',
+  'If you need any help on using this, Parents Portal or Scouting, ask a Leader.',
   'Programme information is intended not to include personal information, but page visits are recorded and may contain personal data.'
 ];
 

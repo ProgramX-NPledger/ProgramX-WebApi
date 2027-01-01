@@ -557,9 +557,9 @@ describe('App', () => {
     vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
     const random = vi.spyOn(Math, 'random');
     const expected = [
-      'You can use https://scouting.programx.co.uk to get here even quicker?',
-      'You can always contact your Leaders and Trustees on WhatsApp or Parent Portal',
-      'If you need any help on using this, Parents Portal or Scouting, ask a Leader!',
+      'You can use https://scouting.programx.co.uk to get here even quicker.',
+      'You can always contact your Leaders and Trustees on WhatsApp or Parent Portal.',
+      'If you need any help on using this, Parents Portal or Scouting, ask a Leader.',
       'Programme information is intended not to include personal information, but page visits are recorded and may contain personal data.'
     ];
     for (let index = 0; index < expected.length; index++) {
