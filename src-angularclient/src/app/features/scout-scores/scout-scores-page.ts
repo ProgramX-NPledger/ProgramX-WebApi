@@ -1,5 +1,6 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LucideLightbulb } from '@lucide/angular';
 import { api } from '../../core/api';
 import type {
   CommitScoutScoreImportItem,
@@ -14,9 +15,17 @@ import type {
 
 type ScorePage = 'dashboard' | 'management' | 'add';
 
+const bestPatrolTips = [
+  "Attend sessions to gain a point, or tell a Leader if a session can't be attended.",
+  'Pass inspection: correct necker, smart shirt, badges in the right places.',
+  'Help your Leaders and Troop-mates! (Setting up and packing away activities, etc.)',
+  'Respect your Leaders and Troop-mates! (No bad behaviour, boisterous/aggressive behaviour, etc.)',
+  'Be a Duty Patrol Leader.'
+];
+
 @Component({
   selector: 'app-scout-scores-page',
-  imports: [FormsModule],
+  imports: [FormsModule, LucideLightbulb],
   template: `
     <div class="page-content score-page">
       <header class="page-heading">
@@ -125,6 +134,11 @@ type ScorePage = 'dashboard' | 'management' | 'add';
           } @else {
             <div class="empty-state">There are no OSM terms available.</div>
           }
+        </section>
+
+        <section class="score-panel best-patrol-tip" aria-labelledby="best-patrol-tip-heading">
+          <h2 id="best-patrol-tip-heading"><svg lucideLightbulb [size]="18" aria-hidden="true"></svg> Ways to help win Best Patrol</h2>
+          <p>{{ bestPatrolTip }}</p>
         </section>
 
         @if (isManager()) {
@@ -448,6 +462,7 @@ type ScorePage = 'dashboard' | 'management' | 'add';
   `,
 })
 export class ScoutScoresPageComponent implements OnInit {
+  protected readonly bestPatrolTip = bestPatrolTips[Math.floor(Math.random() * bestPatrolTips.length)];
   readonly page = signal<ScorePage>('dashboard');
   readonly terms = signal<ScoutScoreTerm[]>([]);
   readonly reasons = signal<ScoutScoreReason[]>([]);

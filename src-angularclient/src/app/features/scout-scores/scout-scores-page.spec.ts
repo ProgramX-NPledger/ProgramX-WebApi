@@ -65,6 +65,29 @@ describe('ScoutScoresPageComponent', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it('shows one randomly selected Best Patrol tip below the dashboard', () => {
+    const random = vi.spyOn(Math, 'random');
+    for (const [value, expected] of [
+      [0, "Attend sessions to gain a point, or tell a Leader if a session can't be attended."],
+      [0.999, 'Be a Duty Patrol Leader.']
+    ] as const) {
+      random.mockReturnValue(value);
+      const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const card = root.querySelector('.best-patrol-tip')!;
+      expect(root.querySelector('[aria-labelledby="dashboard-heading"]')?.nextElementSibling).toBe(card);
+      expect(card.querySelector('h2')?.textContent).toContain('Ways to help win Best Patrol');
+      expect(card.querySelector('svg[lucideLightbulb]')).not.toBeNull();
+      expect(card.querySelectorAll('p')).toHaveLength(1);
+      expect(card.querySelector('p')?.textContent).toBe(expected);
+      random.mockReturnValue(0.5);
+      fixture.detectChanges();
+      expect(card.querySelector('p')?.textContent).toBe(expected);
+      fixture.destroy();
+    }
+  });
+
   it('sorts score reasons alphabetically', async () => {
     vi.spyOn(api, 'listScoutScoreReasons').mockResolvedValue([
       { id: '1', name: 'Won game', score: 1 },
