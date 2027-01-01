@@ -20,6 +20,31 @@ namespace ProgramX.Api.Tests;
 public sealed class OsmCacheTests
 {
     [Test]
+    public async Task DetailCacheDoesNotReuseEntriesWithoutHelperCounts()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var clock = new TestClock();
+        var cache = new OsmCache(db, clock, NullLogger<OsmCache>.Instance);
+        var oldActivity = new UpcomingScoutsActivity("10", "meeting", "Old meeting", new DateOnly(2099, 1, 2),
+            null, null, true, null, null);
+        var oldDetail = new UpcomingScoutsActivityDetail(oldActivity, null, null, null, false, null);
+        await cache.GetOrLoadAsync("123:detail:meeting:10", _ => Task.FromResult(oldDetail), _ => true, CancellationToken.None);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var handler = new UpcomingHandler();
+        var live = new OsmUpcomingClient(new HttpClient(handler), tokens, config, NullLogger<OsmUpcomingClient>.Instance);
+        var client = new CachedOsmUpcomingClient(live, cache, config, clock);
+
+        var detail = await client.GetDetailAsync("meeting", "10", CancellationToken.None);
+
+        Assert.That(detail!.Activity.Title, Is.EqualTo("Meeting"));
+        Assert.That(handler.Count, Is.GreaterThan(0));
+    }
+
+    [Test]
     public async Task BatchReadsEntriesRegardlessOfAgeFromTheCurrentGeneration()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;

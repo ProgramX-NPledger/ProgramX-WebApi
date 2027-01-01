@@ -37,7 +37,7 @@ public sealed class CachedOsmUpcomingClient(OsmUpcomingClient live, OsmCache cac
 
     public async Task<UpcomingScoutsActivityDetail?> GetDetailAsync(string type, string id, CancellationToken cancellationToken)
     {
-        var detail = await cache.GetOrLoadAsync($"{Prefix}:detail:{type}:{id}", ct => live.GetDetailAsync(type, id, ct),
+        var detail = await cache.GetOrLoadAsync($"{Prefix}:detail-v2:{type}:{id}", ct => live.GetDetailAsync(type, id, ct),
             detail => detail is not null && !detail.AtHomeUnavailable &&
                 (detail.Activity.Type != "event" || detail.Activity.Badges is not null), cancellationToken);
         return detail?.Activity.Date < Today ? null : detail;

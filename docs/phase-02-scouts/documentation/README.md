@@ -69,6 +69,8 @@ Upcoming activities are ordered by date. A card can show the date, time, linked 
 
 Select the activity title or **More details** to open its details. Depending on the information available, the page can include a description, attendance limit, kit list and booking information. A **Downloadable files** indicator means files are available; **Participate at home** indicates at-home activities are enabled.
 
+The **Adult helpers** card shows how many adults were requested and whether more helpers are needed. Contact Leaders through Parent Portal or WhatsApp to arrange to help. If OSM does not provide the helper information, the card says so.
+
 For booking, attendance or the most accurate member-specific information, use **Parent Portal**. An event appearing here does not guarantee it is available for a particular member to book.
 
 ### Formatting descriptions and adding tags

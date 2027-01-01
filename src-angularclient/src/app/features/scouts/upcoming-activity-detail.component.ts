@@ -81,6 +81,23 @@ import { TermRoadmapComponent } from './term-roadmap.component';
             }
           </div>
           <div class="detail-side">
+          <section class="helper-card" [class.helper-needed]="item.activity.needsHelpers === true"
+            [class.helper-welcome]="item.activity.needsHelpers === false" aria-labelledby="helper-heading">
+            <h2 id="helper-heading">Adult helpers</h2>
+            @if (item.activity.needsHelpers === true) {
+              <p>We need more adult helpers for this activity.</p>
+            } @else if (item.activity.needsHelpers === false) {
+              <p>We have enough adult helpers, but more are always welcome.</p>
+            } @else {
+              <p>Helper availability is currently unavailable.</p>
+            }
+            @if (item.activity.helpersRequired != null) {
+              <p>We have requested {{ item.activity.helpersRequired }} {{ item.activity.helpersRequired === 1 ? 'adult' : 'adults' }}.</p>
+            } @else {
+              <p>The number of adults requested is currently unavailable.</p>
+            }
+            <p>Arrange to help with Leaders through <a href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">Parent Portal</a> or WhatsApp.</p>
+          </section>
           @if (item.activity.type === 'event') {
             <section class="booking-card" aria-labelledby="booking-heading">
               <h2 id="booking-heading">How to book</h2>
@@ -165,8 +182,12 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     .back-link { color:var(--workspace-accent-text); text-decoration:underline; }
     .detail-grid { display:grid; grid-template-columns:minmax(0,70fr) minmax(0,30fr); gap:16px; align-items:start; }
     .detail-main,.detail-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
-    .share-card,.kit-card,.booking-card,.files-card,.at-home-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
-    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2 { margin:0; font-size:17px; }
+    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
+    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2 { margin:0; font-size:17px; }
+    .helper-card.helper-needed { background:#fff7ed; border-color:#fdba74; }
+    .helper-card.helper-welcome { background:#f0fdf4; border-color:#86efac; }
+    .helper-card p { margin:10px 0 0; font-size:13px; line-height:1.45; }
+    .helper-card a { color:inherit; text-decoration:underline; }
     .at-home-card p { margin:10px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
     .at-home-card ul { margin:10px 0 0; padding-left:20px; }
     .at-home-card a { color:#315ca8; text-decoration:underline; }

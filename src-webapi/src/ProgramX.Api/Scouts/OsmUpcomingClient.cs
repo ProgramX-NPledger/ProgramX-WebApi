@@ -11,11 +11,11 @@ namespace ProgramX.Api.Scouts;
 /// <summary>A badge linked to an upcoming meeting or event.</summary>
 public sealed record UpcomingScoutsBadge(string Name, string ImageUrl);
 
-/// <summary>One upcoming event or meeting with local date, time, duration, helper status, linked badges and public description.</summary>
+/// <summary>One upcoming event or meeting with local date, time, duration, helper status and requested count, linked badges and public description.</summary>
 public sealed record UpcomingScoutsActivity(
     string Id, string Type, string Title, DateOnly Date, string? StartTime, string? EndTime, bool? NeedsHelpers,
     IReadOnlyList<UpcomingScoutsBadge>? Badges, int? DurationDays, bool? AtHomeEnabled = null, string? Description = null,
-    bool DescriptionUnavailable = false);
+    bool DescriptionUnavailable = false, int? HelpersRequired = null);
 
 public sealed record UpcomingSummaryItem(UpcomingScoutsActivity Activity, string Term);
 
@@ -386,7 +386,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
             int? durationDays = endDate.HasValue ? endDate.Value.DayNumber - date.DayNumber + 1 : null;
             var selectedEvent = type == "event" && selectedType == type && selectedId == id;
-            results[(type, id)] = (new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers, badges, durationDays, atHomeEnabled),
+            results[(type, id)] = (new UpcomingScoutsActivity(id, type, title, date, startTime, endTime, needsHelpers, badges, durationDays, atHomeEnabled, HelpersRequired: required),
                 term, selectedEvent ? Count(item, "yes_leaders") : null, selectedEvent ? Count(item, "yes_yls") : null);
         }
     }

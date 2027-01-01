@@ -198,12 +198,15 @@ public sealed class OsmTokenClientTests
         Assert.That(result[1].StartTime, Is.EqualTo("18:30"));
         Assert.That(result[1].EndTime, Is.EqualTo("20:00"));
         Assert.That(result[1].NeedsHelpers, Is.True);
+        Assert.That(result[1].HelpersRequired, Is.EqualTo(2));
         Assert.That(result[0].StartTime, Is.EqualTo("11:00"));
         Assert.That(result[0].NeedsHelpers, Is.False);
+        Assert.That(result[0].HelpersRequired, Is.EqualTo(2));
         Assert.That(result[0].DurationDays, Is.EqualTo(4));
         Assert.That(result[1].DurationDays, Is.Null);
         Assert.That(result[3].DurationDays, Is.EqualTo(1));
         Assert.That(result[3].NeedsHelpers, Is.Null);
+        Assert.That(result[3].HelpersRequired, Is.Null);
         Assert.That(result[2].StartTime, Is.Null);
         Assert.That(result[1].Badges, Is.EqualTo(new[]
         {

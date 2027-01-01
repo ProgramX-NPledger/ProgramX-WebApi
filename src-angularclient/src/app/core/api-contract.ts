@@ -172,6 +172,7 @@ export interface UpcomingScoutsActivity {
   startTime: string | null;
   endTime: string | null;
   needsHelpers: boolean | null;
+  helpersRequired?: number | null;
   badges: UpcomingScoutsBadge[] | null;
   durationDays: number | null;
   atHomeEnabled?: boolean | null;

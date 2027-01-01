@@ -1653,10 +1653,44 @@ describe('App', () => {
     expect((await client.getUpcomingScoutsActivity('meeting', '10')).atHomeUnavailable).toBe(true);
   });
 
+  it('shows adult helper information for each activity detail', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockImplementation(async (type, id) => ({
+      activity: {
+        id, type, title: 'Meeting', date: '2099-01-02', startTime: null, endTime: null,
+        needsHelpers: id === '10' ? true : id === '30' ? null : false,
+        helpersRequired: id === '10' ? 1 : id === '20' ? 2 : id === '40' ? 0 : null,
+        badges: null, durationDays: null
+      },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    }));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const cases = [
+      { id: '10', css: 'helper-needed', text: 'We need more adult helpers', count: 'requested 1 adult.' },
+      { id: '20', css: 'helper-welcome', text: 'more are always welcome', count: 'requested 2 adults.' },
+      { id: '30', css: '', text: 'Helper availability is currently unavailable', count: 'number of adults requested is currently unavailable' },
+      { id: '40', css: 'helper-welcome', text: 'more are always welcome', count: 'requested 0 adults.' }
+    ];
+    for (const testCase of cases) {
+      await router.navigateByUrl(`/scouts/upcoming/meeting/${testCase.id}`);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const card = (fixture.nativeElement as HTMLElement).querySelector('.detail-side .helper-card')!;
+      expect(card.textContent).toContain(testCase.text);
+      expect(card.textContent).toContain(testCase.count);
+      expect(card.textContent).toContain('WhatsApp');
+      expect(card.querySelector('a')?.getAttribute('href')).toBe('https://www.onlinescoutmanager.co.uk/login.php');
+      expect(card.classList.contains('helper-needed')).toBe(testCase.css === 'helper-needed');
+      expect(card.classList.contains('helper-welcome')).toBe(testCase.css === 'helper-welcome');
+    }
+  });
+
   it('validates upcoming activity times and helper status from the API', async () => {
     const activity = {
       id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02',
-      startTime: '18:30', endTime: null, needsHelpers: true,
+      startTime: '18:30', endTime: null, needsHelpers: true, helpersRequired: 2,
       badges: [{ name: 'Teamwork', imageUrl: 'https://oymcdn.co.uk/sites/onlinescoutmanager.co.uk/badge_images/img_1.png' }],
       durationDays: 4
     };
@@ -1669,13 +1703,17 @@ describe('App', () => {
       id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02'
     }]), { status: 200 }));
     expect(await client.listUpcomingScoutsActivities()).toEqual([{
-      ...activity, startTime: null, endTime: null, needsHelpers: null, badges: null, durationDays: null, atHomeEnabled: null,
+      ...activity, startTime: null, endTime: null, needsHelpers: null, helpersRequired: null, badges: null, durationDays: null, atHomeEnabled: null,
       description: null, descriptionUnavailable: false
     }]);
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, startTime: '25:00' }]), { status: 200 }));
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity time.');
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, needsHelpers: 'yes' }]), { status: 200 }));
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity helper status.');
+    for (const helpersRequired of [-1, 1.5, '2']) {
+      fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, helpersRequired }]), { status: 200 }));
+      await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts activity helper count.');
+    }
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, atHomeEnabled: 'yes' }]), { status: 200 }));
     await expect(client.listUpcomingScoutsActivities()).rejects.toThrow('Invalid Scouts at-home status.');
     fetchMock.mockResolvedValue(new Response(JSON.stringify([{ ...activity, description: 1 }]), { status: 200 }));
