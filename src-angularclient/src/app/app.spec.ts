@@ -8,6 +8,7 @@ import { ApiRequestError, LiveApiClient } from './core/live-api';
 import { githubStatus } from './core/github-status';
 import { pageVisits } from './core/page-visits';
 import { communicationStatus } from './core/communication-status';
+import { ScoutsDashboardComponent } from './features/scouts/scouts-dashboard.component';
 import jsQR from 'jsqr';
 
 describe('App', () => {
@@ -548,6 +549,42 @@ describe('App', () => {
     expect(root.querySelector('.scouts-rail-link')).toBeNull();
     expect(root.querySelector('.scout-scores-rail-link')).not.toBeNull();
     expect(window.sessionStorage.getItem('programx.scoutingActivated')).toBeNull();
+  });
+
+  it('shows one randomly selected Markdown tip above files on the Scouts dashboard', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'listUpcomingScoutsActivities').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutsRss').mockResolvedValue({ items: [], unavailableSources: [] });
+    const random = vi.spyOn(Math, 'random');
+    const expected = [
+      'You can use https://scouting.programx.co.uk to get here even quicker?',
+      'You can always contact your Leaders and Trustees on WhatsApp or Parent Portal',
+      'If you need any help on using this, Parents Portal or Scouting, ask a Leader!',
+      'Programme information is intended not to include personal information, but page visits are recorded and may contain personal data.'
+    ];
+    for (let index = 0; index < expected.length; index++) {
+      random.mockReturnValue((index + 0.1) / expected.length);
+      const fixture = TestBed.createComponent(ScoutsDashboardComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const column = (fixture.nativeElement as HTMLElement).querySelector('.scouts-files')!;
+      const card = column.querySelector('.did-you-know')!;
+      expect(column.firstElementChild).toBe(card);
+      const grid = (fixture.nativeElement as HTMLElement).querySelector('.scouts-grid')!;
+      expect(Array.from(grid.querySelectorAll('h2')).map(heading => heading.textContent?.trim()))
+        .not.toEqual(expect.arrayContaining(['Activities', 'Recent posts', 'Files']));
+      expect(grid.querySelector('[aria-label="Activities"]')).not.toBeNull();
+      expect(grid.querySelector('[aria-label="Recent posts"]')).not.toBeNull();
+      expect(grid.querySelector('[aria-label="Files"]')).not.toBeNull();
+      expect(card.querySelector('h2')?.textContent).toContain('Did you know');
+      expect(card.querySelector('svg[lucideLightbulb]')).not.toBeNull();
+      expect(card.querySelector('.activity-description-markdown')?.textContent?.trim()).toBe(expected[index]);
+      if (index === 0) {
+        expect(card.querySelector('a')?.getAttribute('href')).toBe('https://scouting.programx.co.uk');
+      }
+      fixture.destroy();
+    }
   });
 
   it('renders every upcoming meeting and event returned by the API', async () => {

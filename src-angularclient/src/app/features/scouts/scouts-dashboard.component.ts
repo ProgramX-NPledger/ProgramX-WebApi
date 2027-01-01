@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import {
-  LucideExternalLink
+  LucideExternalLink,
+  LucideLightbulb
 } from '@lucide/angular';
 import { api } from '../../core/api';
 import type { ActivityExtra, ActivityExtraKind, UpcomingScoutsActivity, ScoutsRssPost, ScoutsSectionFile } from '../../core/api-contract';
@@ -9,12 +10,20 @@ import { StatusIndicatorComponent } from '../../shared/status-indicator.componen
 import { ScoutsActivityCardComponent, type ActivityExtraState } from './scouts-activity-card.component';
 import { ScoutsLoadingComponent } from './scouts-loading.component';
 import { ScoutMessagesPanelComponent } from './scout-messages-panel.component';
+import { renderScoutMessage } from './scout-message-format';
 
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
 
+const didYouKnowTips = [
+  'You can use [https://scouting.programx.co.uk](https://scouting.programx.co.uk) to get here even quicker?',
+  'You can always contact your Leaders and Trustees on WhatsApp or Parent Portal',
+  'If you need any help on using this, Parents Portal or Scouting, ask a Leader!',
+  'Programme information is intended not to include personal information, but page visits are recorded and may contain personal data.'
+];
+
 @Component({
   selector: 'app-scouts-dashboard',
-  imports: [ScoutsActivityCardComponent, ScoutsLoadingComponent, ScoutMessagesPanelComponent, LucideExternalLink, StatusIndicatorComponent],
+  imports: [ScoutsActivityCardComponent, ScoutsLoadingComponent, ScoutMessagesPanelComponent, LucideExternalLink, LucideLightbulb, StatusIndicatorComponent],
   template: `
     <div class="scouts-page">
       <header class="scouts-heading">
@@ -30,8 +39,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
       <app-scout-messages-panel />
 
       <div class="scouts-grid">
-        <section aria-labelledby="activities-heading">
-          <div class="scouts-section-heading"><h2 id="activities-heading">Activities</h2></div>
+        <section aria-label="Activities">
           @if (activitiesState() === 'loading') {
             <div class="scouts-loading"><app-scouts-loading label="Loading activities" /></div>
           } @else if (activitiesState() === 'empty') {
@@ -48,8 +56,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           }
         </section>
 
-        <aside class="scouts-rss" aria-labelledby="rss-heading">
-          <div class="scouts-section-heading"><h2 id="rss-heading">Recent posts</h2></div>
+        <aside class="scouts-rss" aria-label="Recent posts">
           @if (rssState() === 'loading') {
             <div class="scouts-loading"><app-scouts-loading size="sm" label="Loading RSS posts" /></div>
           } @else if (rssState() === 'empty') {
@@ -67,8 +74,11 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
           }
         </aside>
 
-        <aside class="scouts-files" aria-labelledby="files-heading">
-          <div class="scouts-section-heading"><h2 id="files-heading">Files</h2></div>
+        <aside class="scouts-files" aria-label="Files">
+          <section class="did-you-know" aria-labelledby="did-you-know-heading">
+            <h2 id="did-you-know-heading"><svg lucideLightbulb [size]="18" aria-hidden="true"></svg> Did you know</h2>
+            <div class="activity-description-markdown" [innerHTML]="didYouKnowHtml"></div>
+          </section>
           @if (filesState() === 'loading') {
             <div class="scouts-loading"><app-scouts-loading size="sm" label="Loading files" /></div>
           } @else if (filesState() === 'empty') {
@@ -125,9 +135,11 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
     .scouts-grid { display:grid; grid-template-columns:minmax(0,70fr) 20fr 10fr; gap:16px; align-items:start; }
     .scouts-footer { margin-top:24px; padding-top:14px; border-top:1px solid #d8dee9; color:var(--workspace-muted); font-size:13px; line-height:1.5; }
     .scouts-footer p { margin:0 0 8px; }.scouts-footer a { color:inherit; text-decoration:underline; }
-    .scouts-section-heading h2 { font-size:17px; margin:0 0 10px; }
     .activity-list { display:flex; flex-direction:column; gap:10px; }
     .scouts-rss,.scouts-files { min-width:0; }.rss-post { padding:10px 0; border-bottom:1px solid #d8dee9; }.rss-source { color:#5b21b6; font-size:10px; font-weight:700; text-transform:uppercase; }.rss-source.bbc { color:#b91c1c; }.rss-source.overseas { color:#166534; }.rss-source.yt { color:#1d4ed8; }.rss-post h3 { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }.rss-post a { color:inherit; text-decoration:underline; }.rss-post time { color:var(--workspace-muted); font-size:11px; }
+    .did-you-know { margin-bottom:16px; padding:12px; border:1px solid #d8dee9; border-radius:10px; background:var(--color-base-100); color:var(--color-base-content); font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+    .did-you-know h2 { display:flex; align-items:center; gap:6px; margin:0 0 8px; font-size:15px; }
+    .did-you-know h2 svg { flex:none; color:#b77900; }
     .scouts-errors { display:flex; flex-direction:column; gap:8px; margin-top:16px; }
     .scouts-error { display:flex; align-items:center; flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; color:#b91c1c; }
     .file-row { width:100%; display:grid; grid-template-columns:25px minmax(0,1fr) 15px; align-items:center; gap:7px; text-align:left; border:1px solid #d8dee9; border-radius:8px; background:white; color:#172033; padding:8px; margin-bottom:7px; }.file-row strong,.file-row small { display:block; }.file-row strong { font-size:11px; overflow-wrap:anywhere; }.file-row small { color:#667085; font-size:9px; }
@@ -137,6 +149,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
   `]
 })
 export class ScoutsDashboardComponent implements OnInit, OnDestroy {
+  protected readonly didYouKnowHtml = renderScoutMessage(didYouKnowTips[Math.floor(Math.random() * didYouKnowTips.length)]);
   protected readonly activities = signal<UpcomingScoutsActivity[]>([]);
   protected readonly activitiesWithFiles = signal<Set<string>>(new Set());
   protected readonly activitiesAtHome = signal<Set<string>>(new Set());

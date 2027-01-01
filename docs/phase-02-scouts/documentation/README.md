@@ -17,7 +17,7 @@ flowchart LR
 
 Scouts programme and event information is maintained in OSM and read by Program.X. No routine management or administration of meetings, events, activities or files is required in Program.X. An administrator must connect OSM during setup and may need to reconnect it if authorization expires.
 
-The dashboard's **Recent posts** are an exception: they come from external feeds, not OSM.
+The dashboard's **Recent posts** are an exception: they come from external feeds, not OSM. A **Did you know** card above Files displays one randomly selected tip each time the dashboard loads.
 
 Program.X caches public programme details and file lists in SQL until the cache is cleared. Changes made directly in OSM, including removals and new activities, do not appear automatically. An administrator can select **Flush OSM cache** in Administration to clear the cache; subsequent requests reload data from OSM. Reconnecting OSM also clears it. Downloads are fetched from OSM and checked against the current file manifest.
 
