@@ -35,7 +35,6 @@ import { TermRoadmapComponent } from './term-roadmap.component';
             <app-scouts-activity-card [activity]="item.activity" [detail]="true" [hasFiles]="files().length > 0"
               [atHomeEnabled]="item.activity.atHomeEnabled === true" [description]="item.description"
               [maximumAttendees]="item.maximumAttendees" [attendanceLimitUnavailable]="item.attendanceLimitUnavailable" />
-            <app-term-roadmap [activityDate]="item.activity.date" [activityType]="item.activity.type" />
             @if (item.activity.atHomeEnabled === true) {
               <section class="at-home-card" aria-labelledby="at-home-heading">
                 <h2 id="at-home-heading">Participate at Home</h2>
@@ -79,6 +78,7 @@ import { TermRoadmapComponent } from './term-roadmap.component';
                 <p>Kit list information is unavailable. Please use Parent Portal.</p>
               </section>
             }
+            <app-term-roadmap [activityDate]="item.activity.date" [activityType]="item.activity.type" />
           </div>
           <div class="detail-side">
           <section class="helper-card" [class.helper-needed]="item.activity.needsHelpers === true"

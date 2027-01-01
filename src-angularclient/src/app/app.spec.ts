@@ -1007,6 +1007,7 @@ describe('App', () => {
     expect(detail.querySelector('.activity-copy h1')?.textContent).toBe('Meeting');
     expect(detail.querySelector('app-term-roadmap h2')?.textContent).toBe('Future term');
     expect(detail.querySelector('.detail-main > app-term-roadmap')).not.toBeNull();
+    expect(detail.querySelector('.detail-main')?.lastElementChild?.tagName).toBe('APP-TERM-ROADMAP');
     expect(detail.querySelector('.activity-copy h1 a')).toBeNull();
     expect(detail.querySelector('.activity-description')?.textContent).toContain('Bring a coat.');
     expect(detail.querySelector('.activity-description')?.textContent).toContain('Meet at 6.');
@@ -1324,6 +1325,7 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const kit = (fixture.nativeElement as HTMLElement).querySelector('.kit-card')!;
+    expect(kit.nextElementSibling?.tagName).toBe('APP-TERM-ROADMAP');
     expect(kit.querySelector('h2')?.textContent).toBe('Kit list');
     expect(kit.querySelector('.kit-name')?.textContent).toBe('Camp kit');
     expect(kit.querySelector('.kit-instructions')?.textContent).toContain('Label everything.\nWear sturdy shoes.');
