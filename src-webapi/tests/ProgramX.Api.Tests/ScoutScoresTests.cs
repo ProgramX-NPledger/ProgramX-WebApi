@@ -32,6 +32,8 @@ public sealed class ScoutScoresTests
             nameof(ScoutScoresController.Add),
             nameof(ScoutScoresController.PreviewImport),
             nameof(ScoutScoresController.CommitImport),
+            nameof(ScoutScoresController.PreviewAttendance),
+            nameof(ScoutScoresController.CommitAttendance),
             nameof(ScoutScoresController.Delete),
             nameof(ScoutScoresController.BulkDelete)
         };
@@ -47,6 +49,94 @@ public sealed class ScoutScoresTests
                 Assert.That(authorization?.Policy, Is.EqualTo(ProgramXConstants.ScoutingRole), action);
             }
         });
+    }
+
+    [Test]
+    public async Task AttendanceMarkedNoOrAbsentIsPreviewedButNeverScored()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        var date = new DateOnly(2026, 12, 21);
+        var term = new OsmScoreTerm("1", "Term", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+        var absent = new OsmScoreMember("1", "Absent Member", "1", "Foxes");
+        var present = new OsmScoreMember("2", "Present Member", "1", "Foxes");
+        var no = new OsmScoreMember("3", "No Member", "1", "Foxes");
+        var unmarked = new OsmScoreMember("4", "Unmarked Member", "1", "Foxes");
+        var osm = Substitute.For<IOsmScoreDirectoryClient>();
+        osm.GetTermsAsync(Arg.Any<CancellationToken>()).Returns(new[] { term });
+        osm.GetAttendanceAsync(term, date, Arg.Any<CancellationToken>()).Returns(
+            new[] { new OsmScoreAttendance(absent, "Absent"), new OsmScoreAttendance(present, "Yes"),
+                new OsmScoreAttendance(no, "No"), new OsmScoreAttendance(unmarked, null) });
+        var service = new ScoutScoresService(new ScoutScoreRepository(db), osm, TimeProvider.System);
+
+        var preview = await service.PreviewAttendanceAsync(date, CancellationToken.None);
+        Assert.That(preview.Rows.Single(row => row.MemberId == "1").Present, Is.Null);
+        Assert.That(preview.Rows.Single(row => row.MemberId == "3").Present, Is.Null);
+        Assert.That(preview.Rows.Single(row => row.MemberId == "3").Mark, Is.EqualTo("No"));
+        osm.GetAttendanceAsync(term, date, Arg.Any<CancellationToken>()).Returns(
+            new[] { new OsmScoreAttendance(absent, "Absent"), new OsmScoreAttendance(present, "Yes"),
+                new OsmScoreAttendance(no, "Absent"), new OsmScoreAttendance(unmarked, null) });
+        await Assert.ThrowsAsync<ScoutScoreValidationException>(() =>
+            service.CommitAttendanceAsync(new CommitScoutAttendanceRequest(date, preview.Revision), Guid.NewGuid(), CancellationToken.None));
+        osm.GetAttendanceAsync(term, date, Arg.Any<CancellationToken>()).Returns(
+            new[] { new OsmScoreAttendance(absent, "Absent"), new OsmScoreAttendance(present, "Yes"),
+                new OsmScoreAttendance(no, "No"), new OsmScoreAttendance(unmarked, null) });
+        var result = await service.CommitAttendanceAsync(new CommitScoutAttendanceRequest(date, preview.Revision), Guid.NewGuid(), CancellationToken.None);
+        Assert.That(result, Is.EqualTo(new ScoutScoreImportResultDto(2, 2)));
+        Assert.That((await db.ScoutScores.OrderBy(score => score.MemberId).ToArrayAsync()).Select(score => (score.MemberId, score.ScoreValue)),
+            Is.EqualTo(new[] { ("2", 1), ("4", -1) }));
+    }
+
+    [Test]
+    public async Task AttendanceRequiresPreviewAndSkipsExistingScores()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        var date = new DateOnly(2026, 12, 21);
+        var term = new OsmScoreTerm("1", "Term", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+        var first = new OsmScoreMember("1", "One", "1", "Foxes");
+        var second = new OsmScoreMember("2", "Two", "1", "Foxes");
+        var osm = Substitute.For<IOsmScoreDirectoryClient>();
+        osm.GetTermsAsync(Arg.Any<CancellationToken>()).Returns(new[] { term });
+        osm.GetAttendanceAsync(term, date, Arg.Any<CancellationToken>()).Returns(
+            new[] { new OsmScoreAttendance(first, "Yes"), new OsmScoreAttendance(second, null) });
+        var service = new ScoutScoresService(new ScoutScoreRepository(db), osm,
+            new FixedClock(new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero)));
+        var user = Guid.NewGuid();
+
+        var preview = await service.PreviewAttendanceAsync(date, CancellationToken.None);
+        Assert.That(await db.ScoutScores.CountAsync(), Is.Zero);
+        osm.GetAttendanceAsync(term, date.AddDays(1), Arg.Any<CancellationToken>()).Returns(
+            new[] { new OsmScoreAttendance(first, "Yes"), new OsmScoreAttendance(second, null) });
+        await Assert.ThrowsAsync<ScoutScoreValidationException>(() =>
+            service.CommitAttendanceAsync(new CommitScoutAttendanceRequest(date.AddDays(1), preview.Revision), user, CancellationToken.None));
+        osm.GetAttendanceAsync(term, date, Arg.Any<CancellationToken>()).Returns(
+            new[] { new OsmScoreAttendance(first, null), new OsmScoreAttendance(second, null) });
+        await Assert.ThrowsAsync<ScoutScoreValidationException>(() =>
+            service.CommitAttendanceAsync(new CommitScoutAttendanceRequest(date, preview.Revision), user, CancellationToken.None));
+        osm.GetAttendanceAsync(term, date, Arg.Any<CancellationToken>()).Returns(
+            new[] { new OsmScoreAttendance(first, "Yes"), new OsmScoreAttendance(second, null) });
+        Assert.That(await db.ScoutScores.CountAsync(), Is.Zero);
+        var result = await service.CommitAttendanceAsync(new CommitScoutAttendanceRequest(date, preview.Revision), user, CancellationToken.None);
+        Assert.That(result.CreatedCount, Is.EqualTo(2));
+        Assert.That((await db.ScoutScores.OrderBy(s => s.MemberId).ToArrayAsync()).Select(s => (s.MemberId, s.ScoreValue)),
+            Is.EqualTo(new[] { ("1", 1), ("2", -1) }));
+        await Assert.ThrowsAsync<ScoutScoreValidationException>(() =>
+            service.CommitAttendanceAsync(new CommitScoutAttendanceRequest(date, preview.Revision), user, CancellationToken.None));
+        var repeated = await service.PreviewAttendanceAsync(date, CancellationToken.None);
+        Assert.That(repeated.Rows.All(row => row.AlreadyScored), Is.True);
+        var skipped = await service.CommitAttendanceAsync(new CommitScoutAttendanceRequest(date, repeated.Revision), user, CancellationToken.None);
+        Assert.That(skipped, Is.EqualTo(new ScoutScoreImportResultDto(0, 2)));
+        Assert.That(await db.ScoutScores.CountAsync(), Is.EqualTo(2));
+
+        var futureDate = new DateOnly(2026, 12, 29);
+        osm.GetAttendanceAsync(term, futureDate, Arg.Any<CancellationToken>()).Returns(
+            new[] { new OsmScoreAttendance(first, "Yes") });
+        var futurePreview = await service.PreviewAttendanceAsync(futureDate, CancellationToken.None);
+        var futureResult = await service.CommitAttendanceAsync(
+            new CommitScoutAttendanceRequest(futureDate, futurePreview.Revision), user, CancellationToken.None);
+        Assert.That(futureResult.CreatedCount, Is.EqualTo(1));
+        Assert.That(await db.ScoutScores.CountAsync(score => score.ScoreDate == futureDate), Is.EqualTo(1));
     }
 
     [Test]
@@ -116,6 +206,23 @@ public sealed class ScoutScoresTests
 
         Assert.That(result.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
         Assert.That(error.Error.Message, Does.Contain("section:member:read"));
+    }
+
+    [Test]
+    public async Task AttendanceAccessDeniedResponseIdentifiesAttendancePermission()
+    {
+        var scores = Substitute.For<IScoutScoresService>();
+        scores.PreviewAttendanceAsync(Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+            .Returns<Task<ScoutAttendancePreviewDto>>(_ => throw new OsmTokenException(StatusCodes.Status403Forbidden));
+        var controller = new ScoutScoresController(scores, NullLogger<ScoutScoresController>.Instance, Substitute.For<IAuthorizationService>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var result = (ObjectResult)await controller.PreviewAttendance(new DateOnly(2026, 12, 21), CancellationToken.None);
+        var error = (ErrorEnvelope)result.Value!;
+        Assert.That(result.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+        Assert.That(error.Error.Message, Does.Contain("section:attendance:read"));
     }
 
     [Test]

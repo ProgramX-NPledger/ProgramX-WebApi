@@ -8,6 +8,7 @@ import type {
   DashboardActivityExtra,
   HealthResponse,
   HomeResponse,
+  OsmStatus,
   ServiceAudience,
   ServiceEntry,
   SignInRequest,
@@ -24,6 +25,7 @@ import type {
   ScoutScoreChartSeries,
   ScoutScoreDashboard,
   ScoutScoreImportPreview,
+  ScoutAttendancePreview,
   ScoutScoreManagementItem,
   ScoutScoreManagementPage,
   ScoutScoreMember,
@@ -650,6 +652,25 @@ export class LiveApiClient implements ApiClient {
     await this.request('/admin/osm/cache', { method: 'DELETE' });
   }
 
+  async getOsmStatus(): Promise<OsmStatus> {
+    const result = asRecord(await this.request('/admin/osm/cache/status'), 'OSM status');
+    const health = result['health'];
+    const latestCachedAt = result['latestCachedAt'];
+    const parseScopes = (value: unknown): string[] | null => {
+      if (value === null) return null;
+      if (!Array.isArray(value) || value.length === 0 ||
+          value.some(scope => typeof scope !== 'string' || !/^[\x21\x23-\x5b\x5d-\x7e]+$/.test(scope))) {
+        throw new Error('Invalid OSM status.');
+      }
+      return value;
+    };
+    if ((health !== 'healthy' && health !== 'unhealthy') ||
+        (latestCachedAt !== null && (typeof latestCachedAt !== 'string' || !Number.isFinite(Date.parse(latestCachedAt))))) {
+      throw new Error('Invalid OSM status.');
+    }
+    return { health, latestCachedAt, requestedScopes: parseScopes(result['requestedScopes']), grantedScopes: parseScopes(result['grantedScopes']) };
+  }
+
   async listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]> {
     const correlationId = crypto.randomUUID();
     try {
@@ -1059,6 +1080,43 @@ export class LiveApiClient implements ApiClient {
     return {
       createdCount: asNumber(result['createdCount'], 'import created count'),
       skippedCount: asNumber(result['skippedCount'], 'import skipped count')
+    };
+  }
+
+  async previewScoutAttendance(date: string): Promise<ScoutAttendancePreview> {
+    const result = asRecord(await this.request(`/scouts/scores/attendance/preview?date=${encodeURIComponent(date)}`), 'attendance preview');
+    return {
+      date: asString(result['date'], 'attendance date'),
+      revision: asString(result['revision'], 'attendance revision'),
+      rows: asArray(result['rows'], 'attendance rows').map(item => {
+        const row = asRecord(item, 'attendance row');
+        const mark = row['mark'];
+        if (mark !== null && mark !== 'Yes' && mark !== 'No' && mark !== 'Absent') {
+          throw new Error('Invalid attendance mark response.');
+        }
+        const present = row['present'] === null ? null : asBoolean(row['present'], 'attendance status');
+        if (present !== (mark === 'Yes' ? true : mark === null ? false : null)) {
+          throw new Error('Invalid attendance status response.');
+        }
+        return {
+          memberId: asString(row['memberId'], 'attendance Member id'),
+          name: asString(row['name'], 'attendance Member name'),
+          patrolName: asString(row['patrolName'], 'attendance Patrol name'),
+          present,
+          mark,
+          alreadyScored: asBoolean(row['alreadyScored'], 'attendance existing score')
+        };
+      })
+    };
+  }
+
+  async commitScoutAttendance(date: string, revision: string): Promise<{ createdCount: number; skippedCount: number }> {
+    const result = asRecord(await this.request('/scouts/scores/attendance', {
+      method: 'POST', body: JSON.stringify({ date, revision })
+    }), 'attendance result');
+    return {
+      createdCount: asNumber(result['createdCount'], 'attendance created count'),
+      skippedCount: asNumber(result['skippedCount'], 'attendance skipped count')
     };
   }
 

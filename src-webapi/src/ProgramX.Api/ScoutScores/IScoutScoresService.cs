@@ -16,5 +16,7 @@ public interface IScoutScoresService
     Task<ScoutScoreManagementItemDto> AddAsync(CreateScoutScoreRequest request, Guid enteredByUserId, CancellationToken cancellationToken);
     Task<ScoutScoreImportPreviewDto> PreviewImportAsync(string csv, CancellationToken cancellationToken);
     Task<ScoutScoreImportResultDto> CommitImportAsync(CommitScoutScoreImportRequest request, Guid enteredByUserId, CancellationToken cancellationToken);
+    Task<ScoutAttendancePreviewDto> PreviewAttendanceAsync(DateOnly date, CancellationToken cancellationToken);
+    Task<ScoutScoreImportResultDto> CommitAttendanceAsync(CommitScoutAttendanceRequest request, Guid enteredByUserId, CancellationToken cancellationToken);
     Task<bool> SoftDeleteAsync(IReadOnlyCollection<Guid> ids, Guid deletedByUserId, CancellationToken cancellationToken);
 }

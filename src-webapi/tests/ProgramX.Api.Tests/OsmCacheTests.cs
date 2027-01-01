@@ -20,6 +20,52 @@ namespace ProgramX.Api.Tests;
 public sealed class OsmCacheTests
 {
     [Test]
+    public async Task AdminStatusChecksLiveOsmAndShowsLatestCacheTimeEvenWhenOsmFails()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var clock = new TestClock();
+        var cache = new OsmCache(db, clock, NullLogger<OsmCache>.Instance);
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Osm:SectionId"] = "123" }).Build();
+        var handler = new UpcomingHandler();
+        var live = new OsmUpcomingClient(new HttpClient(handler), tokens, config, NullLogger<OsmUpcomingClient>.Instance);
+        var endpoint = new OsmTokenEndpoint(new HttpClient(handler), config, NullLogger<OsmTokenEndpoint>.Instance);
+        var store = Substitute.For<IOsmTokenStore>();
+        OsmTokens? stored = new("token", "refresh", clock.Now, "section:event:read");
+        store.ExecuteAsync(Arg.Any<Func<OsmTokens?, Task<(OsmTokens? Updated, string? Result)>>>(), Arg.Any<CancellationToken>())
+            .Returns(async call => (await call.Arg<Func<OsmTokens?, Task<(OsmTokens? Updated, string? Result)>>>()(stored)).Result);
+        var controller = new AdminOsmCacheController(cache)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var empty = (AdminOsmStatusResponse)((OkObjectResult)(await controller.Status(live, endpoint, store, NullLogger<AdminOsmCacheController>.Instance, CancellationToken.None)).Result!).Value!;
+        Assert.That(empty.Health, Is.EqualTo("healthy"));
+        Assert.That(empty.LatestCachedAt, Is.Null);
+        Assert.That(empty.GrantedScopes, Is.EqualTo(new[] { "section:event:read" }));
+        Assert.That(empty.RequestedScopes, Does.Contain("section:member:read"));
+        Assert.That(handler.Count, Is.EqualTo(1));
+        Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+
+        await cache.GetOrLoadAsync("one", _ => Task.FromResult("one"), _ => true, CancellationToken.None);
+        clock.Now = clock.Now.AddHours(1);
+        await cache.GetOrLoadAsync("two", _ => Task.FromResult("two"), _ => true, CancellationToken.None);
+        handler.FailTerms = true;
+        stored = new OsmTokens("token", "refresh", clock.Now);
+        var failed = (AdminOsmStatusResponse)((OkObjectResult)(await controller.Status(live, endpoint, store, NullLogger<AdminOsmCacheController>.Instance, CancellationToken.None)).Result!).Value!;
+        Assert.That(failed.Health, Is.EqualTo("unhealthy"));
+        Assert.That(failed.LatestCachedAt, Is.EqualTo(clock.Now));
+        Assert.That(failed.GrantedScopes, Is.Null);
+        Assert.That(handler.Count, Is.EqualTo(2));
+
+        await cache.FlushAsync(CancellationToken.None);
+        Assert.That(await cache.GetLatestStoredAtAsync(CancellationToken.None), Is.Null);
+    }
+
+    [Test]
     public async Task DetailCacheDoesNotReuseEntriesWithoutHelperCounts()
     {
         var options = new DbContextOptionsBuilder<ProgramXDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
@@ -495,11 +541,14 @@ public sealed class OsmCacheTests
     private sealed class UpcomingHandler : HttpMessageHandler
     {
         public int Count { get; private set; }
+        public bool FailTerms { get; set; }
         public bool FailDescription { get; set; }
         public bool MissingStartTime { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Count++;
+            if (FailTerms && request.RequestUri!.AbsolutePath == "/api.php")
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
             if (FailDescription && request.RequestUri!.AbsolutePath == "/ext/programme/" &&
                 request.RequestUri.Query.Contains("action=getProgramme&", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));

@@ -173,6 +173,14 @@ public sealed class OsmCache(ProgramXDbContext db, TimeProvider clock, ILogger<O
         readScopeGeneration = null;
     }
 
+    public async Task<DateTimeOffset?> GetLatestStoredAtAsync(CancellationToken cancellationToken)
+    {
+        var generation = await CurrentGenerationAsync(cancellationToken);
+        return await db.OsmCacheEntries.AsNoTracking()
+            .Where(item => item.Generation == generation)
+            .MaxAsync(item => (DateTimeOffset?)item.StoredAt, cancellationToken);
+    }
+
     private async Task<Guid> CurrentGenerationAsync(CancellationToken cancellationToken)
     {
         var generation = await db.OsmCacheGenerations.AsNoTracking().Select(item => (Guid?)item.Token)

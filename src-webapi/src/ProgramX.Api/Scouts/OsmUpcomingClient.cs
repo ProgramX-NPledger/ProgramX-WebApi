@@ -64,6 +64,27 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
     private static readonly SemaphoreSlim Limit = new(3, 3);
     private static readonly Uri BaseUri = new("https://www.onlinescoutmanager.co.uk/");
 
+    public async Task CheckHealthAsync(CancellationToken cancellationToken)
+    {
+        var section = configuration["Osm:SectionId"];
+        if (string.IsNullOrWhiteSpace(section) || !section.All(char.IsAsciiDigit))
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+        if (!await Limit.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken))
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
+        try
+        {
+            var token = await tokens.GetAccessTokenAsync(cancellationToken);
+            using var terms = await GetAsync("api.php", new() { ["action"] = "getTerms" }, token, "health_terms", cancellationToken);
+            if (terms.RootElement.ValueKind != JsonValueKind.Object ||
+                !terms.RootElement.TryGetProperty(section, out var termList) || termList.ValueKind != JsonValueKind.Array)
+                throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        }
+        finally
+        {
+            Limit.Release();
+        }
+    }
+
     public async Task<IReadOnlyList<UpcomingScoutsActivity>> GetDashboardAsync(CancellationToken cancellationToken) =>
         (await GetDashboardSummaryAsync(cancellationToken)).Select(item => item.Activity).ToArray();
 

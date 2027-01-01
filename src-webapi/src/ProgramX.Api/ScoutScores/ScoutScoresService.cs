@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using ProgramX.Contract;
 using ProgramX.Domain;
 using ProgramX.Model;
@@ -332,6 +334,46 @@ public sealed class ScoutScoresService(
         await scores.AddRangeAsync(entities, cancellationToken);
         return new ScoutScoreImportResultDto(entities.Length, skippedCount);
     }
+
+    public async Task<ScoutAttendancePreviewDto> PreviewAttendanceAsync(DateOnly date, CancellationToken cancellationToken)
+    {
+        var (term, attendance) = await LoadAttendanceAsync(date, cancellationToken);
+        var existing = await scores.GetAttendanceMemberIdsAsync(date, cancellationToken);
+        var rows = attendance.Select(item => new ScoutAttendanceRowDto(item.Member.Id, item.Member.Name,
+            item.Member.PatrolName, item.Present, item.Mark, existing.Contains(item.Member.Id))).ToArray();
+        return new ScoutAttendancePreviewDto(date, AttendanceRevision(date, term, attendance, rows), rows);
+    }
+
+    public async Task<ScoutScoreImportResultDto> CommitAttendanceAsync(
+        CommitScoutAttendanceRequest request, Guid enteredByUserId, CancellationToken cancellationToken)
+    {
+        var (term, attendance) = await LoadAttendanceAsync(request.Date, cancellationToken);
+        var existing = await scores.GetAttendanceMemberIdsAsync(request.Date, cancellationToken);
+        var rows = attendance.Select(item => new ScoutAttendanceRowDto(item.Member.Id, item.Member.Name,
+            item.Member.PatrolName, item.Present, item.Mark, existing.Contains(item.Member.Id))).ToArray();
+        if (request.Revision != AttendanceRevision(request.Date, term, attendance, rows))
+            throw new ScoutScoreValidationException("Attendance or existing scores changed. Preview the update again.");
+        var entries = attendance.Where(item => item.Present.HasValue && !existing.Contains(item.Member.Id))
+            .Select(item => CreateEntry(item.Member, request.Date,
+                ScoutScoreRules.FindReason(item.Present == true ? "attended-session" : "did-not-attend")!,
+                null, true, term, enteredByUserId)).ToArray();
+        var created = await scores.AddMissingAttendanceAsync(entries, cancellationToken);
+        return new ScoutScoreImportResultDto(created, attendance.Count - created);
+    }
+
+    private async Task<(OsmScoreTerm Term, IReadOnlyList<OsmScoreAttendance> Attendance)> LoadAttendanceAsync(
+        DateOnly date, CancellationToken cancellationToken)
+    {
+        if (date == default)
+            throw new ScoutScoreValidationException("Choose a valid attendance date.");
+        var term = ResolveTerm(await osm.GetTermsAsync(cancellationToken), date)
+            ?? throw new ScoutScoreValidationException("The selected date must belong to exactly one OSM term.");
+        return (term, await osm.GetAttendanceAsync(term, date, cancellationToken));
+    }
+
+    private static string AttendanceRevision(DateOnly date, OsmScoreTerm term, IReadOnlyList<OsmScoreAttendance> attendance,
+        IReadOnlyList<ScoutAttendanceRowDto> rows) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { date, term, attendance, rows })));
 
     public async Task<bool> SoftDeleteAsync(
         IReadOnlyCollection<Guid> ids, Guid deletedByUserId, CancellationToken cancellationToken)

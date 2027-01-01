@@ -36,6 +36,8 @@ The reason determines whether the score is +1 or −1. The score is credited to 
 
 ### Import scores from CSV
 
+Select **Upload Scores** in score management.
+
 The file must be no larger than 2 MB and have exactly these column headings: `Date`, `Member`, `Reason`, `Notes`.
 
 - Enter dates as `dd/MM/yyyy`.
@@ -48,6 +50,10 @@ Select **Choose CSV file** to see a preview. Nothing is saved at this stage.
 - Other errors, such as an invalid date or a name shared by two Members, must be corrected in the file before you upload it again.
 
 Select **Commit all rows** to import up to 1,000 rows. Imported scores are always displayed publicly.
+
+### Update attendance
+
+Select **Update Attendance**, choose a session date, and select **Preview attendance**. Review the proposed scores before selecting **Confirm scores**. Present Members receive +1; Members without a mark receive −1; Members marked No or Absent receive no score. Existing attendance scores for that date are skipped. The register must include a meeting on the selected date, and the preview must be repeated if attendance or existing scores change before confirmation. Scores created this way are displayed publicly.
 
 ### Delete scores
 

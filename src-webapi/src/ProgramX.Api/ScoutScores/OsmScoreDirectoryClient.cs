@@ -81,6 +81,60 @@ public sealed class OsmScoreDirectoryClient(
         }
     }
 
+    public async Task<IReadOnlyList<OsmScoreAttendance>> GetAttendanceAsync(
+        OsmScoreTerm term, DateOnly date, CancellationToken cancellationToken)
+    {
+        var dateText = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        using var document = await GetDocumentAsync(
+            "ext/members/attendance/",
+            new Dictionary<string, string?>
+            {
+                ["action"] = "get", ["sectionid"] = GetSectionId(), ["termid"] = term.Id,
+                ["section"] = "scouts", ["nototal"] = "true"
+            }, "score_attendance", cancellationToken);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("meetings", out var meetings) || meetings.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array ||
+            items.GetArrayLength() > 10000)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway, failureReason: "attendance_register_unavailable");
+        if (!meetings.TryGetProperty(dateText, out _))
+            throw new ScoutScoreValidationException("No OSM meeting was found for that date.");
+
+        var result = new List<OsmScoreAttendance>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw InvalidMemberResponse("invalid_attendance_member");
+            var patrolId = MemberField(item, "patrolid");
+            if (!long.TryParse(patrolId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var patrol))
+                throw InvalidMemberResponse("invalid_attendance_patrol");
+            if (patrol <= 0)
+                continue;
+            var startText = MemberField(item, "startdate");
+            var endText = MemberField(item, "enddate");
+            if (startText is null ||
+                !DateOnly.TryParseExact(startText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ||
+                (endText is not null && !DateOnly.TryParseExact(endText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)))
+                throw InvalidMemberResponse("invalid_attendance_dates");
+            if (date < start || (endText is not null && date > DateOnly.ParseExact(endText, "yyyy-MM-dd", CultureInfo.InvariantCulture)))
+                continue;
+            var id = MemberField(item, "scoutid");
+            var name = MemberField(item, "full_name") ?? string.Join(' ', new[] { MemberField(item, "firstname"), MemberField(item, "lastname") }
+                .Where(part => !string.IsNullOrWhiteSpace(part)));
+            var patrolName = MemberField(item, "patrol");
+            if (id is null || !IsIdentifier(id) || !ids.Add(id) || string.IsNullOrWhiteSpace(name) || name.Length > 256 ||
+                string.IsNullOrWhiteSpace(patrolName) || patrolName.Length > 128)
+                throw InvalidMemberResponse("invalid_attendance_member");
+            var mark = MemberField(item, dateText);
+            if (mark is not (null or "Yes" or "No" or "Absent"))
+                throw InvalidMemberResponse("invalid_attendance_mark");
+            result.Add(new OsmScoreAttendance(new OsmScoreMember(id, name, patrolId!, ScoutScorePatrolName.Normalize(patrolName)), mark));
+        }
+        return result.OrderBy(row => row.Member.Id, StringComparer.Ordinal).ToArray();
+    }
+
     private static IReadOnlyList<OsmScoreMember> ParseMembers(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object)

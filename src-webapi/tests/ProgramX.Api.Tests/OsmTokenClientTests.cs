@@ -34,7 +34,7 @@ public sealed class OsmTokenClientTests
         var endpoint = new OsmTokenEndpoint(new HttpClient(new StubHandler((_, _) => throw new AssertionException("Unexpected HTTP request"))),
             config, new RecordingLogger<OsmTokenEndpoint>());
         Assert.That(endpoint.TryGetAuthorizationScopes(out var scopes), Is.True);
-        Assert.That(scopes, Is.EqualTo("section:event:read section:programme:read section:member:read section:badge:read"));
+        Assert.That(scopes, Is.EqualTo("section:event:read section:programme:read section:member:read section:badge:read section:attendance:read"));
 
         config["Osm:Scopes"] = "section:event:read section:administration:read";
         Assert.That(endpoint.TryGetAuthorizationScopes(out scopes), Is.True);
@@ -58,11 +58,12 @@ public sealed class OsmTokenClientTests
     [Test]
     public async Task ExchangesAuthorizationCodeUsingFormWithoutLoggingSecrets()
     {
-        var handler = new StubHandler((_, _) => Json("""{"access_token":"synthetic-token","refresh_token":"synthetic-refresh","token_type":"Bearer","expires_in":3600}"""));
+        var handler = new StubHandler((_, _) => Json("""{"access_token":"synthetic-token","refresh_token":"synthetic-refresh","token_type":"Bearer","expires_in":3600,"scope":"section:event:read section:member:read"}"""));
         var logger = new RecordingLogger<OsmTokenEndpoint>();
         var endpoint = Endpoint(handler, logger);
         var token = await endpoint.ExchangeAsync("authorization_code", "synthetic-code", CancellationToken.None);
         Assert.That(token.AccessToken, Is.EqualTo("synthetic-token"));
+        Assert.That(token.GrantedScopes, Is.EqualTo("section:event:read section:member:read"));
         Assert.That(handler.Body, Does.Contain("grant_type=authorization_code").And.Contain("client_id=client%3Aid")
             .And.Contain("client_secret=secret%2Bvalue").And.Contain("code=synthetic-code")
             .And.Contain("redirect_uri=https%3A%2F%2Fexample.test%2Fapi%2Fadmin%2Fosm%2Fcallback"));
@@ -74,11 +75,26 @@ public sealed class OsmTokenClientTests
     public async Task RefreshesExpiredTokenAndPreservesUnrotatedRefreshToken()
     {
         var handler = new StubHandler((_, _) => Json("""{"access_token":"new-token","token_type":"bearer","expires_in":3600}"""));
-        var store = new MemoryStore { Tokens = new OsmTokens("old-token", "old-refresh", DateTimeOffset.UtcNow.AddSeconds(-1)) };
+        var store = new MemoryStore { Tokens = new OsmTokens("old-token", "old-refresh", DateTimeOffset.UtcNow.AddSeconds(-1), "section:event:read") };
         var client = new OsmTokenClient(store, Endpoint(handler));
         Assert.That(await client.GetAccessTokenAsync(CancellationToken.None), Is.EqualTo("new-token"));
         Assert.That(store.Tokens!.RefreshToken, Is.EqualTo("old-refresh"));
+        Assert.That(store.Tokens.GrantedScopes, Is.EqualTo("section:event:read"));
         Assert.That(handler.Body, Does.Contain("grant_type=refresh_token").And.Contain("refresh_token=old-refresh"));
+    }
+
+    [Test]
+    public async Task RefreshUsesScopesReportedByOsmAndLegacyTokensRemainReadable()
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize<OsmTokens>(
+            """{"AccessToken":"old","RefreshToken":"refresh","ExpiresAt":"2020-01-01T00:00:00+00:00"}""")!;
+        Assert.That(old.GrantedScopes, Is.Null);
+        var store = new MemoryStore { Tokens = old };
+        var handler = new StubHandler((_, _) => Json("""{"access_token":"new","token_type":"Bearer","expires_in":3600,"scope":"section:member:read"}"""));
+        var client = new OsmTokenClient(store, Endpoint(handler));
+
+        await client.GetAccessTokenAsync(CancellationToken.None);
+        Assert.That(store.Tokens!.GrantedScopes, Is.EqualTo("section:member:read"));
     }
 
     [Test]
@@ -94,6 +110,7 @@ public sealed class OsmTokenClientTests
     [TestCase(HttpStatusCode.Unauthorized, "{}", 502)]
     [TestCase(HttpStatusCode.OK, "not json", 502)]
     [TestCase(HttpStatusCode.OK, """{"access_token":"token","token_type":"unexpected","expires_in":3600}""", 502)]
+    [TestCase(HttpStatusCode.OK, """{"access_token":"token","token_type":"Bearer","expires_in":3600,"scope":"bad scope\nvalue"}""", 502)]
     [TestCase(HttpStatusCode.TooManyRequests, "{}", 429)]
     public async Task TokenErrorsFailClosed(HttpStatusCode status, string body, int expected)
     {

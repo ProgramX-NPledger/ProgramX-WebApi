@@ -16,6 +16,7 @@ describe('App', () => {
     vi.spyOn(pageVisits, 'record').mockResolvedValue();
     window.localStorage.removeItem('programx.accessToken');
     vi.spyOn(api, 'getHealth').mockResolvedValue({ status: 'healthy', services: { database: 'healthy' } });
+    vi.spyOn(api, 'getOsmStatus').mockResolvedValue({ health: 'healthy', latestCachedAt: null, requestedScopes: null, grantedScopes: null });
     vi.spyOn(githubStatus, 'getWorkflow').mockResolvedValue({
       runId: '123', commit: 'b'.repeat(40), status: 'success', frontendBuild: 'success', apiBuild: 'success'
     });
@@ -467,6 +468,46 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Cache unavailable');
+  });
+
+  it('shows OSM health and cache time, and refreshes the status after a cache flush', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'admin', email: 'admin@example.test', role: 'admin', hasScoutsRole: true
+    });
+    vi.spyOn(api, 'listAccounts').mockResolvedValue([]);
+    vi.spyOn(api, 'listServices').mockResolvedValue([]);
+    vi.mocked(api.getOsmStatus)
+      .mockResolvedValueOnce({ health: 'unhealthy', latestCachedAt: '2027-01-01T10:00:00Z',
+        requestedScopes: ['section:event:read', 'section:member:read'], grantedScopes: ['section:event:read'] })
+      .mockResolvedValueOnce({ health: 'healthy', latestCachedAt: null, requestedScopes: ['section:member:read'], grantedScopes: null })
+      .mockRejectedValueOnce(new Error('Status request failed'));
+    vi.spyOn(api, 'flushOsmCache').mockResolvedValue();
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/administration');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const card = (fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="osm-heading"]')!;
+    expect(card.textContent).toContain('Unhealthy');
+    expect(card.querySelector('app-status-indicator .px-status--error')).not.toBeNull();
+    expect(card.querySelector('time')?.getAttribute('datetime')).toBe('2027-01-01T10:00:00Z');
+    expect(card.textContent).toContain('Granted scopes:');
+    expect(card.textContent).toContain('section:event:read');
+    expect(card.textContent).toContain('section:member:read');
+    Array.from(card.querySelectorAll('button')).find(button => button.textContent?.includes('Flush OSM cache'))!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(card.textContent).toContain('Healthy');
+    expect(card.querySelector('app-status-indicator .px-status--success')).not.toBeNull();
+    expect(card.textContent).toContain('No items cached.');
+    expect(card.textContent).toContain('Unavailable for the current authorization.');
+    Array.from(card.querySelectorAll('button')).find(button => button.textContent?.includes('Check status'))!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(card.querySelector('[role="alert"]')?.textContent).toContain('Status request failed');
+    expect(card.querySelector('app-status-indicator .px-status--unknown')).not.toBeNull();
+    expect(card.textContent).toContain('Most recently cached item:');
   });
 
   it('lets an administrator grant and remove the Scouting role', async () => {
@@ -1561,6 +1602,47 @@ describe('App', () => {
     expect(await client.startOsmAuthorization()).toBe(`${window.location.origin}/api/admin/osm/launch?state=test`);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ url: 'https://example.test/api/admin/osm/launch?state=test' }), { status: 200 }));
     await expect(client.startOsmAuthorization()).rejects.toThrow('Invalid OSM authorization URL.');
+  });
+
+  it('validates OSM status responses', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ health: 'healthy', latestCachedAt: '2027-01-01T10:00:00Z',
+        requestedScopes: ['section:event:read'], grantedScopes: null }), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect(await client.getOsmStatus()).toEqual({ health: 'healthy', latestCachedAt: '2027-01-01T10:00:00Z',
+      requestedScopes: ['section:event:read'], grantedScopes: null });
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/admin/osm/cache/status');
+    for (const response of [
+      { health: 'unknown', latestCachedAt: null, requestedScopes: null, grantedScopes: null },
+      { health: 'healthy', latestCachedAt: 'not a date', requestedScopes: null, grantedScopes: null },
+      { health: 'healthy' },
+      { health: 'healthy', latestCachedAt: null, requestedScopes: ['bad scope'], grantedScopes: null }
+    ]) {
+      fetchMock.mockResolvedValue(new Response(JSON.stringify(response), { status: 200 }));
+      await expect(client.getOsmStatus()).rejects.toThrow('Invalid OSM status.');
+    }
+  });
+
+  it('validates No and Absent attendance marks and their score status', async () => {
+    const row = { memberId: '1', name: 'Scout', patrolName: 'Foxes', present: null, mark: 'No', alreadyScored: false };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ date: '2027-01-08', revision: 'revision', rows: [row] }), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect((await client.previewScoutAttendance('2027-01-08')).rows[0].present).toBeNull();
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      date: '2027-01-08', revision: 'revision', rows: [{ ...row, mark: 'Absent' }]
+    }), { status: 200 }));
+    expect((await client.previewScoutAttendance('2027-01-08')).rows[0].mark).toBe('Absent');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      date: '2027-01-08', revision: 'revision', rows: [{ ...row, present: false }]
+    }), { status: 200 }));
+    await expect(client.previewScoutAttendance('2027-01-08')).rejects.toThrow();
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      date: '2027-01-08', revision: 'revision', rows: [{ ...row, present: undefined }]
+    }), { status: 200 }));
+    await expect(client.previewScoutAttendance('2027-01-08')).rejects.toThrow();
   });
 
   it('validates section file metadata and reports download errors', async () => {

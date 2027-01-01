@@ -129,5 +129,14 @@ public sealed record ScoutScoreImportPreviewDto(IReadOnlyList<ScoutScoreImportPr
 /// <summary>Numbers of score entries created and rows skipped because their Members were not found.</summary>
 public sealed record ScoutScoreImportResultDto(int CreatedCount, int SkippedCount);
 
+/// <summary>One proposed attendance score for a Member.</summary>
+public sealed record ScoutAttendanceRowDto(string MemberId, string Name, string PatrolName, bool? Present, string? Mark, bool AlreadyScored);
+
+/// <summary>A proposed attendance update that must be confirmed before saving.</summary>
+public sealed record ScoutAttendancePreviewDto(DateOnly Date, string Revision, IReadOnlyList<ScoutAttendanceRowDto> Rows);
+
+/// <summary>Confirmation of a previously previewed attendance update.</summary>
+public sealed record CommitScoutAttendanceRequest(DateOnly Date, string Revision);
+
 /// <summary>Score IDs to soft-delete in one management operation.</summary>
 public sealed record DeleteScoutScoresRequest(IReadOnlyList<Guid>? Ids);

@@ -1,4 +1,5 @@
 import { Component, OnInit, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
   LucideCircleX,
@@ -10,7 +11,8 @@ import {
   LucideUsers
 } from '@lucide/angular';
 import { api } from '../../core/api';
-import type { Account, AccountStatus, ServiceAudience, ServiceEntry, UserRole } from '../../core/api-contract';
+import type { Account, AccountStatus, OsmStatus, ServiceAudience, ServiceEntry, UserRole } from '../../core/api-contract';
+import { StatusIndicatorComponent } from '../../shared/status-indicator.component';
 
 type AdminTab = 'accounts' | 'services';
 type LoadState = 'loading' | 'error' | 'empty' | 'data';
@@ -19,6 +21,8 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
   selector: 'app-administration-page',
   imports: [
     FormsModule,
+    DatePipe,
+    StatusIndicatorComponent,
     LucideCircleX,
     LucideInbox,
     LucidePlus,
@@ -105,6 +109,46 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
         <div class="card-body">
           <h2 id="osm-heading">Online Scout Manager</h2>
           <p>Authorize ProgramX to read the Scouts programme, events, and Member data needed for score entry.</p>
+          <div class="text-sm">
+            <p>OSM connection:
+              @if (osmStatusLoading()) {
+                <app-status-indicator status="checking" label="Checking…" />
+              } @else if (osmStatus(); as status) {
+                <app-status-indicator [status]="status.health" [label]="status.health === 'healthy' ? 'Healthy' : 'Unhealthy'" />
+              } @else {
+                <app-status-indicator status="unavailable" label="Unavailable" />
+              }
+            </p>
+            <p>Most recently cached item:
+              @if (osmStatusLoading()) {
+                Checking…
+              } @else if (osmStatus(); as status) {
+                @if (status.latestCachedAt; as cachedAt) { <time [attr.datetime]="cachedAt">{{ cachedAt | date:'medium' }}</time> } @else { No items cached. }
+              } @else {
+                Unavailable.
+              }
+            </p>
+            <p>Granted scopes:
+              @if (osmStatusLoading()) {
+                Checking…
+              } @else if (osmStatus(); as status) {
+                @if (status.grantedScopes; as scopes) { {{ scopes.join(', ') }} } @else { Unavailable for the current authorization. }
+              } @else {
+                Unavailable.
+              }
+            </p>
+            <p>Scopes configured for the next connection:
+              @if (osmStatusLoading()) {
+                Checking…
+              } @else if (osmStatus(); as status) {
+                @if (status.requestedScopes; as scopes) { {{ scopes.join(', ') }} } @else { Unavailable; check the OSM scopes configuration. }
+              } @else {
+                Unavailable.
+              }
+            </p>
+            <p>Changes to requested scopes require reconnecting OSM.</p>
+          </div>
+          @if (!osmStatusLoading() && osmStatusError()) { <p class="text-sm text-error" role="alert">OSM status unavailable. {{ osmStatusError() }}</p> }
           <div class="flex flex-wrap gap-2">
             <button class="btn btn-outline btn-sm" type="button" (click)="authorizeOsm()" [disabled]="osmAuthorizing()">
               {{ osmAuthorizing() ? 'Connecting…' : 'Connect OSM' }}
@@ -112,6 +156,7 @@ type LoadState = 'loading' | 'error' | 'empty' | 'data';
             <button class="btn btn-outline btn-sm" type="button" (click)="flushOsmCache()" [disabled]="osmFlushing()">
               {{ osmFlushing() ? 'Flushing…' : 'Flush OSM cache' }}
             </button>
+            <button class="btn btn-outline btn-sm" type="button" (click)="loadOsmStatus()" [disabled]="osmStatusLoading() || osmFlushing()">Check status</button>
           </div>
           @if (osmError()) { <p class="text-sm text-error" role="alert">{{ osmError() }}</p> }
           @if (osmCacheMessage()) { <p class="text-sm" role="status">{{ osmCacheMessage() }}</p> }
@@ -241,12 +286,34 @@ export class AdministrationPageComponent implements OnInit {
   protected readonly osmFlushing = signal(false);
   protected readonly osmCacheMessage = signal('');
   protected readonly osmCacheError = signal('');
+  protected readonly osmStatus = signal<OsmStatus | null>(null);
+  protected readonly osmStatusLoading = signal(true);
+  protected readonly osmStatusError = signal('');
+  private osmStatusVersion = 0;
   protected newUsername = '';
   protected newEmail = '';
   protected newPassword = '';
 
   ngOnInit(): void {
     void this.load();
+    void this.loadOsmStatus();
+  }
+
+  protected async loadOsmStatus(): Promise<void> {
+    const version = ++this.osmStatusVersion;
+    this.osmStatusLoading.set(true);
+    this.osmStatusError.set('');
+    try {
+      const status = await api.getOsmStatus();
+      if (version === this.osmStatusVersion) this.osmStatus.set(status);
+    } catch (error) {
+      if (version === this.osmStatusVersion) {
+        this.osmStatus.set(null);
+        this.osmStatusError.set(error instanceof Error ? error.message : 'Please try again.');
+      }
+    } finally {
+      if (version === this.osmStatusVersion) this.osmStatusLoading.set(false);
+    }
   }
 
   protected async authorizeOsm(): Promise<void> {
@@ -267,6 +334,7 @@ export class AdministrationPageComponent implements OnInit {
     try {
       await api.flushOsmCache();
       this.osmCacheMessage.set('OSM cache cleared. Data will be reloaded when requested.');
+      await this.loadOsmStatus();
     } catch (error) {
       this.osmCacheError.set(error instanceof Error ? error.message : 'OSM cache could not be cleared.');
     } finally {

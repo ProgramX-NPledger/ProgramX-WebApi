@@ -21,6 +21,8 @@ The dashboard's **Recent posts** are an exception: they come from external feeds
 
 Program.X caches public programme details and file lists in SQL until the cache is cleared. Changes made directly in OSM, including removals and new activities, do not appear automatically. An administrator can select **Flush OSM cache** in Administration to clear the cache; subsequent requests reload data from OSM. Reconnecting OSM also clears it. Downloads are fetched from OSM and checked against the current file manifest.
 
+The Administration OSM card checks connectivity by requesting the configured section's terms from OSM and shows when the most recent item was cached. It also distinguishes scopes configured for the next connection from granted scopes reported by OSM. Granted scopes may be unavailable for older authorizations or if OSM does not report them. An empty cache is shown explicitly; use **Check status** to refresh these values.
+
 ## Privacy and Parent Portal
 
 Scouts programme information published by Program.X is intended to contain no personally identifiable information (PII). Leader and trustee messages are an exception: their author names and content are public. Page-visit records are separate and may contain personal data, as described below. The section owner must ensure that the following contain no PII before publishing:

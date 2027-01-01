@@ -93,6 +93,38 @@ public sealed class ScoutScoreRepository(ProgramXDbContext db) : IScoutScoreRepo
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlySet<string>> GetAttendanceMemberIdsAsync(DateOnly date, CancellationToken cancellationToken) =>
+        (await db.ScoutScores.AsNoTracking()
+            .Where(score => !score.IsDeleted && score.ScoreDate == date &&
+                (score.ReasonId == "attended-session" || score.ReasonId == "did-not-attend"))
+            .Select(score => score.MemberId).Distinct().ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+
+    public async Task<int> AddMissingAttendanceAsync(IReadOnlyCollection<ScoutScore> scores, CancellationToken cancellationToken)
+    {
+        if (scores.Count == 0) return 0;
+        var date = scores.First().ScoreDate;
+        if (scores.Any(score => score.ScoreDate != date))
+            throw new ArgumentException("Attendance scores must have the same date.", nameof(scores));
+        if (!db.Database.IsRelational())
+        {
+            var existing = await GetAttendanceMemberIdsAsync(date, cancellationToken);
+            var additions = scores.Where(score => !existing.Contains(score.MemberId)).ToArray();
+            await AddRangeAsync(additions, cancellationToken);
+            return additions.Length;
+        }
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+            var existing = await GetAttendanceMemberIdsAsync(date, cancellationToken);
+            var additions = scores.Where(score => !existing.Contains(score.MemberId)).ToArray();
+            await AddRangeAsync(additions, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return additions.Length;
+        });
+    }
+
     public async Task<int> SoftDeleteAsync(
         IReadOnlyCollection<Guid> ids, Guid deletedByUserId, DateTimeOffset deletedAt, CancellationToken cancellationToken)
     {

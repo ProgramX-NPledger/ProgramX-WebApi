@@ -23,25 +23,27 @@ public sealed class OsmTokenException(
     public string? FailureReason { get; } = failureReason;
 }
 
-public sealed record OsmTokens(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAt);
+public sealed record OsmTokens(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAt, string? GrantedScopes = null);
 
 public sealed class OsmTokenEndpoint(HttpClient httpClient, IConfiguration configuration, ILogger<OsmTokenEndpoint> logger)
 {
-    private const string DefaultScopes = "section:event:read section:programme:read section:member:read section:badge:read";
+    private const string DefaultScopes = "section:event:read section:programme:read section:member:read section:badge:read section:attendance:read";
     private const string TokenEndpoint = "https://www.onlinescoutmanager.co.uk/oauth/token";
 
     public bool TryGetAuthorizationScopes(out string scopes)
     {
         scopes = configuration["Osm:Scopes"] ?? DefaultScopes;
-        var tokens = scopes.Split(' ');
-        if (tokens.Any(token => token.Length == 0 ||
-            token.Any(c => c < '!' || c > '~' || c is '"' or '\\')))
+        if (!ValidScopes(scopes))
         {
             logger.LogWarning("OSM scopes configuration is invalid.");
             return false;
         }
         return true;
     }
+
+    private static bool ValidScopes(string scopes) =>
+        scopes.Split(' ').All(token => token.Length > 0 &&
+            token.All(c => c >= '!' && c <= '~' && c is not ('"' or '\\')));
 
     public async Task<OsmTokens> ExchangeAsync(string grant, string value, CancellationToken cancellationToken)
     {
@@ -96,12 +98,13 @@ public sealed class OsmTokenEndpoint(HttpClient httpClient, IConfiguration confi
             var token = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken: cancellationToken);
             if (string.IsNullOrWhiteSpace(token?.AccessToken) ||
                 !string.Equals(token.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase) ||
-                token.ExpiresIn is null or <= 0 or > 31536000)
+                token.ExpiresIn is null or <= 0 or > 31536000 ||
+                (token.Scope is not null && !ValidScopes(token.Scope)))
             {
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
             }
             outcome = "success";
-            return new OsmTokens(token.AccessToken, token.RefreshToken, DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn.Value));
+            return new OsmTokens(token.AccessToken, token.RefreshToken, DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn.Value), token.Scope);
         }
         catch (JsonException)
         {
@@ -134,7 +137,8 @@ public sealed class OsmTokenEndpoint(HttpClient httpClient, IConfiguration confi
         [property: JsonPropertyName("access_token")] string? AccessToken,
         [property: JsonPropertyName("token_type")] string? TokenType,
         [property: JsonPropertyName("refresh_token")] string? RefreshToken,
-        [property: JsonPropertyName("expires_in")] int? ExpiresIn);
+        [property: JsonPropertyName("expires_in")] int? ExpiresIn,
+        [property: JsonPropertyName("scope")] string? Scope);
 }
 
 public sealed class OsmTokenClient(IOsmTokenStore store, OsmTokenEndpoint endpoint) : IOsmTokenClient
@@ -149,7 +153,11 @@ public sealed class OsmTokenClient(IOsmTokenStore store, OsmTokenEndpoint endpoi
             if (string.IsNullOrWhiteSpace(existing.RefreshToken))
                 throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
             var updated = await endpoint.ExchangeAsync("refresh_token", existing.RefreshToken, cancellationToken);
-            updated = updated with { RefreshToken = updated.RefreshToken ?? existing.RefreshToken };
+            updated = updated with
+            {
+                RefreshToken = updated.RefreshToken ?? existing.RefreshToken,
+                GrantedScopes = updated.GrantedScopes ?? existing.GrantedScopes
+            };
             return (updated, updated.AccessToken);
         }, cancellationToken);
 }

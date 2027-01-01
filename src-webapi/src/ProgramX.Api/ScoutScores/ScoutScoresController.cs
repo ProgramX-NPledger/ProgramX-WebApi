@@ -234,6 +234,36 @@ public sealed class ScoutScoresController(
         }
     }
 
+    /// <summary>Previews scores derived from the OSM attendance register.</summary>
+    [EndpointSummary("Preview attendance scores")]
+    [Authorize(Policy = ProgramXConstants.ScoutingRole)]
+    [HttpGet("attendance/preview")]
+    [ProducesResponseType(typeof(ScoutAttendancePreviewDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PreviewAttendance([FromQuery] DateOnly date, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try { return Ok(await scores.PreviewAttendanceAsync(date, cancellationToken)); }
+        catch (ScoutScoreValidationException exception) { return Error(400, ProgramXConstants.ErrorCodes.BadRequest, exception.Message); }
+        catch (OsmTokenException exception) { return OsmError(exception, "OSM attendance is unavailable for that date.", AttendanceAccessDeniedMessage); }
+    }
+
+    /// <summary>Confirms a previously previewed attendance update.</summary>
+    [EndpointSummary("Commit attendance scores")]
+    [Authorize(Policy = ProgramXConstants.ScoutingRole)]
+    [HttpPost("attendance")]
+    [ProducesResponseType(typeof(ScoutScoreImportResultDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CommitAttendance([FromBody] CommitScoutAttendanceRequest? request, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (request is null || string.IsNullOrWhiteSpace(request.Revision))
+            return Error(400, ProgramXConstants.ErrorCodes.BadRequest, "A valid attendance preview is required.");
+        if (!TryGetUserId(out var userId))
+            return Error(401, ProgramXConstants.ErrorCodes.Unauthorized, "A valid authenticated identity is required.");
+        try { return Ok(await scores.CommitAttendanceAsync(request, userId, cancellationToken)); }
+        catch (ScoutScoreValidationException exception) { return Error(400, ProgramXConstants.ErrorCodes.BadRequest, exception.Message); }
+        catch (OsmTokenException exception) { return OsmError(exception, "OSM attendance is unavailable for that date.", AttendanceAccessDeniedMessage); }
+    }
+
     /// <summary>Soft-deletes one active score.</summary>
     [EndpointSummary("Soft-delete a score")]
     [EndpointDescription("Soft-deletes one active score and retains its audit data.")]
@@ -300,6 +330,9 @@ public sealed class ScoutScoresController(
 
     private const string MemberAccessDeniedMessage =
         "OSM denied Member access. Check that the OSM account has Member access to the configured section and reconnect with section:member:read if needed.";
+
+    private const string AttendanceAccessDeniedMessage =
+        "OSM denied access while loading attendance. Check that the OSM account has access to the configured section and reconnect with section:attendance:read if needed.";
 
     private ObjectResult Error(int status, string code, string message) =>
         ErrorResponseFactory.Create(status, code, message,

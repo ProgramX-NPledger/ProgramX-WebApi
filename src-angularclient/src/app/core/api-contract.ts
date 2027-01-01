@@ -29,6 +29,13 @@ export interface HealthResponse {
   services: Record<string, string>;
 }
 
+export interface OsmStatus {
+  health: 'healthy' | 'unhealthy';
+  latestCachedAt: string | null;
+  requestedScopes: string[] | null;
+  grantedScopes: string[] | null;
+}
+
 export interface Account {
   id: string;
   username: string;
@@ -73,6 +80,7 @@ export interface ApiClient {
   listServices(): Promise<ServiceEntry[]>;
   updateService(id: string, update: Pick<ServiceEntry, 'name' | 'displayOrder' | 'audience'>): Promise<ServiceEntry>;
   startOsmAuthorization(): Promise<string>;
+  getOsmStatus(): Promise<OsmStatus>;
   flushOsmCache(): Promise<void>;
   listUpcomingScoutsActivities(): Promise<UpcomingScoutsActivity[]>;
   listDashboardActivityExtras(onItem: (item: DashboardActivityExtra) => void, signal?: AbortSignal): Promise<void>;
@@ -97,6 +105,8 @@ export interface ApiClient {
   addScoutScore(request: CreateScoutScoreRequest): Promise<ScoutScoreManagementItem>;
   previewScoutScoreImport(file: File): Promise<ScoutScoreImportPreview>;
   commitScoutScoreImport(request: CommitScoutScoreImportRequest): Promise<ScoutScoreImportResult>;
+  previewScoutAttendance(date: string): Promise<ScoutAttendancePreview>;
+  commitScoutAttendance(date: string, revision: string): Promise<ScoutScoreImportResult>;
   deleteScoutScore(id: string): Promise<void>;
   bulkDeleteScoutScores(ids: string[]): Promise<void>;
   getScoutRequestSummary(termId: string): Promise<ScoutRequestSummary>;
@@ -476,4 +486,10 @@ export interface CommitScoutScoreImportRequest {
 export interface ScoutScoreImportResult {
   createdCount: number;
   skippedCount: number;
+}
+
+export interface ScoutAttendancePreview {
+  date: string;
+  revision: string;
+  rows: { memberId: string; name: string; patrolName: string; present: boolean | null; mark: 'Yes' | 'No' | 'Absent' | null; alreadyScored: boolean }[];
 }

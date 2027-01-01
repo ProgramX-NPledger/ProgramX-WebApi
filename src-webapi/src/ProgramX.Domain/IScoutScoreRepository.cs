@@ -30,5 +30,7 @@ public interface IScoutScoreRepository
     Task<ScoutScoreManagementRecord?> GetManagementByIdAsync(Guid id, CancellationToken cancellationToken);
     Task AddAsync(ScoutScore score, CancellationToken cancellationToken);
     Task AddRangeAsync(IReadOnlyCollection<ScoutScore> scores, CancellationToken cancellationToken);
+    Task<IReadOnlySet<string>> GetAttendanceMemberIdsAsync(DateOnly date, CancellationToken cancellationToken);
+    Task<int> AddMissingAttendanceAsync(IReadOnlyCollection<ScoutScore> scores, CancellationToken cancellationToken);
     Task<int> SoftDeleteAsync(IReadOnlyCollection<Guid> ids, Guid deletedByUserId, DateTimeOffset deletedAt, CancellationToken cancellationToken);
 }

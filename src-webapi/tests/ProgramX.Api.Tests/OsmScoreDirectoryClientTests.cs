@@ -22,6 +22,33 @@ public sealed class OsmScoreDirectoryClientTests
     private static readonly TimeProvider Clock = new TestClock(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
 
     [Test]
+    public async Task AttendanceUsesDatedRegisterAndRejectsMissingMeetings()
+    {
+        var tokens = Substitute.For<IOsmTokenClient>();
+        tokens.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("synthetic-token");
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Osm:SectionId"] = "54338" }).Build();
+        const string register = """
+            {"meetings":{"2026-06-01":"Meeting"},"items":[
+              {"scoutid":1,"firstname":"One","lastname":"Scout","patrolid":1,"patrol":"Foxes","startdate":"2026-01-01","enddate":null,"2026-06-01":"Yes"},
+              {"scoutid":2,"firstname":"Two","lastname":"Scout","patrolid":1,"patrol":"Foxes","startdate":"2026-01-01","enddate":null,"2026-06-01":"No"},
+              {"scoutid":3,"firstname":"Three","lastname":"Scout","patrolid":1,"patrol":"Foxes","startdate":"2026-01-01","enddate":null},
+              {"scoutid":6,"firstname":"Absent","lastname":"Scout","patrolid":1,"patrol":"Foxes","startdate":"2026-01-01","enddate":null,"2026-06-01":"Absent"},
+              {"scoutid":4,"firstname":"Late","lastname":"Scout","patrolid":1,"patrol":"Foxes","startdate":"2026-06-02","enddate":null},
+              {"scoutid":5,"firstname":"Leader","patrolid":-2}
+            ]}
+            """;
+        using var http = new HttpClient(new JsonHandler(register));
+        var client = new OsmScoreDirectoryClient(http, tokens, configuration, Clock, NullLogger<OsmScoreDirectoryClient>.Instance);
+        var term = new OsmScoreTerm("200", "Term", new DateOnly(2026, 5, 1), new DateOnly(2026, 8, 31));
+        var result = await client.GetAttendanceAsync(term, new DateOnly(2026, 6, 1), CancellationToken.None);
+        Assert.That(result.Select(row => (row.Member.Id, row.Present)),
+            Is.EqualTo(new (string, bool?)[] { ("1", true), ("2", null), ("3", false), ("6", null) }));
+        Assert.That(result.Select(row => row.Mark), Is.EqualTo(new[] { "Yes", "No", null, "Absent" }));
+        await Assert.ThrowsAsync<ScoutScoreValidationException>(() => client.GetAttendanceAsync(term, new DateOnly(2026, 6, 2), CancellationToken.None));
+    }
+
+    [Test]
     public async Task MemberPermissionFailureIsPreservedAsAnAuthorizationFailure()
     {
         var tokens = Substitute.For<IOsmTokenClient>();

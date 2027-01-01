@@ -13,6 +13,8 @@ All users may read public dashboard data. Users with current `scouting` role mem
 
 Member details and Patrol membership are obtained from OSM using the `section:member:read` scope. Existing OSM tokens do not gain that permission automatically; an administrator must reconnect OSM after enabling the scope. The score ledger stores the Member ID, Patrol ID, and Patrol name snapshot. Member names may be used transiently in the authorized score-entry UI but are never persisted. Public responses must not include Member IDs, Member names, or the identity of the person who entered a score. The protected management view may include the `Entered by` value.
 
+Users with the scouting role can preview a dated OSM attendance register and confirm its scores. Present Members receive +1; Members without a mark receive −1; Members marked No or Absent receive no score. Existing attendance scores for that date are skipped. The preview must still match the register and existing scores when confirmed. The application requests `section:attendance:read` for the register; existing tokens require reauthorization after adding it. The register endpoint and its required permissions should be verified against the configured OSM account; a missing meeting or invalid response fails without saving.
+
 Member lookup requests the current OSM term's Member list, falling back to the term with the latest start date when no term is current, as on the dashboard. It fails explicitly if OSM supplies no terms.
 
 Trailing `APL` and `PL` suffixes are removed from OSM Patrol names before new score snapshots are saved. Existing snapshots are normalized when displayed; stored records and Patrol IDs are not changed.

@@ -2,6 +2,7 @@
 @scoutingToken = replace-with-a-scouting-role-token
 @termId = replace-with-an-osm-term-id
 @scoreId = replace-with-a-score-id
+@attendanceRevision = replace-with-preview-revision
 
 ### Public term catalogue
 GET {{baseUrl}}/api/scouts/scores/terms
@@ -23,6 +24,17 @@ Authorization: Bearer {{scoutingToken}}
 ### OSM Members and Patrols for score entry
 GET {{baseUrl}}/api/scouts/scores/members
 Authorization: Bearer {{scoutingToken}}
+
+### Preview attendance before saving scores (choose an actual OSM meeting date)
+GET {{baseUrl}}/api/scouts/scores/attendance/preview?date=2026-01-12
+Authorization: Bearer {{scoutingToken}}
+
+### Confirm the unchanged preview
+POST {{baseUrl}}/api/scouts/scores/attendance
+Authorization: Bearer {{scoutingToken}}
+Content-Type: application/json
+
+{"date":"2026-01-12","revision":"{{attendanceRevision}}"}
 
 ### Add one score
 POST {{baseUrl}}/api/scouts/scores

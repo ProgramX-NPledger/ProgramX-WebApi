@@ -5,6 +5,7 @@ import { api } from '../../core/api';
 import type {
   CommitScoutScoreImportItem,
   ScoutScoreDashboard,
+  ScoutAttendancePreview,
   ScoutScoreImportPreview,
   ScoutScoreManagementPage,
   ScoutScoreMember,
@@ -13,7 +14,7 @@ import type {
   ScoutScoreTerm
 } from '../../core/api-contract';
 
-type ScorePage = 'dashboard' | 'management' | 'add';
+type ScorePage = 'dashboard' | 'management' | 'add' | 'upload' | 'attendance';
 
 const bestPatrolTips = [
   "Attend sessions to gain a point, or tell a Leader if a session can't be attended.",
@@ -245,9 +246,10 @@ const bestPatrolTips = [
         }
       }
 
-      @if (page() === 'management') {
+      @if (page() === 'management' || page() === 'upload') {
         <section class="score-panel" aria-labelledby="management-heading">
           <div class="section-heading mt-0">
+            @if (page() === 'management') {
             <div>
               <p class="eyebrow">Scouting role</p>
               <h2 id="management-heading">Score management</h2>
@@ -256,9 +258,16 @@ const bestPatrolTips = [
             <div class="heading-actions">
               <button class="btn btn-outline" type="button" (click)="showDashboard()">Back to dashboard</button>
               <button class="btn btn-primary" type="button" (click)="openAddScore()">Add score</button>
+              <button class="btn btn-outline" type="button" (click)="page.set('upload')">Upload Scores</button>
+              <button class="btn btn-outline" type="button" (click)="openAttendance()">Update Attendance</button>
             </div>
+            } @else {
+              <div><h2 id="management-heading">Upload Scores</h2></div>
+              <button class="btn btn-outline" type="button" [disabled]="importing()" (click)="showManagement()">Back to management</button>
+            }
           </div>
 
+          @if (page() === 'upload') {
           <section class="import-panel" aria-labelledby="import-heading">
             <div>
               <h3 id="import-heading">Import scores from CSV</h3>
@@ -324,7 +333,9 @@ const bestPatrolTips = [
               </div>
             }
           </section>
+          }
 
+          @if (page() === 'management') {
           @if (managementError()) {
             <div class="alert alert-error" role="alert">{{ managementError() }}</div>
           }
@@ -404,6 +415,37 @@ const bestPatrolTips = [
           } @else {
             <div class="empty-state">No score entries match these filters.</div>
           }
+          }
+        </section>
+      }
+
+      @if (page() === 'attendance') {
+        <section class="score-panel" aria-labelledby="attendance-heading">
+          <div class="section-heading mt-0">
+            <div><h2 id="attendance-heading">Update Attendance</h2><p>Preview attendance scores before saving.</p></div>
+            <button class="btn btn-outline" type="button" [disabled]="attendanceLoading()" (click)="showManagement()">Back to management</button>
+          </div>
+          <p class="attendance-copy">Choose a session date to load the OSM attendance register. Present Members receive +1; Members without a mark receive −1. Members marked No or Absent receive no score. Existing attendance scores are skipped.</p>
+          <p class="attendance-copy">Review the preview before confirming. No scores are saved until you confirm.</p>
+          <div class="attendance-controls">
+            <label><span>Session date</span>
+              <input class="input input-bordered" type="date" name="attendanceDate" [disabled]="attendanceLoading()" [(ngModel)]="attendanceDate" (ngModelChange)="attendancePreview.set(null)">
+            </label>
+            <button class="btn btn-primary" type="button" [disabled]="!attendanceDate || attendanceLoading()" (click)="previewAttendance()">Preview attendance</button>
+          </div>
+          @if (attendanceError()) { <p class="form-error" role="alert">{{ attendanceError() }}</p> }
+          @if (attendancePreview(); as preview) {
+            <div class="table-scroll"><table class="score-table">
+              <thead><tr><th>Member</th><th>Patrol</th><th>Attendance</th><th>Score</th></tr></thead>
+              <tbody>@for (row of preview.rows; track row.memberId) {
+                <tr><td>{{ row.name }}</td><td>{{ row.patrolName }}</td>
+                  <td>{{ row.mark === 'Yes' ? 'Present' : row.mark ?? 'Unmarked' }}</td>
+                  <td>{{ row.alreadyScored ? 'Already scored — skipped' : row.present === null ? 'No score' : row.present ? '+1' : '−1' }}</td></tr>
+              }</tbody>
+            </table></div>
+            @if (preview.rows.length === 0) { <p>No eligible Members found for this session.</p> }
+            <button class="btn btn-primary" type="button" [disabled]="attendanceLoading() || !hasAttendanceToSave()" (click)="commitAttendance()">Confirm scores</button>
+          }
         </section>
       }
 
@@ -481,6 +523,9 @@ export class ScoutScoresPageComponent implements OnInit {
   readonly importing = signal(false);
   readonly importError = signal('');
   readonly importPreview = signal<ScoutScoreImportPreview | null>(null);
+  readonly attendancePreview = signal<ScoutAttendancePreview | null>(null);
+  readonly attendanceLoading = signal(false);
+  readonly attendanceError = signal('');
   readonly members = signal<ScoutScoreMember[]>([]);
   readonly entryLoading = signal(false);
   readonly entryError = signal('');
@@ -495,6 +540,7 @@ export class ScoutScoresPageComponent implements OnInit {
   sortBy: ScoutScoreSortBy = 'scoreDate';
   sortDirection: 'asc' | 'desc' = 'desc';
   scoreDate = new Date().toISOString().slice(0, 10);
+  attendanceDate = new Date().toISOString().slice(0, 10);
   scoreDetails = '';
   scoreDisplayed = true;
 
@@ -541,6 +587,50 @@ export class ScoutScoresPageComponent implements OnInit {
     this.page.set('management');
     this.managementSuccess.set('');
     await Promise.all([this.loadReasons(), this.loadManagement()]);
+  }
+
+  openAttendance(): void {
+    this.attendancePreview.set(null);
+    this.attendanceError.set('');
+    this.page.set('attendance');
+  }
+
+  hasAttendanceToSave(): boolean {
+    return this.attendancePreview()?.rows.some(row => row.present !== null && !row.alreadyScored) ?? false;
+  }
+
+  async previewAttendance(): Promise<void> {
+    const date = this.attendanceDate;
+    this.attendancePreview.set(null);
+    this.attendanceError.set('');
+    this.attendanceLoading.set(true);
+    try {
+      const preview = await api.previewScoutAttendance(date);
+      if (this.attendanceDate === date && this.page() === 'attendance') this.attendancePreview.set(preview);
+    } catch (error) {
+      this.attendanceError.set(this.errorMessage(error));
+    } finally {
+      this.attendanceLoading.set(false);
+    }
+  }
+
+  async commitAttendance(): Promise<void> {
+    const preview = this.attendancePreview();
+    if (!preview || preview.date !== this.attendanceDate || !this.hasAttendanceToSave()) return;
+    this.attendanceLoading.set(true);
+    this.attendanceError.set('');
+    try {
+      const result = await api.commitScoutAttendance(preview.date, preview.revision);
+      this.attendancePreview.set(null);
+      this.page.set('management');
+      this.managementSuccess.set(`${result.createdCount} attendance scores added; ${result.skippedCount} skipped.`);
+      await Promise.all([this.loadManagement(), this.loadDashboard()]);
+    } catch (error) {
+      this.attendancePreview.set(null);
+      this.attendanceError.set(this.errorMessage(error));
+    } finally {
+      this.attendanceLoading.set(false);
+    }
   }
 
   showDashboard(): void {
@@ -761,6 +851,7 @@ export class ScoutScoresPageComponent implements OnInit {
         (skipped > 0 ? ` ${skipped} row${skipped === 1 ? '' : 's'} skipped because the Member was not found in OSM.` : '')
       );
       this.importPreview.set(null);
+      this.page.set('management');
       await Promise.all([this.loadManagement(), this.loadDashboard()]);
     } catch (error) {
       this.importError.set(this.errorMessage(error));

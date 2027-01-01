@@ -136,7 +136,7 @@ public sealed class OsmSqlStorageTests
         var parameters = QueryHelpers.ParseQuery(new Uri(redirect.Url!).Query);
         Assert.That(parameters["state"].ToString(), Is.EqualTo(state));
         Assert.That(parameters["redirect_uri"].ToString(), Is.EqualTo("https://example.test/api/admin/osm/callback"));
-        Assert.That(parameters["scope"].ToString(), Is.EqualTo("section:event:read section:programme:read section:member:read section:badge:read"));
+        Assert.That(parameters["scope"].ToString(), Is.EqualTo("section:event:read section:programme:read section:member:read section:badge:read section:attendance:read"));
         Assert.That(controller.Response.Headers.SetCookie.ToString(), Does.Contain("secure").IgnoreCase.And.Contain("httponly").IgnoreCase);
         services.GetRequiredService<IConfiguration>()["Osm:Scopes"] = "section:event:read section:administration:read";
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };

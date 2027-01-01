@@ -441,7 +441,7 @@ describe('ScoutScoresPageComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    fixture.componentInstance.page.set('management');
+    fixture.componentInstance.page.set('upload');
     fixture.componentInstance.importPreview.set({ rows: [
       {
         rowNumber: 2, member: 'Example Scout', scoreDate: '2026-12-28T00:00:00Z',
@@ -478,6 +478,69 @@ describe('ScoutScoresPageComponent', () => {
       { memberId: 'member-2', scoreDate: '2026-12-28T00:00:00Z', reasonId: 'attended', details: null }
     ] });
     expect(fixture.componentInstance.managementSuccess()).toContain('2 rows skipped');
+  });
+
+  it('previews attendance before confirming and skips previously scored Members', async () => {
+    vi.spyOn(api, 'listScoutScores').mockResolvedValue({ items: [], page: 1, pageSize: 15, totalCount: 0 });
+    const preview = vi.spyOn(api, 'previewScoutAttendance').mockResolvedValue({
+      date: '2026-12-28', revision: 'revision', rows: [
+        { memberId: '1', name: 'One', patrolName: 'Foxes', present: true, mark: 'Yes', alreadyScored: false },
+        { memberId: '2', name: 'Two', patrolName: 'Foxes', present: false, mark: null, alreadyScored: true },
+        { memberId: '3', name: 'Three', patrolName: 'Foxes', present: null, mark: 'Absent', alreadyScored: false },
+        { memberId: '4', name: 'Four', patrolName: 'Foxes', present: null, mark: 'No', alreadyScored: false }
+      ]
+    });
+    const commit = vi.spyOn(api, 'commitScoutAttendance').mockResolvedValue({ createdCount: 1, skippedCount: 3 });
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.page.set('management');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const buttons = () => [...root.querySelectorAll('button')];
+    buttons().find(button => button.textContent?.includes('Upload Scores'))!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('#import-heading')?.textContent).toContain('Import scores from CSV');
+    component.page.set('management');
+    fixture.detectChanges();
+    buttons().find(button => button.textContent?.includes('Update Attendance'))!.click();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('No scores are saved until you confirm.');
+    expect(root.textContent).toContain('Members marked No or Absent receive no score');
+    component.attendanceDate = '2026-12-28';
+    await component.previewAttendance();
+    fixture.detectChanges();
+    expect(preview).toHaveBeenCalledWith('2026-12-28');
+    expect(commit).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Already scored — skipped');
+    expect(root.textContent).toContain('Absent');
+    expect(root.textContent).toContain('No score');
+    const noRow = [...root.querySelectorAll('tbody tr')].find(row => row.textContent?.includes('Four'));
+    expect(noRow?.textContent).toContain('No');
+    expect(noRow?.textContent).toContain('No score');
+    expect(root.querySelector('#attendance-heading')?.textContent).toContain('Update Attendance');
+    await component.commitAttendance();
+    expect(commit).toHaveBeenCalledWith('2026-12-28', 'revision');
+    expect(component.managementSuccess()).toContain('1 attendance scores added; 3 skipped.');
+    expect(component.page()).toBe('management');
+  });
+
+  it('does not enable attendance confirmation when every Member is marked No or Absent', () => {
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    const component = fixture.componentInstance;
+    component.page.set('attendance');
+    component.attendancePreview.set({
+      date: '2026-12-28', revision: 'revision',
+      rows: [
+        { memberId: '1', name: 'One', patrolName: 'Foxes', present: null, mark: 'No', alreadyScored: false },
+        { memberId: '2', name: 'Two', patrolName: 'Foxes', present: null, mark: 'Absent', alreadyScored: false }
+      ]
+    });
+    fixture.detectChanges();
+    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')]
+      .find(item => item.textContent?.includes('Confirm scores'));
+    expect(button?.disabled).toBe(true);
   });
 
   it('does not commit when every row is skipped or another row has errors', () => {
