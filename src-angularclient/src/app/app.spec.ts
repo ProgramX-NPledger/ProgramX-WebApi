@@ -24,6 +24,7 @@ describe('App', () => {
     vi.spyOn(githubStatus, 'getDeploymentTime').mockResolvedValue(null);
     vi.spyOn(api, 'listScoutsFiles').mockRejectedValue(new Error('Files unavailable'));
     vi.spyOn(api, 'listScoutMessages').mockResolvedValue([]);
+    vi.spyOn(api, 'listScoutScoreTerms').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingScoutsFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingActivitiesWithFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingAtHome').mockResolvedValue([]);
@@ -930,6 +931,9 @@ describe('App', () => {
   });
 
   it('shows activity cards and their live details', async () => {
+    vi.mocked(api.listScoutScoreTerms).mockResolvedValue([
+      { id: '1', name: 'Future term', startDate: '2098-12-29', endDate: '2099-01-12', isCurrent: false }
+    ]);
     vi.mocked(api.getDashboardActivityExtra).mockImplementation(async (_type, id, kind) => ({
       description: kind === 'description' ? (id === '10' ? '<p>[Outdoor fun] [ CAMP ] [camp] [More info](https://example.org/[section])</p>' : '[camp]') : null,
       enabled: true, hasFiles: id === '10', startTime: null, endTime: null,
@@ -1001,6 +1005,8 @@ describe('App', () => {
     const detail = fixture.nativeElement as HTMLElement;
     expect(getDetail).toHaveBeenCalledWith('meeting', '10');
     expect(detail.querySelector('.activity-copy h1')?.textContent).toBe('Meeting');
+    expect(detail.querySelector('app-term-roadmap h2')?.textContent).toBe('Future term');
+    expect(detail.querySelector('.detail-main > app-term-roadmap')).not.toBeNull();
     expect(detail.querySelector('.activity-copy h1 a')).toBeNull();
     expect(detail.querySelector('.activity-description')?.textContent).toContain('Bring a coat.');
     expect(detail.querySelector('.activity-description')?.textContent).toContain('Meet at 6.');

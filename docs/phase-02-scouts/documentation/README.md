@@ -63,6 +63,8 @@ Enter a heading, body and author; the author defaults to your username. The body
 
 ## Meetings and events
 
+Each meeting or event detail page has a term roadmap showing the weeks in its term, wrapping to fit the screen. Arrows mark the activity's week and, when it falls within a displayed week, today. Dots mark weeks before the activity's week. Week labels start on Monday.
+
 Upcoming activities are ordered by date. A card can show the date, time, linked badges and whether helpers are needed. A multi-day event shows its duration when available. Cards appear first; tags, event badges, file availability and at-home availability load independently, with placeholders while they are being checked. A missing meeting time is filled in when its details arrive.
 
 Select the activity title or **More details** to open its details. Depending on the information available, the page can include a description, attendance limit, kit list and booking information. A **Downloadable files** indicator means files are available; **Participate at home** indicates at-home activities are enabled.

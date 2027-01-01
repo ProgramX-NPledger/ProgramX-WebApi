@@ -9,10 +9,11 @@ import { ApiRequestError } from '../../core/live-api';
 import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 import { plainText } from './plain-text';
 import { ScoutsLoadingComponent } from './scouts-loading.component';
+import { TermRoadmapComponent } from './term-roadmap.component';
 
 @Component({
   selector: 'app-upcoming-activity-detail',
-  imports: [RouterLink, ScoutsActivityCardComponent, ScoutsLoadingComponent, LucideExternalLink, LucideFileText],
+  imports: [RouterLink, ScoutsActivityCardComponent, ScoutsLoadingComponent, TermRoadmapComponent, LucideExternalLink, LucideFileText],
   template: `
     <div class="detail-page">
       <header class="detail-heading">
@@ -34,6 +35,7 @@ import { ScoutsLoadingComponent } from './scouts-loading.component';
             <app-scouts-activity-card [activity]="item.activity" [detail]="true" [hasFiles]="files().length > 0"
               [atHomeEnabled]="item.activity.atHomeEnabled === true" [description]="item.description"
               [maximumAttendees]="item.maximumAttendees" [attendanceLimitUnavailable]="item.attendanceLimitUnavailable" />
+            <app-term-roadmap [activityDate]="item.activity.date" [activityType]="item.activity.type" />
             @if (item.activity.atHomeEnabled === true) {
               <section class="at-home-card" aria-labelledby="at-home-heading">
                 <h2 id="at-home-heading">Participate at Home</h2>

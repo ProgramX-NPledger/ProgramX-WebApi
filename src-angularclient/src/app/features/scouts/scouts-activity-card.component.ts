@@ -96,8 +96,8 @@ export type ActivityExtraState = Record<ActivityExtraKind, { status: 'loading' |
   `,
   styles: [`
     .activity-card { overflow:hidden; border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; }
-    .activity-type { background:#137867; color:#fff; padding:6px 14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
-    .activity-type.event { background:#315ca8; }
+    .activity-type { background:var(--scouts-meeting-colour); color:#fff; padding:6px 14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .activity-type.event { background:var(--scouts-event-colour); }
     .activity-body { display:grid; grid-template-columns:70px minmax(0,1fr); gap:14px; padding:14px; }
     .activity-date-column { align-self:start; }
     .activity-date { align-self:start; overflow:hidden; display:flex; flex-direction:column; align-items:center; border:1px solid #cbd5e1; border-radius:7px; background:#fff; text-align:center; }
