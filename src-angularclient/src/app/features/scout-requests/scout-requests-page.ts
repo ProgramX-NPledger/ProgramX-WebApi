@@ -107,10 +107,11 @@ interface SourceBar {
 
         <section class="score-panel" aria-labelledby="requests-table-heading">
           <h2 id="requests-table-heading" class="panel-title">All requests</h2>
-          <p class="muted">Visits are kept for 12 months. Browser details are removed after 3 days.</p>
+          <p class="muted">Visits and signed-in usernames are kept for 12 months. Browser details are removed after 3 days.</p>
           <div class="filter-grid" aria-label="Filter requests">
             <label><span>Date</span><input class="input input-bordered" type="date" name="filterDate" [(ngModel)]="filters.date" (ngModelChange)="applyFilters()"></label>
             <label><span>Page</span><input class="input input-bordered" name="filterPage" [(ngModel)]="filters.pagePath" (ngModelChange)="applyFilters()"></label>
+            <label><span>Username</span><input class="input input-bordered" name="filterUsername" [(ngModel)]="filters.username" (ngModelChange)="applyFilters()"></label>
             <label><span>Source</span>
               <select class="select select-bordered" name="filterSource" [(ngModel)]="filters.source" (ngModelChange)="applyFilters()">
                 <option value="">All sources</option>
@@ -156,6 +157,7 @@ interface SourceBar {
                       <tr>
                         <td><time [attr.datetime]="item.recordedAt">{{ formatDateTime(item.recordedAt) }}</time></td>
                         <td>{{ item.page }}</td>
+                        <td>{{ item.username ?? '—' }}</td>
                         <td>{{ item.source ?? '—' }}</td>
                         <td>{{ item.type ?? '—' }}</td>
                         <td>{{ item.parentPortal ? 'Yes' : 'No' }}</td>
@@ -203,6 +205,7 @@ export class ScoutRequestsPageComponent implements OnInit {
   readonly columns: { id: ScoutRequestSortBy; label: string }[] = [
     { id: 'recordedAt', label: 'Time' },
     { id: 'page', label: 'Page' },
+    { id: 'username', label: 'Username' },
     { id: 'source', label: 'Source' },
     { id: 'type', label: 'Type' },
     { id: 'parentPortal', label: 'Parent Portal' },
@@ -376,7 +379,7 @@ export class ScoutRequestsPageComponent implements OnInit {
 
   private emptyFilters() {
     return {
-      date: '', pagePath: '', source: '', type: '', parentPortal: '',
+      date: '', pagePath: '', username: '', source: '', type: '', parentPortal: '',
       referrer: '', statusCode: '', minimumDurationMs: '', browser: ''
     };
   }

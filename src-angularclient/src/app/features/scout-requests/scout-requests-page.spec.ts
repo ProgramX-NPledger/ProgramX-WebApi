@@ -36,4 +36,20 @@ describe('ScoutRequestsPageComponent', () => {
     expect(api.listScoutRequests).toHaveBeenLastCalledWith(
       expect.objectContaining({ termId: 'term-1', page: 1, sortBy: 'source', sortDirection: 'asc' }));
   });
+
+  it('displays and filters recorded usernames', async () => {
+    vi.mocked(api.listScoutRequests).mockResolvedValue({
+      items: [{ id: 1, recordedAt: '2026-09-01T10:00:00Z', page: '/scouts/messages', username: 'leader',
+        source: null, type: null, parentPortal: false, referrer: null, statusCode: null, durationMs: null, browser: '' }],
+      page: 1, pageSize: 20, totalCount: 1
+    });
+    const fixture = TestBed.createComponent(ScoutRequestsPageComponent);
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('tbody')?.textContent).toContain('leader');
+    fixture.componentInstance.filters.username = 'leader';
+    fixture.componentInstance.sort('username');
+    expect(api.listScoutRequests).toHaveBeenLastCalledWith(expect.objectContaining({ username: 'leader', sortBy: 'username' }));
+  });
 });

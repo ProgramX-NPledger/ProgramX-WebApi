@@ -33,4 +33,5 @@ public interface IScoutScoreRepository
     Task<IReadOnlySet<string>> GetAttendanceMemberIdsAsync(DateOnly date, CancellationToken cancellationToken);
     Task<int> AddMissingAttendanceAsync(IReadOnlyCollection<ScoutScore> scores, CancellationToken cancellationToken);
     Task<int> SoftDeleteAsync(IReadOnlyCollection<Guid> ids, Guid deletedByUserId, DateTimeOffset deletedAt, CancellationToken cancellationToken);
+    Task<int> ToggleDisplayedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }

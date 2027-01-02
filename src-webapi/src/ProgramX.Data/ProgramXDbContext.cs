@@ -81,6 +81,7 @@ public sealed class ProgramXDbContext : IdentityDbContext<Account, IdentityRole<
         {
             entity.HasKey(x => x.Id);
             entity.Property(x => x.IpFingerprint).HasMaxLength(64);
+            entity.Property(x => x.Username).HasMaxLength(256);
             entity.Property(x => x.ReferrerOrigin).HasMaxLength(2048);
             entity.Property(x => x.Source).HasMaxLength(100);
             entity.Property(x => x.SourceType).HasMaxLength(100);

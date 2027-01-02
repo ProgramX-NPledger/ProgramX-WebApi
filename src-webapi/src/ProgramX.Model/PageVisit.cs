@@ -5,6 +5,7 @@ public sealed class PageVisit
     public long Id { get; set; }
     public DateTimeOffset RecordedAt { get; set; }
     public string? IpFingerprint { get; set; }
+    public string? Username { get; set; }
     public string UserAgent { get; set; } = "";
     public string? ReferrerOrigin { get; set; }
     public string Page { get; set; } = "";

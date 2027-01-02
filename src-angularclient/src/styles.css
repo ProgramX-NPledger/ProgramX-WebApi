@@ -851,6 +851,7 @@ select {
 .score-page .form-error { color: #a5222c !important; font-weight: 650; }
 .score-page .filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin: 1rem 0; }
 .score-page .table-toolbar { margin: .8rem 0; }
+.score-page .table-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .score-page .table-toolbar p { margin: 0; font-size: .85rem; font-weight: 700; }
 .score-page .table-scroll { width: 100%; overflow-x: auto; }
 .score-page .score-table { width: 100%; border-collapse: collapse; font-size: .83rem; }

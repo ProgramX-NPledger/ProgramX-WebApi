@@ -140,3 +140,6 @@ public sealed record CommitScoutAttendanceRequest(DateOnly Date, string Revision
 
 /// <summary>Score IDs to soft-delete in one management operation.</summary>
 public sealed record DeleteScoutScoresRequest(IReadOnlyList<Guid>? Ids);
+
+/// <summary>Score IDs whose displayed values should be inverted.</summary>
+public sealed record ToggleScoutScoresDisplayedRequest(IReadOnlyList<Guid>? Ids);

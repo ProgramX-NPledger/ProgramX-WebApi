@@ -1,4 +1,4 @@
-import { apiBaseUrl } from './live-api';
+import { apiBaseUrl, getAccessToken } from './live-api';
 import { communicationStatus } from './communication-status';
 
 export const pageVisits = {
@@ -14,9 +14,12 @@ export const pageVisits = {
       : window.location.origin;
     const stop = communicationStatus.start();
     try {
+      const headers = new Headers({ 'Content-Type': 'application/json' });
+      const token = getAccessToken();
+      if (token) headers.set('Authorization', `Bearer ${token}`);
       const response = await fetch(`${apiBaseUrl}/page-visits`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         keepalive: true,
         body: JSON.stringify({
           page: url.pathname,

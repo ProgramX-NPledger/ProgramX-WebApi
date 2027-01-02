@@ -18,7 +18,7 @@ public sealed class ScoutRequestsService(
     public const int PageSize = 20;
     public const string NoValue = "(none)";
     public static readonly string[] SortColumns =
-        ["recordedAt", "page", "source", "type", "parentPortal", "referrer", "statusCode", "durationMs", "browser"];
+        ["recordedAt", "page", "username", "source", "type", "parentPortal", "referrer", "statusCode", "durationMs", "browser"];
 
     public async Task<ScoutRequestSummaryDto?> GetSummaryAsync(string? termId, CancellationToken cancellationToken)
     {
@@ -65,6 +65,8 @@ public sealed class ScoutRequestsService(
         }
         if (!string.IsNullOrWhiteSpace(query.PagePath))
             visits = visits.Where(visit => visit.Page.Contains(query.PagePath));
+        if (!string.IsNullOrWhiteSpace(query.Username))
+            visits = visits.Where(visit => visit.Username != null && visit.Username.Contains(query.Username));
         if (!string.IsNullOrEmpty(query.Source))
         {
             var source = query.Source == NoValue ? null : query.Source;
@@ -90,7 +92,7 @@ public sealed class ScoutRequestsService(
         var page = Math.Clamp(query.Page, 1, Math.Max(1, (total + PageSize - 1) / PageSize));
         var items = await Sort(visits, query.SortBy, query.SortDirection == "desc")
             .Skip((page - 1) * PageSize).Take(PageSize)
-            .Select(visit => new ScoutRequestItemDto(visit.Id, visit.RecordedAt, visit.Page, visit.Source,
+            .Select(visit => new ScoutRequestItemDto(visit.Id, visit.RecordedAt, visit.Page, visit.Username, visit.Source,
                 visit.SourceType, visit.NavigatedToParentPortal, visit.ReferrerOrigin, visit.StatusCode,
                 visit.ResponseDurationMs, visit.UserAgent))
             .ToListAsync(cancellationToken);
@@ -105,6 +107,7 @@ public sealed class ScoutRequestsService(
         var ordered = sortBy switch
         {
             "page" => Order(visit => visit.Page),
+            "username" => Order(visit => visit.Username),
             "source" => Order(visit => visit.Source),
             "type" => Order(visit => visit.SourceType),
             "parentPortal" => Order(visit => visit.NavigatedToParentPortal),

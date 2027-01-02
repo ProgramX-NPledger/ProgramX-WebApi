@@ -19,4 +19,5 @@ public interface IScoutScoresService
     Task<ScoutAttendancePreviewDto> PreviewAttendanceAsync(DateOnly date, CancellationToken cancellationToken);
     Task<ScoutScoreImportResultDto> CommitAttendanceAsync(CommitScoutAttendanceRequest request, Guid enteredByUserId, CancellationToken cancellationToken);
     Task<bool> SoftDeleteAsync(IReadOnlyCollection<Guid> ids, Guid deletedByUserId, CancellationToken cancellationToken);
+    Task<bool> ToggleDisplayedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }

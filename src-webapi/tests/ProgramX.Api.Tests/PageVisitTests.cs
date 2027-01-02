@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ public sealed class PageVisitTests
         var now = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
         var service = new PageVisitService(db, Fingerprints(), new FixedClock(now));
         var context = new DefaultHttpContext();
+        context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "leader")], "test"));
         context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.10");
         context.Request.Headers.UserAgent = "Test browser";
         var request = new CreatePageVisitRequest
@@ -42,7 +44,7 @@ public sealed class PageVisitTests
             new PageVisit { RecordedAt = now.AddMonths(-12).AddSeconds(-1) },
             new PageVisit
             {
-                RecordedAt = now.AddDays(-3).AddSeconds(-1), IpFingerprint = "fingerprint", UserAgent = "Old browser",
+                RecordedAt = now.AddDays(-3).AddSeconds(-1), IpFingerprint = "fingerprint", UserAgent = "Old browser", Username = "old-leader",
                 QueryString = "?src=whatsapp&private=value"
             });
         await db.SaveChangesAsync();
@@ -59,12 +61,14 @@ public sealed class PageVisitTests
             Assert.That(old.UserAgent, Is.Empty);
             Assert.That(old.QueryString, Is.EqualTo("?src=whatsapp"));
             Assert.That(old.IsAnonymised, Is.True);
+            Assert.That(old.Username, Is.EqualTo("old-leader"));
             Assert.That(visit.Source, Is.EqualTo("whatsapp"));
             Assert.That(visit.SourceType, Is.EqualTo("vanilla"));
             Assert.That(visit.IsAnonymised, Is.False);
             Assert.That(visit.RecordedAt, Is.EqualTo(now));
             Assert.That(visit.IpFingerprint, Has.Length.EqualTo(64).And.Not.Contains("203.0.113.10"));
             Assert.That(visit.UserAgent, Is.EqualTo("Test browser"));
+            Assert.That(visit.Username, Is.EqualTo("leader"));
             Assert.That(visit.Page, Is.EqualTo(request.Page));
             Assert.That(visit.QueryString, Is.EqualTo(request.QueryString));
             Assert.That(visit.ReferrerOrigin, Is.EqualTo(request.ReferrerOrigin));
@@ -74,6 +78,23 @@ public sealed class PageVisitTests
             Assert.That(visit.ResponseCompletedAt, Is.EqualTo(request.ResponseCompletedAt));
             Assert.That(visit.ResponseDurationMs, Is.EqualTo(1000));
         });
+    }
+
+    [Test]
+    public async Task IgnoresNameClaimsFromUnauthenticatedVisitors()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "untrusted")]))
+        };
+        var service = new PageVisitService(db, Fingerprints(), TimeProvider.System);
+
+        await service.RecordAsync(new CreatePageVisitRequest { Page = "/" }, context, CancellationToken.None);
+
+        Assert.That((await db.PageVisits.SingleAsync()).Username, Is.Null);
     }
 
     [Test]

@@ -432,6 +432,56 @@ describe('ScoutScoresPageComponent', () => {
     expect(root.querySelector('#management-heading')?.textContent).toContain('Score management');
   });
 
+  it('toggles selected scores and refreshes the ledger and dashboard', async () => {
+    let finishToggle!: () => void;
+    const toggle = vi.spyOn(api, 'toggleScoutScoresDisplayed').mockReturnValue(new Promise<void>(resolve => finishToggle = resolve));
+    const list = vi.spyOn(api, 'listScoutScores').mockResolvedValue({ items: [], page: 1, pageSize: 15, totalCount: 0 });
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.page.set('management');
+    component.isManager.set(true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const buttons = () => [...root.querySelectorAll<HTMLButtonElement>('.table-actions button')];
+    expect(buttons().map(button => button.textContent?.trim())).toEqual(['Toggle displayed', 'Delete selected (0)']);
+    expect(buttons()[0].disabled).toBe(true);
+    component.selectedIds.set(['shown', 'hidden']);
+    fixture.detectChanges();
+    buttons()[0].click();
+    fixture.detectChanges();
+    expect(toggle).toHaveBeenCalledWith(['shown', 'hidden']);
+    expect(buttons().every(button => button.disabled)).toBe(true);
+    expect(buttons()[0].textContent).toContain('Updating');
+    finishToggle();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.selectedIds()).toEqual([]);
+    expect(component.managementSuccess()).toContain('2 scores');
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(api.getScoutScoreDashboard).toHaveBeenCalledTimes(2);
+  });
+
+  it('retains the selection and shows an error when toggling fails', async () => {
+    vi.spyOn(api, 'toggleScoutScoresDisplayed').mockRejectedValue(new Error('Scores no longer available.'));
+    const fixture = TestBed.createComponent(ScoutScoresPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.page.set('management');
+    component.isManager.set(true);
+    component.selectedIds.set(['missing']);
+    await component.toggleDisplayed();
+    fixture.detectChanges();
+    expect(component.selectedIds()).toEqual(['missing']);
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain('Scores no longer available.');
+    expect(component.togglingDisplayed()).toBe(false);
+    component.isManager.set(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Toggle displayed');
+  });
+
   it('shows notes, skips unmatched Members and reports skipped rows when committing', async () => {
     vi.spyOn(api, 'listScoutScores').mockResolvedValue({
       items: [], page: 1, pageSize: 15, totalCount: 0

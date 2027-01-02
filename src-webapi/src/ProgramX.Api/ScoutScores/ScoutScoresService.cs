@@ -385,6 +385,14 @@ public sealed class ScoutScoresService(
         return deleted == uniqueIds.Length;
     }
 
+    public async Task<bool> ToggleDisplayedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var uniqueIds = ids.Distinct().ToArray();
+        if (uniqueIds.Length == 0 || uniqueIds.Length > 100)
+            throw new ScoutScoreValidationException("Select between 1 and 100 scores to toggle.");
+        return await scores.ToggleDisplayedAsync(uniqueIds, cancellationToken) == uniqueIds.Length;
+    }
+
     private async Task<OsmScoreMember> FindMemberAsync(string id, CancellationToken cancellationToken)
     {
         var matches = (await osm.GetMembersAsync(cancellationToken)).Where(member => member.Id == id).ToArray();

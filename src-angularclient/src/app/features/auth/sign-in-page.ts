@@ -26,6 +26,7 @@ import type { HealthResponse } from '../../core/api-contract';
             <span class="section-icon"><svg lucideShieldCheck [size]="19" aria-hidden="true"></svg></span>
             <h1>Sign in</h1>
             <p class="auth-intro">Sign in to your Program.X account.</p>
+            <p class="field-note">Page visits and Parent Portal link clicks are tracked. While signed in, your username is recorded and kept with these records for 12 months.</p>
             <p class="field-note" role="status">API status: {{ apiStatus() }}</p>
             @if (errorMessage()) {
               <div role="alert" class="alert alert-error mt-3">

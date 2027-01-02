@@ -49,6 +49,10 @@ const configuredApiOrigin = (globalThis as { programxApiOrigin?: string }).progr
 export const apiBaseUrl = `${configuredApiOrigin.replace(/\/+$/, '')}/api`;
 const accessTokenStorageKey = 'programx.accessToken';
 
+export function getAccessToken(): string | null {
+  return window.localStorage.getItem(accessTokenStorageKey);
+}
+
 function parseDashboardActivityExtra(input: unknown, kind: ActivityExtraKind): ActivityExtra {
   const value = asRecord(input, 'activity information');
   const description = value['description'] == null ? null : asString(value['description'], 'activity description');
@@ -1052,6 +1056,7 @@ export class LiveApiClient implements ApiClient {
           id: asNumber(item['id'], 'request id'),
           recordedAt: asDateString(item['recordedAt'], 'request time'),
           page: asString(item['page'], 'request page'),
+          username: text(item['username'], 'request username'),
           source: text(item['source'], 'request source'),
           type: text(item['type'], 'request type'),
           parentPortal: asBoolean(item['parentPortal'], 'Parent Portal flag'),
@@ -1166,6 +1171,13 @@ export class LiveApiClient implements ApiClient {
     });
   }
 
+  async toggleScoutScoresDisplayed(ids: string[]): Promise<void> {
+    await this.request('/scouts/scores/toggle-displayed', {
+      method: 'POST',
+      body: JSON.stringify({ ids })
+    });
+  }
+
   async listScoutMessages(): Promise<ScoutMessage[]> {
     return asArray(await this.request('/scouts/messages'), 'Scout messages').map(parseScoutMessage);
   }
@@ -1236,7 +1248,7 @@ export class LiveApiClient implements ApiClient {
   }
 
   private getAccessToken(): string | null {
-    return window.localStorage.getItem(accessTokenStorageKey);
+    return getAccessToken();
   }
 
   private parseScoutsActivity(value: unknown): ScoutsActivity {

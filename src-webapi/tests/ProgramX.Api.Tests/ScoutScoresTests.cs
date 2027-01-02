@@ -35,7 +35,8 @@ public sealed class ScoutScoresTests
             nameof(ScoutScoresController.PreviewAttendance),
             nameof(ScoutScoresController.CommitAttendance),
             nameof(ScoutScoresController.Delete),
-            nameof(ScoutScoresController.BulkDelete)
+            nameof(ScoutScoresController.BulkDelete),
+            nameof(ScoutScoresController.ToggleDisplayed)
         };
 
         Assert.Multiple(() =>
@@ -621,6 +622,72 @@ public sealed class ScoutScoresTests
         var publicScores = await repository.GetPublicByTermAsync("term-1", CancellationToken.None);
 
         Assert.That(publicScores, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ToggleDisplayedInvertsMixedScoresAndChangesPublicVisibility()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        var displayed = Score(new DateOnly(2026, 12, 28), 1, "won-game");
+        var hidden = Score(new DateOnly(2026, 12, 28), 1, "won-game", displayed: false);
+        db.ScoutScores.AddRange(displayed, hidden);
+        await db.SaveChangesAsync();
+        var repository = new ScoutScoreRepository(db);
+        var service = new ScoutScoresService(repository, Substitute.For<IOsmScoreDirectoryClient>(), TimeProvider.System);
+
+        Assert.That(await service.ToggleDisplayedAsync([displayed.Id, hidden.Id, hidden.Id], CancellationToken.None), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(displayed.Displayed, Is.False);
+            Assert.That(hidden.Displayed, Is.True);
+        });
+        Assert.That((await repository.GetPublicByTermAsync("term-1", CancellationToken.None)).Select(score => score.Id),
+            Is.EqualTo(new[] { hidden.Id }));
+    }
+
+    [Test]
+    public async Task ToggleDisplayedRejectsMissingOrDeletedScoresWithoutChangingAny()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        var active = Score(new DateOnly(2026, 12, 28), 1, "won-game");
+        var deleted = Score(new DateOnly(2026, 12, 28), 1, "won-game", deleted: true);
+        db.ScoutScores.AddRange(active, deleted);
+        await db.SaveChangesAsync();
+        var service = new ScoutScoresService(new ScoutScoreRepository(db), Substitute.For<IOsmScoreDirectoryClient>(), TimeProvider.System);
+
+        Assert.That(await service.ToggleDisplayedAsync([active.Id, Guid.NewGuid()], CancellationToken.None), Is.False);
+        Assert.That(await service.ToggleDisplayedAsync([active.Id, deleted.Id], CancellationToken.None), Is.False);
+        Assert.That(active.Displayed, Is.True);
+        Assert.That(deleted.Displayed, Is.True);
+        await Assert.ThrowsAsync<ScoutScoreValidationException>(() => service.ToggleDisplayedAsync([], CancellationToken.None));
+        await Assert.ThrowsAsync<ScoutScoreValidationException>(() =>
+            service.ToggleDisplayedAsync(Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()).ToArray(), CancellationToken.None));
+    }
+
+    [Test]
+    public async Task ToggleDisplayedControllerReturnsCorrectStatuses()
+    {
+        var service = Substitute.For<IScoutScoresService>();
+        var id = Guid.NewGuid();
+        service.ToggleDisplayedAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(false, true);
+        var controller = new ScoutScoresController(service, NullLogger<ScoutScoresController>.Instance, Substitute.For<IAuthorizationService>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var invalid = (ObjectResult)await controller.ToggleDisplayed(null, CancellationToken.None);
+        var missing = (ObjectResult)await controller.ToggleDisplayed(new ToggleScoutScoresDisplayedRequest([id]), CancellationToken.None);
+        var success = await controller.ToggleDisplayed(new ToggleScoutScoresDisplayedRequest([id]), CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(invalid.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+            Assert.That(missing.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+            Assert.That(success, Is.InstanceOf<NoContentResult>());
+        });
     }
 
     private static ScoutScore Score(

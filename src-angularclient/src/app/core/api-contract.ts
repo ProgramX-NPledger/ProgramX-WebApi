@@ -110,6 +110,7 @@ export interface ApiClient {
   commitScoutAttendance(date: string, revision: string): Promise<ScoutScoreImportResult>;
   deleteScoutScore(id: string): Promise<void>;
   bulkDeleteScoutScores(ids: string[]): Promise<void>;
+  toggleScoutScoresDisplayed(ids: string[]): Promise<void>;
   getScoutRequestSummary(termId: string): Promise<ScoutRequestSummary>;
   listScoutRequests(query: ScoutRequestQuery): Promise<ScoutRequestPage>;
   listScoutMessages(): Promise<ScoutMessage[]>;
@@ -297,7 +298,7 @@ export interface ScoutsRssResponse {
 }
 
 export type ScoutRequestSortBy =
-  'recordedAt' | 'page' | 'source' | 'type' | 'parentPortal' | 'referrer' | 'statusCode' | 'durationMs' | 'browser';
+  'recordedAt' | 'page' | 'username' | 'source' | 'type' | 'parentPortal' | 'referrer' | 'statusCode' | 'durationMs' | 'browser';
 
 export interface ScoutRequestSummary {
   startDate: string;
@@ -310,6 +311,7 @@ export interface ScoutRequest {
   id: number;
   recordedAt: string;
   page: string;
+  username: string | null;
   source: string | null;
   type: string | null;
   parentPortal: boolean;
@@ -333,6 +335,7 @@ export interface ScoutRequestQuery {
   sortDirection: 'asc' | 'desc';
   date?: string;
   pagePath?: string;
+  username?: string;
   source?: string;
   type?: string;
   parentPortal?: string;

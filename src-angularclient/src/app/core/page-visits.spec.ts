@@ -1,9 +1,28 @@
 import { pageVisits } from './page-visits';
 
 describe('page visit reporting', () => {
+  beforeEach(() => window.localStorage.removeItem('programx.accessToken'));
   afterEach(() => {
+    window.localStorage.removeItem('programx.accessToken');
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('sends the signed-in token without accepting a username from the browser', async () => {
+    window.localStorage.setItem('programx.accessToken', 'synthetic-token');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+
+    await pageVisits.record('/scouts', false);
+
+    const options = fetchMock.mock.calls[0][1]!;
+    expect(new Headers(options.headers).get('Authorization')).toBe('Bearer synthetic-token');
+    expect(JSON.parse(String(options.body))).not.toHaveProperty('username');
+  });
+
+  it('does not send an authorization header for guests', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    await pageVisits.record('/scouts', false);
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false);
   });
 
   it('reports the initial document response and all query parameters', async () => {

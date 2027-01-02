@@ -91,6 +91,8 @@ describe('App', () => {
     fixture.detectChanges();
     await router.navigateByUrl('/signin');
     fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-sign-in-page')?.textContent)
+      .toContain('your username is recorded and kept with these records for 12 months');
 
     vi.useFakeTimers();
     const stop = communicationStatus.start();
@@ -1928,6 +1930,18 @@ describe('App', () => {
     await expect(client.listScoutsFiles()).rejects.toThrow('Invalid Scouts file.');
     fetchMock.mockResolvedValue(new Response(null, { status: 502 }));
     await expect(client.getScoutsFile('42')).rejects.toThrow('File download failed (502).');
+  });
+
+  it('reads and filters Scout request usernames', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      items: [{ id: 1, recordedAt: '2026-09-01T10:00:00Z', page: '/scouts/messages', username: 'leader',
+        source: null, type: null, parentPortal: false, referrer: null, statusCode: null, durationMs: null, browser: '' }],
+      page: 1, pageSize: 20, totalCount: 1
+    }), { status: 200 }));
+    const client = new LiveApiClient();
+    const result = await client.listScoutRequests({ termId: 'term-1', page: 1, sortBy: 'username', sortDirection: 'asc', username: 'leader' });
+    expect(result.items[0].username).toBe('leader');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('username=leader');
   });
 
   it('validates activity file responses and reports an older API as unavailable', async () => {

@@ -305,6 +305,31 @@ public sealed class ScoutScoresController(
         }
     }
 
+    /// <summary>Inverts the displayed value of each selected active score.</summary>
+    [EndpointSummary("Toggle selected scores' displayed values")]
+    [EndpointDescription("Atomically inverts the displayed value of each selected active score.")]
+    [Authorize(Policy = ProgramXConstants.ScoutingRole)]
+    [HttpPost("toggle-displayed")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ToggleDisplayed(
+        [FromBody] ToggleScoutScoresDisplayedRequest? request, CancellationToken cancellationToken)
+    {
+        if (request?.Ids is null)
+            return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Select scores to toggle.");
+        try
+        {
+            return await scores.ToggleDisplayedAsync(request.Ids, cancellationToken)
+                ? NoContent()
+                : Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "One or more scores were not found.");
+        }
+        catch (ScoutScoreValidationException exception)
+        {
+            return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, exception.Message);
+        }
+    }
+
     private IActionResult OsmError(OsmTokenException exception, string message)
         => OsmError(exception, message, null);
 

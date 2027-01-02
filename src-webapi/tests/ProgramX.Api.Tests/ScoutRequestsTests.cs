@@ -55,4 +55,30 @@ public sealed class ScoutRequestsTests
         Assert.That(direct!.Items.Single().Page, Is.EqualTo("/"));
         Assert.That(await service.GetSummaryAsync("unknown", CancellationToken.None), Is.Null);
     }
+
+    [Test]
+    public async Task ReturnsFiltersAndSortsRecordedUsernames()
+    {
+        var options = new DbContextOptionsBuilder<ProgramXDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new ProgramXDbContext(options);
+        var date = new DateTimeOffset(2026, 9, 2, 10, 0, 0, TimeSpan.Zero);
+        db.PageVisits.AddRange(
+            new PageVisit { RecordedAt = date, Page = "/scouts/messages", Username = "zoe" },
+            new PageVisit { RecordedAt = date, Page = "/scouts/messages", Username = "alex" },
+            new PageVisit { RecordedAt = date, Page = "/scouts/messages" });
+        await db.SaveChangesAsync();
+        var osm = Substitute.For<IOsmScoreDirectoryClient>();
+        osm.GetTermsAsync(Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new OsmScoreTerm("term-1", "Autumn", new DateOnly(2026, 9, 1), new DateOnly(2026, 12, 31))
+        });
+        var service = new ScoutRequestsService(db, osm, TimeProvider.System);
+
+        var sorted = await service.GetPageAsync(new ScoutRequestQuery { TermId = "term-1", SortBy = "username", SortDirection = "asc" }, CancellationToken.None);
+        var filtered = await service.GetPageAsync(new ScoutRequestQuery { TermId = "term-1", Username = "alex" }, CancellationToken.None);
+
+        Assert.That(sorted!.Items.Select(item => item.Username), Is.EqualTo(new string?[] { null, "alex", "zoe" }));
+        Assert.That(filtered!.Items.Select(item => item.Username), Is.EqualTo(new[] { "alex" }));
+    }
 }

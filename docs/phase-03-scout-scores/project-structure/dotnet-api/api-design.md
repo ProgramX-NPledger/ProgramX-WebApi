@@ -58,6 +58,7 @@ These are ProgramX routes, not OSM routes. The existing API uses unversioned `/a
 | `POST /api/scouts/scores/import` | Commit a resolved import of up to 1,000 rows atomically. Skip Members not found in OSM; reject the whole request if any other row is invalid. Requires `scouting`. | `201` |
 | `DELETE /api/scouts/scores/{scoreId}` | Soft-delete one score. Requires `scouting`. | `204` |
 | `POST /api/scouts/scores/bulk-delete` | Soft-delete the selected scores. Requires `scouting`. | `204` |
+| `POST /api/scouts/scores/toggle-displayed` | Invert each selected score's displayed value atomically. Requires `scouting`; rejects the selection if any score is missing or deleted. | `204` |
 
 The management endpoint supports sorting by every displayed column; filters for term, score, reason, and entered-by; and pagination of up to 15 records per page. Public score data is grouped by Patrol. The chart retains the selected term's date axis and identifies observed displayed-score points so clients can break lines across missing scoring weeks; cards compare each Patrol's latest scoring Monday–Sunday with the preceding Monday–Sunday.
 

@@ -90,3 +90,12 @@ Content-Type: application/json
 {
   "ids": ["{{scoreId}}"]
 }
+
+### Invert the displayed value of each selected score atomically
+POST {{baseUrl}}/api/scouts/scores/toggle-displayed
+Authorization: Bearer {{scoutingToken}}
+Content-Type: application/json
+
+{
+  "ids": ["{{scoreId}}"]
+}

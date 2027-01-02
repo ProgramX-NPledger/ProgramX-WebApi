@@ -368,9 +368,16 @@ const bestPatrolTips = [
 
           <div class="table-toolbar">
             <p>{{ management()?.totalCount ?? 0 }} active score entries</p>
-            <button class="btn btn-error btn-sm" type="button" [disabled]="selectedIds().length === 0 || deleting()" (click)="deleteSelected()">
-              {{ deleting() ? 'Deleting…' : 'Delete selected (' + selectedIds().length + ')' }}
-            </button>
+            <div class="table-actions">
+              @if (isManager()) {
+              <button class="btn btn-outline btn-sm" type="button" [disabled]="selectedIds().length === 0 || deleting() || togglingDisplayed() || managementLoading()" (click)="toggleDisplayed()">
+                {{ togglingDisplayed() ? 'Updating…' : 'Toggle displayed' }}
+              </button>
+              }
+              <button class="btn btn-error btn-sm" type="button" [disabled]="selectedIds().length === 0 || deleting() || togglingDisplayed() || managementLoading()" (click)="deleteSelected()">
+                {{ deleting() ? 'Deleting…' : 'Delete selected (' + selectedIds().length + ')' }}
+              </button>
+            </div>
           </div>
           @if (managementLoading()) {
             <div class="empty-state" role="status">Loading score entries…</div>
@@ -379,7 +386,7 @@ const bestPatrolTips = [
               <table class="score-table">
                 <thead>
                   <tr>
-                    <th><input type="checkbox" aria-label="Select all scores on this page" [checked]="allPageSelected()" (change)="togglePageSelection($event)"></th>
+                    <th><input type="checkbox" aria-label="Select all scores on this page" [checked]="allPageSelected()" [disabled]="deleting() || togglingDisplayed()" (change)="togglePageSelection($event)"></th>
                     <th><button type="button" (click)="sort('enteredAt')">Date entered{{ sortMarker('enteredAt') }}</button></th>
                     <th><button type="button" (click)="sort('scoreDate')">Date of score{{ sortMarker('scoreDate') }}</button></th>
                     <th><button type="button" (click)="sort('score')">Score{{ sortMarker('score') }}</button></th>
@@ -392,7 +399,7 @@ const bestPatrolTips = [
                 <tbody>
                   @for (item of management()!.items; track item.id) {
                     <tr>
-                      <td><input type="checkbox" [attr.aria-label]="'Select score from ' + formatDate(item.scoreDate)" [checked]="selectedIds().includes(item.id)" (change)="toggleSelection(item.id, $event)"></td>
+                      <td><input type="checkbox" [attr.aria-label]="'Select score from ' + formatDate(item.scoreDate)" [checked]="selectedIds().includes(item.id)" [disabled]="deleting() || togglingDisplayed()" (change)="toggleSelection(item.id, $event)"></td>
                       <td>{{ formatDateTime(item.enteredAt) }}</td>
                       <td>{{ formatDate(item.scoreDate) }}</td>
                       <td><strong [class.positive]="item.score > 0" [class.negative]="item.score < 0">{{ signed(item.score) }}</strong></td>
@@ -520,6 +527,7 @@ export class ScoutScoresPageComponent implements OnInit {
   readonly managementSuccess = signal('');
   readonly selectedIds = signal<string[]>([]);
   readonly deleting = signal(false);
+  readonly togglingDisplayed = signal(false);
   readonly importing = signal(false);
   readonly importError = signal('');
   readonly importPreview = signal<ScoutScoreImportPreview | null>(null);
@@ -786,6 +794,24 @@ export class ScoutScoresPageComponent implements OnInit {
       this.managementError.set(this.errorMessage(error));
     } finally {
       this.deleting.set(false);
+    }
+  }
+
+  async toggleDisplayed(): Promise<void> {
+    const ids = this.selectedIds();
+    if (ids.length === 0 || this.togglingDisplayed() || this.deleting() || this.managementLoading()) return;
+    this.togglingDisplayed.set(true);
+    this.managementError.set('');
+    this.managementSuccess.set('');
+    try {
+      await api.toggleScoutScoresDisplayed(ids);
+      this.selectedIds.set([]);
+      this.managementSuccess.set(`Displayed status updated for ${ids.length} score${ids.length === 1 ? '' : 's'}.`);
+      await Promise.all([this.loadManagement(), this.loadDashboard()]);
+    } catch (error) {
+      this.managementError.set(`${this.errorMessage(error)} Refresh scores before retrying.`);
+    } finally {
+      this.togglingDisplayed.set(false);
     }
   }
 

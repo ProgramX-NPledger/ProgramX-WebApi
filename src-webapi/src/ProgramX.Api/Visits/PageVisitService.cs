@@ -20,6 +20,7 @@ public sealed class PageVisitService(ProgramXDbContext db, ClientIpFingerprint f
         {
             RecordedAt = clock.GetUtcNow(),
             IpFingerprint = fingerprints.Get(context),
+            Username = context.User.Identity?.IsAuthenticated == true ? context.User.Identity.Name : null,
             UserAgent = context.Request.Headers.UserAgent.ToString(),
             ReferrerOrigin = request.ReferrerOrigin,
             Page = request.Page,

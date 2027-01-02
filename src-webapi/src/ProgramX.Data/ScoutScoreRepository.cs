@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using ProgramX.Domain;
 using ProgramX.Model;
 
@@ -141,5 +142,36 @@ public sealed class ScoutScoreRepository(ProgramXDbContext db) : IScoutScoreRepo
         }
         await db.SaveChangesAsync(cancellationToken);
         return scores.Count;
+    }
+
+    public async Task<int> ToggleDisplayedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var query = db.ScoutScores.Where(score => ids.Contains(score.Id) && !score.IsDeleted);
+        if (!db.Database.IsRelational())
+        {
+            var scores = await query.ToListAsync(cancellationToken);
+            if (scores.Count != ids.Count) return 0;
+            foreach (var score in scores)
+                score.Displayed = !score.Displayed;
+            await db.SaveChangesAsync(cancellationToken);
+            return scores.Count;
+        }
+
+        // Retrying an uncertain commit could invert the same scores twice.
+        var strategy = new ToggleExecutionStrategy(db);
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var updated = await query.ExecuteUpdateAsync(
+                setters => setters.SetProperty(score => score.Displayed, score => !score.Displayed), cancellationToken);
+            if (updated != ids.Count) return 0;
+            await transaction.CommitAsync(cancellationToken);
+            return updated;
+        });
+    }
+
+    private sealed class ToggleExecutionStrategy(DbContext context) : ExecutionStrategy(context, 0, TimeSpan.Zero)
+    {
+        protected override bool ShouldRetryOn(Exception exception) => false;
     }
 }
