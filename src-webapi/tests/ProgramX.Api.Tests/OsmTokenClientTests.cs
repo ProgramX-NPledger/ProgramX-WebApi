@@ -412,7 +412,7 @@ public sealed class OsmTokenClientTests
             "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
             "/ext/programme/" when QueryHelpers.ParseQuery(request.RequestUri.Query)["action"] == "getProgrammeSummary" =>
                 Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00"}]}"""),
-            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","config":{"programmes_at_home":{"enabled":true}},"planning_notes":"PRIVATE_PREPARATION","prenotes":"PRIVATE_LEADER","games":"PRIVATE_GAMES","activity_notes":"PRIVATE_ACTIVITY","postnotes":"PRIVATE_END","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
+            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","config":{"programmes_at_home":{"enabled":true}},"planning_notes":"PRIVATE_PREPARATION","prenotes":"PRIVATE_LEADER","games":"PRIVATE_GAMES","activity_notes":"PRIVATE_ACTIVITY","postnotes":"PRIVATE_END","leaders":"PRIVATE_STAFF_NOTES","primary_leader_id":"101","notesforhelpingparents":"PRIVATE_HELPER_NOTES","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
             "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
             "/v3/events/event/20/summary" => Json("""{"status":true,"data":{"at_home":{"enabled":true},"members":[{"full_name":"PRIVATE_MEMBER"}]},"meta":{"event":{"eventid":20,"publicnotes":"<p>Parent event notes</p>","kit_list_collection_id":0,"notes":"PRIVATE_LEADER","members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
             "/v3/events/event/20/badges" => Json("""{"status":true,"data":[{"badgeLongName":"Orienteer","picture":"sites/onlinescoutmanager.co.uk/badge_images/img_1.png"}]}"""),
@@ -499,6 +499,74 @@ public sealed class OsmTokenClientTests
         var schedule = await client.GetMeetingScheduleAsync("10", "1", CancellationToken.None);
         if (empty) Assert.That(schedule.Activities, Is.Empty);
         else Assert.That(schedule.Activities, Is.Null);
+    }
+
+    [TestCase("123", true)]
+    [TestCase("0", true)]
+    [TestCase("456", false)]
+    public async Task MeetingStaffingResolvesLeaderAndPreservesNotesWhenUnavailable(string leaderId, bool available)
+    {
+        var leaderRequests = 0;
+        var handler = new StubHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/ext/programme/")
+                return Json($$"""{"items":[{"eveningid":"10","planning_notes":"","prenotes":"","games":"","activity_notes":"","postnotes":"","activities":[],"primary_leader_id":"{{leaderId}}","leaders":"**Leader notes**","parentsrequired":"2","notesforhelpingparents":"Helper notes","help":[{"scout":"PRIVATE_MEMBER"}]}]}""");
+            leaderRequests++;
+            Assert.That(request.RequestUri.AbsolutePath, Is.EqualTo("/ext/members/contact/"));
+            var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
+            Assert.That(query["action"].ToString(), Is.EqualTo("getListOfMembers"));
+            Assert.That(query["sectionid"].ToString(), Is.EqualTo("54338"));
+            Assert.That(query["termid"].ToString(), Is.EqualTo("1"));
+            return Json("""{"items":[{"scoutid":123,"full_name":"Alex Example"},{"scoutid":999,"full_name":"PRIVATE_OTHER"}]}""");
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var logger = new RecordingLogger<OsmUpcomingClient>();
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
+
+        var schedule = await client.GetMeetingScheduleAsync("10", "1", CancellationToken.None);
+        Assert.That(schedule.Staffing, Is.EqualTo(new UpcomingMeetingStaffing(
+            leaderId == "123" ? "Alex Example" : null, available, "**Leader notes**", 2, "Helper notes")));
+        Assert.That(leaderRequests, Is.EqualTo(leaderId == "0" ? 0 : 1));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(schedule), Does.Not.Contain("PRIVATE_"));
+        Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("Alex Example").And.Not.Contain("PRIVATE_"));
+    }
+
+    [TestCase("[]", "invalid_response")]
+    [TestCase("""{"status":false}""", "unsuccessful_status")]
+    [TestCase("""{"status":true,"items":{}}""", "invalid_members")]
+    [TestCase("""{"items":[]}""", "leader_not_listed")]
+    [TestCase("""{"items":[{"scoutid":"bad","full_name":"PRIVATE_NAME"}]}""", "invalid_member_id")]
+    [TestCase("""{"items":[{"scoutid":123,"full_name":"PRIVATE_NAME"},{"scoutid":"123","full_name":"PRIVATE_NAME"}]}""", "duplicate_leader")]
+    [TestCase("""{"items":[{"scoutid":123,"full_name":null}]}""", "invalid_leader_name")]
+    public async Task MeetingLeaderDiagnosticsReportOnlySafeFailureReason(string leaderResponse, string reason)
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath == "/ext/programme/"
+            ? Json("""{"items":[{"eveningid":"10","planning_notes":"","prenotes":"","games":"","activity_notes":"","postnotes":"","activities":[],"primary_leader_id":"123","leaders":"","parentsrequired":"2","notesforhelpingparents":""}]}""")
+            : Json(leaderResponse));
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var logger = new RecordingLogger<OsmUpcomingClient>();
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
+
+        var schedule = await client.GetMeetingScheduleAsync("10", "1", CancellationToken.None);
+        Assert.That(schedule.Staffing!.LeaderNameAvailable, Is.False);
+        var warning = logger.Messages.Single(message => message.StartsWith("OSM meeting leader lookup is unavailable.", StringComparison.Ordinal));
+        Assert.That(warning, Does.Contain($"Reason: {reason}").And.Not.Contain("PRIVATE_NAME").And.Not.Contain("123"));
+    }
+
+    [Test]
+    public async Task MeetingLeaderFallsBackToMemberFirstAndLastName()
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath == "/ext/programme/"
+            ? Json("""{"items":[{"eveningid":"10","planning_notes":"","prenotes":"","games":"","activity_notes":"","postnotes":"","activities":[],"primary_leader_id":"123","leaders":"","parentsrequired":"0","notesforhelpingparents":""}]}""")
+            : Json("""{"items":[{"scoutid":"123","firstname":"Alex","lastname":"Example"}]}"""));
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var schedule = await client.GetMeetingScheduleAsync("10", "1", CancellationToken.None);
+        Assert.That(schedule.Staffing!.LeaderName, Is.EqualTo("Alex Example"));
     }
 
     [TestCase("""{"items":[{"eveningid":"10","planning_notes":{},"prenotes":"Welcome","games":"","activity_notes":null,"postnotes":""}]}""")]

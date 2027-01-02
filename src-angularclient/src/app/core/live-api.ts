@@ -890,10 +890,27 @@ export class LiveApiClient implements ApiClient {
       if (!Object.hasOwn(value, name)) throw new Error('Invalid meeting schedule.');
       return asNullableString(value[name], `meeting schedule ${name}`);
     };
+    let staffing: UpcomingMeetingSchedule['staffing'] = null;
+    if (value['staffing'] !== null) {
+      const item = asRecord(value['staffing'], 'meeting staffing');
+      const leaderName = item['leaderName'];
+      const leaderNameAvailable = item['leaderNameAvailable'];
+      const leaderNotes = item['leaderNotes'];
+      const adultsRequired = item['adultsRequired'];
+      const adultNotes = item['adultNotes'];
+      if ((leaderName !== null && (typeof leaderName !== 'string' || !leaderName.trim())) ||
+          typeof leaderNameAvailable !== 'boolean' || (!leaderNameAvailable && leaderName !== null) ||
+          (leaderNotes !== null && typeof leaderNotes !== 'string') ||
+          (adultNotes !== null && typeof adultNotes !== 'string') ||
+          (adultsRequired !== null && (typeof adultsRequired !== 'number' || !Number.isSafeInteger(adultsRequired) || adultsRequired < 0))) {
+        throw new Error('Invalid meeting staffing.');
+      }
+      staffing = { leaderName, leaderNameAvailable, leaderNotes, adultsRequired, adultNotes };
+    }
     return {
       preparation: field('preparation'), startOfMeeting: field('startOfMeeting'), games: field('games'),
       activity: field('activity'), endOfMeeting: field('endOfMeeting'),
-      activities: value['activities'] === null ? null : parseProgrammeActivities(value['activities'], 'programme')
+      activities: value['activities'] === null ? null : parseProgrammeActivities(value['activities'], 'programme'), staffing
     };
   }
 

@@ -155,6 +155,27 @@ import { TermRoadmapComponent } from './term-roadmap.component';
             }
             <p>Arrange to help with Leaders through <a href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">Parent Portal</a> or WhatsApp.</p>
           </section>
+          @if (leaderAccess() === 'leader' && item.activity.type === 'meeting') {
+            <section class="staffing-card" aria-labelledby="staffing-heading">
+              <h2 id="staffing-heading">Meeting staffing</h2>
+              @if (scheduleState() === 'idle' || scheduleState() === 'loading') {
+                <app-scouts-loading size="sm" label="Loading meeting staffing" />
+              } @else if (scheduleState() === 'error' || !schedule()?.staffing) {
+                <p role="alert">Meeting staffing is unavailable. Please try again.</p>
+                <button class="btn btn-sm" type="button" (click)="loadSchedule()">Try again</button>
+              } @else if (schedule()?.staffing; as staffing) {
+                <h3>Leader in charge</h3>
+                <p>@if (!staffing.leaderNameAvailable) { Unavailable } @else { {{ staffing.leaderName || 'Not assigned' }} }</p>
+                @if (staffing.leaderNotes) { <h4>Notes</h4><div class="activity-description-markdown" [innerHTML]="renderMarkdown(staffing.leaderNotes)"></div> }
+                <h3>Additional adults required</h3>
+                <p>{{ staffing.adultsRequired === null ? 'Unavailable' : staffing.adultsRequired }}</p>
+                @if (staffing.adultNotes) { <h4>Notes</h4><div class="activity-description-markdown" [innerHTML]="renderMarkdown(staffing.adultNotes)"></div> }
+                @if (!staffing.leaderNameAvailable) {
+                  <button class="btn btn-sm" type="button" (click)="loadSchedule()">Retry leader lookup</button>
+                }
+              }
+            </section>
+          }
           @if (leaderAccess() === 'guest' || leaderAccess() === 'other') {
             <section class="leader-card" aria-labelledby="leader-heading">
               <h2 id="leader-heading">For Leaders</h2>
@@ -252,13 +273,16 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     .back-link { color:var(--workspace-accent-text); text-decoration:underline; }
     .detail-grid { display:grid; grid-template-columns:minmax(0,70fr) minmax(0,30fr); gap:16px; align-items:start; }
     .detail-main,.detail-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
-    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card,.leader-card,.schedule-card,.meeting-activity-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
-    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2,.leader-card h2,.schedule-card h2,.meeting-activity-card h2 { margin:0; font-size:17px; }
+    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card,.leader-card,.schedule-card,.meeting-activity-card,.staffing-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
+    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2,.leader-card h2,.schedule-card h2,.meeting-activity-card h2,.staffing-card h2 { margin:0; font-size:17px; }
     .schedule-card h3 { margin:14px 0 4px; color:var(--scouts-meeting-colour); font-size:14px; font-weight:700; text-transform:uppercase; }
     .schedule-card h3 ~ h3 { border-top:1px solid #d8dee9; padding-top:14px; }
     .schedule-card p, .schedule-card .activity-description-markdown { overflow-wrap:anywhere; }
     .meeting-activity-card h3 { margin:14px 0 4px; color:var(--scouts-meeting-colour); font-size:14px; font-weight:700; text-transform:uppercase; }
     .meeting-activity-card .activity-description-markdown { overflow-wrap:anywhere; }
+    .staffing-card h3 { margin:12px 0 4px; color:var(--scouts-meeting-colour); font-size:14px; font-weight:700; }
+    .staffing-card h4 { margin:8px 0 4px; font-size:13px; font-weight:700; }
+    .staffing-card p, .staffing-card .activity-description-markdown { overflow-wrap:anywhere; }
     .leader-card p { margin:10px 0; font-size:13px; line-height:1.45; }
     .helper-card.helper-needed { background:#fff7ed; border-color:#fdba74; }
     .helper-card.helper-welcome { background:#f0fdf4; border-color:#86efac; }
@@ -302,11 +326,11 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     @media(max-width:760px){ .detail-grid { grid-template-columns:1fr; } }
     @media print {
       .detail-heading, app-term-roadmap, .share-card, .leader-card, .helper-card, .at-home-links, .at-home-card button,
-      .files-card button:not(.file-download), .schedule-card button, .meeting-activity-card button { display:none; }
+      .files-card button:not(.file-download), .schedule-card button, .meeting-activity-card button, .staffing-card button { display:none; }
       .detail-grid { display:block; }
       .detail-main, .detail-side { display:block; }
-      .kit-card, .at-home-card, .helper-card, .booking-card, .files-card, .schedule-card, .meeting-activity-card { margin-top:12px; }
-      .schedule-card h3, .meeting-activity-card h3 { color:#000; }
+      .kit-card, .at-home-card, .helper-card, .booking-card, .files-card, .schedule-card, .meeting-activity-card, .staffing-card { margin-top:12px; }
+      .schedule-card h3, .meeting-activity-card h3, .staffing-card h3 { color:#000; }
       .print-at-home { display:block; }
       .print-at-home h3 { margin:12px 0 4px; font-size:15px; font-weight:700; }
       .print-at-home h4 { margin:8px 0 4px; font-weight:700; }

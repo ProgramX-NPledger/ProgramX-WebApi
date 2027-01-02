@@ -215,6 +215,15 @@ export interface UpcomingMeetingSchedule {
   activity: string | null;
   endOfMeeting: string | null;
   activities: UpcomingScoutsAtHomeActivity[] | null;
+  staffing: UpcomingMeetingStaffing | null;
+}
+
+export interface UpcomingMeetingStaffing {
+  leaderName: string | null;
+  leaderNameAvailable: boolean;
+  leaderNotes: string | null;
+  adultsRequired: number | null;
+  adultNotes: string | null;
 }
 
 export interface UpcomingScoutsAtHomeActivity {

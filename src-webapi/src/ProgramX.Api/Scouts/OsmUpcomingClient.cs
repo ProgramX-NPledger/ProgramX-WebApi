@@ -45,10 +45,14 @@ public sealed record UpcomingScoutsActivityDetail(
     int? MaximumAttendees, bool AttendanceLimitUnavailable, UpcomingScoutsBookingSettings? BookingSettings,
     UpcomingScoutsAtHome? AtHome = null, bool AtHomeUnavailable = false);
 
-/// <summary>Leader-only notes and activities for an upcoming meeting; null activities indicate an unavailable lookup.</summary>
+/// <summary>Leader-only staffing details for a meeting.</summary>
+public sealed record UpcomingMeetingStaffing(
+    string? LeaderName, bool LeaderNameAvailable, string? LeaderNotes, int? AdultsRequired, string? AdultNotes);
+
+/// <summary>Leader-only notes, activities and staffing for an upcoming meeting.</summary>
 public sealed record UpcomingMeetingSchedule(
     string? Preparation, string? StartOfMeeting, string? Games, string? Activity, string? EndOfMeeting,
-    IReadOnlyList<UpcomingScoutsAtHomeActivity>? Activities);
+    IReadOnlyList<UpcomingScoutsAtHomeActivity>? Activities, UpcomingMeetingStaffing? Staffing);
 
 public interface IOsmUpcomingClient
 {
@@ -188,6 +192,7 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             var activity = OptionalText(record, "activity_notes", 100_000);
             var end = OptionalText(record, "postnotes", 100_000);
             IReadOnlyList<UpcomingScoutsAtHomeActivity>? activities;
+            var rateLimited = false;
             try
             {
                 if (!record.TryGetProperty("activities", out var items) || items.ValueKind != JsonValueKind.Array)
@@ -206,14 +211,99 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             catch (OsmTokenException exception)
             {
                 logger.LogWarning("OSM meeting activities are unavailable. Status: {StatusCode}", exception.StatusCode);
+                rateLimited = exception.StatusCode == StatusCodes.Status429TooManyRequests;
                 activities = null;
             }
+            UpcomingMeetingStaffing? staffing;
+            try
+            {
+                var leaderId = Required(record, "primary_leader_id");
+                if (leaderId.Length > 20 || !leaderId.All(char.IsAsciiDigit))
+                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                var leaderNotes = OptionalText(record, "leaders", 100_000);
+                var adultNotes = OptionalText(record, "notesforhelpingparents", 100_000);
+                var adultsRequired = Count(record, "parentsrequired");
+                var leaderNameAvailable = leaderId.All(c => c == '0');
+                string? leaderName = null;
+                if (!leaderNameAvailable && !rateLimited)
+                {
+                    try
+                    {
+                        using var users = await GetAsync("ext/members/contact/", new()
+                        {
+                            ["action"] = "getListOfMembers", ["sectionid"] = section, ["termid"] = term,
+                            ["sort"] = "firstname"
+                        },
+                            token, "meeting_leader", cancellationToken);
+                        leaderName = ReadMeetingLeaderName(users.RootElement, leaderId);
+                        leaderNameAvailable = true;
+                    }
+                    catch (OsmTokenException exception)
+                    {
+                        logger.LogWarning("OSM meeting leader lookup is unavailable. Status: {StatusCode}, Reason: {Reason}",
+                            exception.StatusCode, exception.FailureReason ?? "request_failed");
+                    }
+                }
+                staffing = new UpcomingMeetingStaffing(leaderName, leaderNameAvailable, leaderNotes, adultsRequired, adultNotes);
+            }
+            catch (OsmTokenException exception)
+            {
+                logger.LogWarning("OSM meeting staffing is unavailable. Status: {StatusCode}", exception.StatusCode);
+                staffing = null;
+            }
             return new UpcomingMeetingSchedule(
-                preparation, start, games, activity, end, activities);
+                preparation, start, games, activity, end, activities, staffing);
         }
         finally
         {
             Limit.Release();
+        }
+    }
+
+    private static string ReadMeetingLeaderName(JsonElement root, string leaderId)
+    {
+        static OsmTokenException Invalid(string reason) =>
+            new(StatusCodes.Status502BadGateway, failureReason: reason);
+
+        if (root.ValueKind != JsonValueKind.Object)
+            throw Invalid("invalid_response");
+        if (root.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.False)
+            throw Invalid("unsuccessful_status");
+        if (!root.TryGetProperty("items", out var members) || members.ValueKind != JsonValueKind.Array ||
+            members.GetArrayLength() > 10_000)
+            throw Invalid("invalid_members");
+        JsonElement? leader = null;
+        foreach (var member in members.EnumerateArray())
+        {
+            string memberId;
+            try
+            {
+                memberId = NumericId(member, "scoutid");
+            }
+            catch (OsmTokenException)
+            {
+                throw Invalid("invalid_member_id");
+            }
+            if (memberId != leaderId) continue;
+            if (leader is not null)
+                throw Invalid("duplicate_leader");
+            leader = member;
+        }
+        if (leader is null)
+            throw Invalid("leader_not_listed");
+        try
+        {
+            var item = leader.Value;
+            string? NamePart(string field) => item.TryGetProperty(field, out _) ? OptionalText(item, field, 256) : null;
+            var name = NamePart("full_name") ?? string.Join(' ', new[] { NamePart("firstname"), NamePart("lastname") }
+                .Where(part => part is not null));
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 512 || name.Any(char.IsControl))
+                throw Invalid("invalid_leader_name");
+            return name;
+        }
+        catch (OsmTokenException exception) when (exception.FailureReason is null)
+        {
+            throw Invalid("invalid_leader_name");
         }
     }
 
