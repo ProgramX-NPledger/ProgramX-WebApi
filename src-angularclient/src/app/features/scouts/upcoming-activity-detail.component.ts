@@ -62,6 +62,23 @@ import { TermRoadmapComponent } from './term-roadmap.component';
                   }
                 }
               </section>
+              @if (scheduleState() === 'loaded') {
+                @if (schedule()?.activities; as activities) {
+                  @for (activity of activities; track activity.id) {
+                    <section class="meeting-activity-card">
+                      <h2>{{ activity.title }}</h2>
+                      @if (activity.description) { <h3>Description</h3><div class="activity-description-markdown" [innerHTML]="renderMarkdown(activity.description)"></div> }
+                      @if (activity.resources) { <h3>Resources</h3><div class="activity-description-markdown" [innerHTML]="renderMarkdown(activity.resources)"></div> }
+                      @if (activity.instructions) { <h3>Instructions</h3><div class="activity-description-markdown" [innerHTML]="renderMarkdown(activity.instructions)"></div> }
+                    </section>
+                  }
+                } @else {
+                  <section class="meeting-activity-card">
+                    <p role="alert">Meeting activities are unavailable. Please try again.</p>
+                    <button class="btn btn-sm" type="button" (click)="loadSchedule()">Try again</button>
+                  </section>
+                }
+              }
             }
             @if (item.activity.atHomeEnabled === true) {
               <section class="at-home-card" aria-labelledby="at-home-heading">
@@ -235,11 +252,13 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     .back-link { color:var(--workspace-accent-text); text-decoration:underline; }
     .detail-grid { display:grid; grid-template-columns:minmax(0,70fr) minmax(0,30fr); gap:16px; align-items:start; }
     .detail-main,.detail-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
-    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card,.leader-card,.schedule-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
-    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2,.leader-card h2,.schedule-card h2 { margin:0; font-size:17px; }
+    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card,.leader-card,.schedule-card,.meeting-activity-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
+    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2,.leader-card h2,.schedule-card h2,.meeting-activity-card h2 { margin:0; font-size:17px; }
     .schedule-card h3 { margin:14px 0 4px; color:var(--scouts-meeting-colour); font-size:14px; font-weight:700; text-transform:uppercase; }
     .schedule-card h3 ~ h3 { border-top:1px solid #d8dee9; padding-top:14px; }
     .schedule-card p, .schedule-card .activity-description-markdown { overflow-wrap:anywhere; }
+    .meeting-activity-card h3 { margin:14px 0 4px; color:var(--scouts-meeting-colour); font-size:14px; font-weight:700; text-transform:uppercase; }
+    .meeting-activity-card .activity-description-markdown { overflow-wrap:anywhere; }
     .leader-card p { margin:10px 0; font-size:13px; line-height:1.45; }
     .helper-card.helper-needed { background:#fff7ed; border-color:#fdba74; }
     .helper-card.helper-welcome { background:#f0fdf4; border-color:#86efac; }
@@ -283,11 +302,11 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     @media(max-width:760px){ .detail-grid { grid-template-columns:1fr; } }
     @media print {
       .detail-heading, app-term-roadmap, .share-card, .leader-card, .helper-card, .at-home-links, .at-home-card button,
-      .files-card button:not(.file-download), .schedule-card button { display:none; }
+      .files-card button:not(.file-download), .schedule-card button, .meeting-activity-card button { display:none; }
       .detail-grid { display:block; }
       .detail-main, .detail-side { display:block; }
-      .kit-card, .at-home-card, .helper-card, .booking-card, .files-card, .schedule-card { margin-top:12px; }
-      .schedule-card h3 { color:#000; }
+      .kit-card, .at-home-card, .helper-card, .booking-card, .files-card, .schedule-card, .meeting-activity-card { margin-top:12px; }
+      .schedule-card h3, .meeting-activity-card h3 { color:#000; }
       .print-at-home { display:block; }
       .print-at-home h3 { margin:12px 0 4px; font-size:15px; font-weight:700; }
       .print-at-home h4 { margin:8px 0 4px; font-weight:700; }

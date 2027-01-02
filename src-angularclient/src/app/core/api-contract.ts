@@ -214,6 +214,7 @@ export interface UpcomingMeetingSchedule {
   games: string | null;
   activity: string | null;
   endOfMeeting: string | null;
+  activities: UpcomingScoutsAtHomeActivity[] | null;
 }
 
 export interface UpcomingScoutsAtHomeActivity {

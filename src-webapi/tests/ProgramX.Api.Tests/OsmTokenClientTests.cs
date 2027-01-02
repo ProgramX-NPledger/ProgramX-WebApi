@@ -435,7 +435,7 @@ public sealed class OsmTokenClientTests
     }
 
     [Test]
-    public async Task MeetingScheduleReturnsOnlyTheFiveLeaderNotesForUpcomingMeetings()
+    public async Task MeetingScheduleReturnsNotesAndAllProgrammeActivitiesForUpcomingMeetings()
     {
         var logger = new RecordingLogger<OsmUpcomingClient>();
         var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
@@ -443,7 +443,10 @@ public sealed class OsmTokenClientTests
             "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
             "/ext/programme/" when QueryHelpers.ParseQuery(request.RequestUri.Query)["action"] == "getProgrammeSummary" =>
                 Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00"}]}"""),
-            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","planning_notes":"Prepare","prenotes":"Welcome","games":"Game","activity_notes":"Activity","postnotes":"Finish","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
+            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","planning_notes":"Prepare","prenotes":"Welcome","games":"Game","activity_notes":"Activity","postnotes":"Finish","activities":[{"activityid":"101","activity_unique_id":"201","programmes_at_home":"1"},{"activityid":"102","activity_unique_id":"202","programmes_at_home":"0"}],"help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
+            "/ext/programme/activities/" when QueryHelpers.ParseQuery(request.RequestUri.Query)["id"] == "101" =>
+                Json("""{"details":{"id":"201","activityid":"101","title":"Activity one","description":"Description","resources":"Resources","instructions":"Instructions","author":"PRIVATE_AUTHOR"}}"""),
+            "/ext/programme/activities/" => Json("""{"details":{"id":"202","activityid":"102","title":"Activity two","description":null,"resources":"","instructions":"Second"}}"""),
             "/ext/events/summary/" => Json("""{"items":[]}"""),
             _ => throw new AssertionException("Unexpected request")
         });
@@ -452,10 +455,50 @@ public sealed class OsmTokenClientTests
         var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
 
         var schedule = await client.GetMeetingScheduleAsync("10", CancellationToken.None);
-        Assert.That(schedule, Is.EqualTo(new UpcomingMeetingSchedule("Prepare", "Welcome", "Game", "Activity", "Finish")));
+        Assert.That(schedule, Is.Not.Null);
+        Assert.That((schedule!.Preparation, schedule.StartOfMeeting, schedule.Games, schedule.Activity, schedule.EndOfMeeting),
+            Is.EqualTo(("Prepare", "Welcome", "Game", "Activity", "Finish")));
+        Assert.That(schedule.Activities, Is.EqualTo(new[]
+        {
+            new UpcomingScoutsAtHomeActivity("201", "Activity one", "Description", "Resources", "Instructions"),
+            new UpcomingScoutsAtHomeActivity("202", "Activity two", null, null, "Second")
+        }));
         Assert.That(System.Text.Json.JsonSerializer.Serialize(schedule), Does.Not.Contain("PRIVATE_MEMBER"));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(schedule), Does.Not.Contain("PRIVATE_AUTHOR"));
         Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("Prepare").And.Not.Contain("PRIVATE_MEMBER"));
         Assert.That(await client.GetMeetingScheduleAsync("999", CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task MeetingScheduleKeepsNotesWhenProgrammeActivityIsInvalid()
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath == "/ext/programme/"
+            ? Json("""{"items":[{"eveningid":"10","planning_notes":"Prepare","prenotes":"","games":"","activity_notes":"","postnotes":"","activities":[{"activityid":"101","activity_unique_id":"201"}]}]}""")
+            : Json("""{"details":{"id":"999","activityid":"101","title":"Wrong","description":"","resources":"","instructions":""}}"""));
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var schedule = await client.GetMeetingScheduleAsync("10", "1", CancellationToken.None);
+        Assert.That(schedule.Preparation, Is.EqualTo("Prepare"));
+        Assert.That(schedule.Activities, Is.Null);
+    }
+
+    [TestCase("[]", true)]
+    [TestCase("null", false)]
+    [TestCase("""[{"activityid":"101","activity_unique_id":"201"},{"activityid":"101","activity_unique_id":"201"}]""", false)]
+    public async Task MeetingScheduleDistinguishesEmptyFromInvalidActivityLists(string activities, bool empty)
+    {
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath == "/ext/programme/"
+            ? Json($$"""{"items":[{"eveningid":"10","planning_notes":"","prenotes":"","games":"","activity_notes":"","postnotes":"","activities":{{activities}}}]}""")
+            : Json("""{"details":{"id":"201","activityid":"101","title":"Activity","description":"","resources":"","instructions":""}}"""));
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var schedule = await client.GetMeetingScheduleAsync("10", "1", CancellationToken.None);
+        if (empty) Assert.That(schedule.Activities, Is.Empty);
+        else Assert.That(schedule.Activities, Is.Null);
     }
 
     [TestCase("""{"items":[{"eveningid":"10","planning_notes":{},"prenotes":"Welcome","games":"","activity_notes":null,"postnotes":""}]}""")]

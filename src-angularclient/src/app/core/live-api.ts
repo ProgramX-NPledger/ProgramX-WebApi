@@ -357,6 +357,26 @@ function parseActivityBadges(value: unknown): UpcomingScoutsBadge[] {
   });
 }
 
+function parseProgrammeActivities(value: unknown, label: 'at-home' | 'programme'): NonNullable<UpcomingScoutsActivityDetail['atHome']>['activities'] {
+  const seen = new Set<string>();
+  return asArray(value, `${label} activities`).map(entry => {
+    const item = asRecord(entry, `${label} activity`);
+    const id = asString(item['id'], `${label} activity id`);
+    const title = asString(item['title'], `${label} activity title`);
+    const description = item['description'];
+    const resources = item['resources'];
+    const instructions = item['instructions'];
+    if (!/^[0-9]{1,20}$/.test(id) || !title.trim() || seen.has(id) ||
+        (description !== null && typeof description !== 'string') ||
+        (resources !== null && typeof resources !== 'string') ||
+        (instructions !== null && typeof instructions !== 'string')) {
+      throw new Error(`Invalid ${label} activity.`);
+    }
+    seen.add(id);
+    return { id, title, description, resources, instructions };
+  });
+}
+
 function parseUpcomingActivity(item: unknown): UpcomingScoutsActivity {
   const value = asRecord(item, 'upcoming Scouts activity');
   const type = asString(value['type'], 'activity type');
@@ -845,23 +865,7 @@ export class LiveApiClient implements ApiClient {
       const home = asRecord(rawAtHome, 'at-home details');
       const introduction = home['introduction'];
       if (introduction !== null && typeof introduction !== 'string') throw new Error('Invalid at-home introduction.');
-      const seen = new Set<string>();
-      const activities = asArray(home['activities'], 'at-home activities').map(entry => {
-        const item = asRecord(entry, 'at-home activity');
-        const id = asString(item['id'], 'at-home activity id');
-        const title = asString(item['title'], 'at-home activity title');
-        const description = item['description'];
-        const resources = item['resources'];
-        const instructions = item['instructions'];
-        if (!/^[0-9]{1,20}$/.test(id) || !title.trim() || seen.has(id) ||
-            (description !== null && typeof description !== 'string') ||
-            (resources !== null && typeof resources !== 'string') ||
-            (instructions !== null && typeof instructions !== 'string')) {
-          throw new Error('Invalid at-home activity.');
-        }
-        seen.add(id);
-        return { id, title, description, resources, instructions };
-      });
+      const activities = parseProgrammeActivities(home['activities'], 'at-home');
       atHome = { introduction, activities };
     }
     return {
@@ -888,7 +892,8 @@ export class LiveApiClient implements ApiClient {
     };
     return {
       preparation: field('preparation'), startOfMeeting: field('startOfMeeting'), games: field('games'),
-      activity: field('activity'), endOfMeeting: field('endOfMeeting')
+      activity: field('activity'), endOfMeeting: field('endOfMeeting'),
+      activities: value['activities'] === null ? null : parseProgrammeActivities(value['activities'], 'programme')
     };
   }
 

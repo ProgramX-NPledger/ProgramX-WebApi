@@ -28,7 +28,7 @@ describe('App', () => {
     vi.spyOn(api, 'listScoutScoreTerms').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingScoutsFiles').mockResolvedValue([]);
     vi.spyOn(api, 'getMeetingSchedule').mockResolvedValue({
-      preparation: null, startOfMeeting: null, games: null, activity: null, endOfMeeting: null
+      preparation: null, startOfMeeting: null, games: null, activity: null, endOfMeeting: null, activities: []
     });
     vi.spyOn(api, 'listUpcomingActivitiesWithFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingAtHome').mockResolvedValue([]);
@@ -1110,7 +1110,37 @@ describe('App', () => {
       expect(card?.querySelector('a')?.getAttribute('href')).toBe('/signin');
       expect(root.querySelector('.detail-actions button')).toBeNull();
       expect(api.getMeetingSchedule).not.toHaveBeenCalled();
+      expect(root.querySelector('.meeting-activity-card')).toBeNull();
     }
+    fixture.destroy();
+  });
+
+  it('keeps schedule notes visible and retries unavailable meeting activities', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'leader', email: 'leader@example.test', role: 'normal', hasScoutsRole: true, roles: ['scouting']
+    });
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    });
+    const notes = { preparation: 'Prepare', startOfMeeting: null, games: null, activity: null, endOfMeeting: null };
+    vi.mocked(api.getMeetingSchedule).mockResolvedValueOnce({ ...notes, activities: null }).mockResolvedValueOnce({
+      ...notes, activities: [{ id: '201', title: 'Activity', description: null, resources: null, instructions: null }]
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.schedule-card')?.textContent).toContain('Prepare');
+    expect(root.querySelector('.meeting-activity-card [role="alert"]')?.textContent).toContain('unavailable');
+    root.querySelector<HTMLButtonElement>('.meeting-activity-card button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.meeting-activity-card h2')?.textContent).toBe('Activity');
     fixture.destroy();
   });
 
@@ -1125,7 +1155,11 @@ describe('App', () => {
     });
     vi.mocked(api.getMeetingSchedule).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue({
       preparation: '**Prepare**\n\n<https://example.org> and `<script>`', startOfMeeting: 'Welcome', games: '- Game one\n- Game two',
-      activity: null, endOfMeeting: 'Finish<script>unsafe()</script>'
+      activity: null, endOfMeeting: 'Finish<script>unsafe()</script>',
+      activities: [
+        { id: '201', title: 'First activity', description: '**Make** a shelter', resources: '- Rope', instructions: '*Build* it' },
+        { id: '202', title: 'Second activity', description: null, resources: null, instructions: 'Finish' }
+      ]
     });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
@@ -1149,6 +1183,13 @@ describe('App', () => {
     expect(card.querySelectorAll('li')).toHaveLength(2);
     expect(card.textContent).toContain('Not provided.');
     expect(card.textContent).not.toContain('unsafe()');
+    const activities = root.querySelectorAll('.meeting-activity-card');
+    expect(activities).toHaveLength(2);
+    expect(activities[0].querySelector('h2')?.textContent).toBe('First activity');
+    expect(activities[0].querySelector('strong')?.textContent).toBe('Make');
+    expect(activities[0].querySelector('li')?.textContent).toBe('Rope');
+    expect(activities[0].querySelector('em')?.textContent).toBe('Build');
+    expect(activities[1].querySelector('h2')?.textContent).toBe('Second activity');
     fixture.destroy();
   });
 
@@ -1184,7 +1225,7 @@ describe('App', () => {
     let resolveOld!: (schedule: Awaited<ReturnType<typeof api.getMeetingSchedule>>) => void;
     vi.mocked(api.getMeetingSchedule).mockImplementation(id => id === '10'
       ? new Promise(resolve => { resolveOld = resolve; })
-      : Promise.resolve({ preparation: 'New meeting notes', startOfMeeting: null, games: null, activity: null, endOfMeeting: null }));
+      : Promise.resolve({ preparation: 'New meeting notes', startOfMeeting: null, games: null, activity: null, endOfMeeting: null, activities: [] }));
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -1196,7 +1237,7 @@ describe('App', () => {
 
     await router.navigateByUrl('/scouts/upcoming/meeting/11');
     await new Promise(resolve => setTimeout(resolve, 0));
-    resolveOld({ preparation: 'Old meeting notes', startOfMeeting: null, games: null, activity: null, endOfMeeting: null });
+    resolveOld({ preparation: 'Old meeting notes', startOfMeeting: null, games: null, activity: null, endOfMeeting: null, activities: [] });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.schedule-card')?.textContent).toContain('New meeting notes');
@@ -1905,7 +1946,7 @@ describe('App', () => {
   });
 
   it('validates every meeting schedule field from the API', async () => {
-    const schedule = { preparation: 'Prepare', startOfMeeting: null, games: 'Games', activity: 'Activity', endOfMeeting: 'Finish' };
+    const schedule = { preparation: 'Prepare', startOfMeeting: null, games: 'Games', activity: 'Activity', endOfMeeting: 'Finish', activities: [] };
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify(schedule), { status: 200 })
     );
@@ -1917,6 +1958,8 @@ describe('App', () => {
     const { endOfMeeting: _endOfMeeting, ...incomplete } = schedule;
     fetchMock.mockResolvedValue(new Response(JSON.stringify(incomplete), { status: 200 }));
     await expect(client.getMeetingSchedule('10')).rejects.toThrow('Invalid meeting schedule');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ...schedule, activities: [{ id: '1', title: 'Invalid' }] }), { status: 200 }));
+    await expect(client.getMeetingSchedule('10')).rejects.toThrow('Invalid');
   });
 
   it('validates at-home details from the API', async () => {

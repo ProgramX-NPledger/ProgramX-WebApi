@@ -33,7 +33,7 @@ public sealed record UpcomingScoutsKitList(string Name, string? Instructions, IR
 /// <summary>Parent-facing confirmation deadline and change settings for an event.</summary>
 public sealed record UpcomingScoutsBookingSettings(DateOnly? ConfirmationDeadline, bool ConfirmationDeadlineAvailable, bool? AllowChanges);
 
-/// <summary>Parent-facing content for an activity selected for participation at home.</summary>
+/// <summary>Selected content for a programme activity.</summary>
 public sealed record UpcomingScoutsAtHomeActivity(string Id, string Title, string? Description, string? Resources, string? Instructions);
 
 /// <summary>At-home introduction and selected activities.</summary>
@@ -45,9 +45,10 @@ public sealed record UpcomingScoutsActivityDetail(
     int? MaximumAttendees, bool AttendanceLimitUnavailable, UpcomingScoutsBookingSettings? BookingSettings,
     UpcomingScoutsAtHome? AtHome = null, bool AtHomeUnavailable = false);
 
-/// <summary>Leader-only notes for the stages of an upcoming meeting.</summary>
+/// <summary>Leader-only notes and activities for an upcoming meeting; null activities indicate an unavailable lookup.</summary>
 public sealed record UpcomingMeetingSchedule(
-    string? Preparation, string? StartOfMeeting, string? Games, string? Activity, string? EndOfMeeting);
+    string? Preparation, string? StartOfMeeting, string? Games, string? Activity, string? EndOfMeeting,
+    IReadOnlyList<UpcomingScoutsAtHomeActivity>? Activities);
 
 public interface IOsmUpcomingClient
 {
@@ -181,12 +182,34 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             var token = await tokens.GetAccessTokenAsync(cancellationToken);
             using var document = await GetDetailDocumentAsync("meeting", id, section, term, token, cancellationToken);
             var record = DetailRecord(document, "meeting", id);
+            var preparation = OptionalText(record, "planning_notes", 100_000);
+            var start = OptionalText(record, "prenotes", 100_000);
+            var games = OptionalText(record, "games", 100_000);
+            var activity = OptionalText(record, "activity_notes", 100_000);
+            var end = OptionalText(record, "postnotes", 100_000);
+            IReadOnlyList<UpcomingScoutsAtHomeActivity>? activities;
+            try
+            {
+                if (!record.TryGetProperty("activities", out var items) || items.ValueKind != JsonValueKind.Array)
+                    throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                var result = new List<UpcomingScoutsAtHomeActivity>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var item in items.EnumerateArray())
+                {
+                    var uniqueId = NumericId(item, "activity_unique_id");
+                    if (!seen.Add(uniqueId))
+                        throw new OsmTokenException(StatusCodes.Status502BadGateway);
+                    result.Add(await GetProgrammeActivityAsync(NumericId(item, "activityid"), uniqueId, section, token, cancellationToken));
+                }
+                activities = result;
+            }
+            catch (OsmTokenException exception)
+            {
+                logger.LogWarning("OSM meeting activities are unavailable. Status: {StatusCode}", exception.StatusCode);
+                activities = null;
+            }
             return new UpcomingMeetingSchedule(
-                OptionalText(record, "planning_notes", 100_000),
-                OptionalText(record, "prenotes", 100_000),
-                OptionalText(record, "games", 100_000),
-                OptionalText(record, "activity_notes", 100_000),
-                OptionalText(record, "postnotes", 100_000));
+                preparation, start, games, activity, end, activities);
         }
         finally
         {
@@ -584,23 +607,29 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
             if (!found.Add(uniqueId))
                 throw new OsmTokenException(StatusCodes.Status502BadGateway);
             var activityId = NumericId(activity, type == "meeting" ? "activityid" : "activity_id");
-            using var document = await GetAsync("ext/programme/activities/", new()
-            {
-                ["action"] = "getActivity", ["id"] = activityId, ["version"] = "0", ["section"] = "scouts",
-                ["sectionid"] = section, ["activity_unique_id"] = uniqueId
-            }, token, "at_home_activity", cancellationToken);
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("details", out var details) ||
-                details.ValueKind != JsonValueKind.Object || NumericId(details, "id") != uniqueId ||
-                NumericId(details, "activityid") != activityId)
-                throw new OsmTokenException(StatusCodes.Status502BadGateway);
-            result.Add(new UpcomingScoutsAtHomeActivity(uniqueId, Required(details, "title"),
-                OptionalText(details, "description", 100_000), OptionalText(details, "resources", 100_000),
-                OptionalText(details, "instructions", 100_000)));
+            result.Add(await GetProgrammeActivityAsync(activityId, uniqueId, section, token, cancellationToken));
         }
         if (selected is not null && !selected.SetEquals(found))
             throw new OsmTokenException(StatusCodes.Status502BadGateway);
         return new UpcomingScoutsAtHome(introduction, result);
+    }
+
+    private async Task<UpcomingScoutsAtHomeActivity> GetProgrammeActivityAsync(string activityId, string uniqueId,
+        string section, string token, CancellationToken cancellationToken)
+    {
+        using var document = await GetAsync("ext/programme/activities/", new()
+        {
+            ["action"] = "getActivity", ["id"] = activityId, ["version"] = "0", ["section"] = "scouts",
+            ["sectionid"] = section, ["activity_unique_id"] = uniqueId
+        }, token, "programme_activity", cancellationToken);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("details", out var details) ||
+            details.ValueKind != JsonValueKind.Object || NumericId(details, "id") != uniqueId ||
+            NumericId(details, "activityid") != activityId)
+            throw new OsmTokenException(StatusCodes.Status502BadGateway);
+        return new UpcomingScoutsAtHomeActivity(uniqueId, Required(details, "title"),
+            OptionalText(details, "description", 100_000), OptionalText(details, "resources", 100_000),
+            OptionalText(details, "instructions", 100_000));
     }
 
     private static string NumericId(JsonElement value)
