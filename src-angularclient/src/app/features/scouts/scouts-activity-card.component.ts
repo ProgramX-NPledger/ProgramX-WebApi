@@ -121,6 +121,16 @@ export type ActivityExtraState = Record<ActivityExtraKind, { status: 'loading' |
     .activity-help { padding:8px 14px; background:#b45309; color:#fff; font-size:12px; font-weight:800; letter-spacing:.04em; }
     .activity-help span { font-weight:400; }
     @media(max-width:760px){ .activity-body{grid-template-columns:60px minmax(0,1fr);} }
+    @media print {
+      :host(.printable-activity) .activity-card { overflow:visible; }
+      :host(.printable-activity) .activity-body { display:block; }
+      :host(.printable-activity) .activity-date-column { float:left; width:70px; margin-right:14px; }
+      :host(.printable-activity) .activity-copy { margin:0 0 12px 84px; }
+      :host(.printable-activity) .activity-description { clear:both; }
+      :host(.printable-activity) .activity-help { display:none; }
+      :host(.printable-activity) .activity-type, :host(.printable-activity) .activity-type.event,
+      :host(.printable-activity) .activity-month { background:#fff; color:#000; }
+    }
   `]
 })
 export class ScoutsActivityCardComponent {

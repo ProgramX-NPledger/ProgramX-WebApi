@@ -43,6 +43,13 @@ public sealed class CachedOsmUpcomingClient(OsmUpcomingClient live, OsmCache cac
         return detail?.Activity.Date < Today ? null : detail;
     }
 
+    public async Task<UpcomingMeetingSchedule?> GetMeetingScheduleAsync(string id, CancellationToken cancellationToken)
+    {
+        var item = (await GetDashboardSummaryAsync(cancellationToken))
+            .FirstOrDefault(x => x.Activity.Type == "meeting" && x.Activity.Id == id);
+        return item is null ? null : await live.GetMeetingScheduleAsync(id, item.Term, cancellationToken);
+    }
+
     private IReadOnlyList<UpcomingScoutsActivity> Current(IReadOnlyList<UpcomingScoutsActivity> activities)
     {
         var today = Today;

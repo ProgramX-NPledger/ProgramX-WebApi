@@ -4,7 +4,7 @@ import { plainText } from './plain-text';
 
 const markdown = createSafeMarkdown();
 
-function descriptionText(value: string | null): string {
+export function markdownSourceText(value: string | null): string {
   const source = value ?? '';
   let prefix = 'PROGRAMXMARKDOWNPLACEHOLDER';
   while (source.includes(prefix)) prefix += 'X';
@@ -33,7 +33,7 @@ function descriptionText(value: string | null): string {
 }
 
 export function activityDescription(value: string | null): { html: string; tags: string[] } {
-  const tokens = markdown.lexer(descriptionText(value));
+  const tokens = markdown.lexer(markdownSourceText(value));
   const protectedTokens = new WeakSet<object>();
   markdown.walkTokens(tokens, token => {
     if (token.type === 'link' || token.type === 'image') {

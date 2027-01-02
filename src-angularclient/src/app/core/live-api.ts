@@ -39,7 +39,8 @@ import type {
   UserRole,
   UpcomingScoutsActivity,
   UpcomingScoutsBadge,
-  UpcomingScoutsActivityDetail
+  UpcomingScoutsActivityDetail,
+  UpcomingMeetingSchedule
 } from './api-contract';
 import { communicationStatus } from './communication-status';
 
@@ -877,6 +878,18 @@ export class LiveApiClient implements ApiClient {
 
   async getScoutsFile(id: string): Promise<Blob> {
     return downloadScoutsFile(`/scouts/files/${encodeURIComponent(id)}`);
+  }
+
+  async getMeetingSchedule(id: string): Promise<UpcomingMeetingSchedule> {
+    const value = asRecord(await this.request(`/scouts/upcoming/meeting/${encodeURIComponent(id)}/schedule`), 'meeting schedule');
+    const field = (name: string): string | null => {
+      if (!Object.hasOwn(value, name)) throw new Error('Invalid meeting schedule.');
+      return asNullableString(value[name], `meeting schedule ${name}`);
+    };
+    return {
+      preparation: field('preparation'), startOfMeeting: field('startOfMeeting'), games: field('games'),
+      activity: field('activity'), endOfMeeting: field('endOfMeeting')
+    };
   }
 
   async listUpcomingScoutsFiles(type: 'meeting' | 'event', id: string): Promise<ScoutsSectionFile[]> {

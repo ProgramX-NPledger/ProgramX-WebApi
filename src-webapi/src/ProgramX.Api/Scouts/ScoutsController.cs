@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using ProgramX.Contract;
@@ -162,6 +163,38 @@ public sealed class ScoutsController(IScoutsOsmClient osm, IOsmUpcomingClient up
             if (exception.RetryAfter is not null)
                 Response.Headers.RetryAfter = exception.RetryAfter;
             return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Scouts activity details are unavailable.");
+        }
+    }
+
+    /// <summary>Returns leader-only schedule notes for an upcoming meeting.</summary>
+    [Authorize(Policy = ProgramXConstants.ScoutingRole)]
+    [HttpGet("upcoming/meeting/{id}/schedule")]
+    [EnableRateLimiting("scouts-upcoming")]
+    [EndpointSummary("Get an upcoming meeting's leader schedule")]
+    [ProducesResponseType(typeof(UpcomingMeetingSchedule), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetMeetingSchedule(string id, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!IsValidUpcoming("meeting", id))
+            return Error(StatusCodes.Status400BadRequest, ProgramXConstants.ErrorCodes.BadRequest, "Invalid meeting ID.");
+        try
+        {
+            var schedule = await upcoming.GetMeetingScheduleAsync(id, cancellationToken);
+            return schedule is null
+                ? Error(StatusCodes.Status404NotFound, ProgramXConstants.ErrorCodes.NotFound, "The upcoming meeting was not found.")
+                : Ok(schedule);
+        }
+        catch (OsmTokenException exception)
+        {
+            if (exception.RetryAfter is not null)
+                Response.Headers.RetryAfter = exception.RetryAfter;
+            logger.LogWarning("Meeting schedule failed. CorrelationId: {CorrelationId}, StatusCode: {StatusCode}",
+                HttpContext.TraceIdentifier, exception.StatusCode);
+            return Error(exception.StatusCode, ProgramXConstants.ErrorCodes.ServiceUnavailable, "Meeting schedule is unavailable.");
         }
     }
 

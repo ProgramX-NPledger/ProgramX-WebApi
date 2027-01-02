@@ -88,6 +88,7 @@ export interface ApiClient {
   listUpcomingActivitiesWithFiles(): Promise<UpcomingActivityWithFiles[]>;
   listUpcomingAtHome(): Promise<UpcomingActivityAtHome[]>;
   getUpcomingScoutsActivity(type: 'meeting' | 'event', id: string): Promise<UpcomingScoutsActivityDetail>;
+  getMeetingSchedule(id: string): Promise<UpcomingMeetingSchedule>;
   listUpcomingScoutsFiles(type: 'meeting' | 'event', id: string): Promise<ScoutsSectionFile[]>;
   getUpcomingScoutsFile(type: 'meeting' | 'event', id: string, fileId: string): Promise<Blob>;
   listScoutsFiles(): Promise<ScoutsSectionFile[]>;
@@ -205,6 +206,14 @@ export interface UpcomingScoutsActivityDetail {
 export interface UpcomingScoutsAtHome {
   introduction: string | null;
   activities: UpcomingScoutsAtHomeActivity[];
+}
+
+export interface UpcomingMeetingSchedule {
+  preparation: string | null;
+  startOfMeeting: string | null;
+  games: string | null;
+  activity: string | null;
+  endOfMeeting: string | null;
 }
 
 export interface UpcomingScoutsAtHomeActivity {

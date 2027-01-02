@@ -1,5 +1,6 @@
 @baseUrl = http://localhost:5202
 @adminToken = replace-with-programx-administrator-token
+@scoutingToken = replace-with-programx-scouting-token
 
 ### Start browser authorization; open the returned URL in the same browser
 POST {{baseUrl}}/api/admin/osm/authorize
@@ -41,6 +42,13 @@ GET {{baseUrl}}/api/scouts/upcoming/at-home
 
 ### Retrieve an upcoming meeting (replace with an ID from the upcoming endpoint)
 GET {{baseUrl}}/api/scouts/upcoming/meeting/10
+
+### Retrieve Leader schedule notes for an upcoming meeting
+GET {{baseUrl}}/api/scouts/upcoming/meeting/10/schedule
+Authorization: Bearer {{scoutingToken}}
+
+### Reject an anonymous schedule request
+GET {{baseUrl}}/api/scouts/upcoming/meeting/10/schedule
 
 ### An unknown upcoming activity
 GET {{baseUrl}}/api/scouts/upcoming/event/99999999999999999999

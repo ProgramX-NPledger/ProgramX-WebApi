@@ -412,7 +412,7 @@ public sealed class OsmTokenClientTests
             "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
             "/ext/programme/" when QueryHelpers.ParseQuery(request.RequestUri.Query)["action"] == "getProgrammeSummary" =>
                 Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00"}]}"""),
-            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","config":{"programmes_at_home":{"enabled":true}},"prenotes":"PRIVATE_LEADER","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
+            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","notesforparents":"<p>Parent meeting notes</p>","config":{"programmes_at_home":{"enabled":true}},"planning_notes":"PRIVATE_PREPARATION","prenotes":"PRIVATE_LEADER","games":"PRIVATE_GAMES","activity_notes":"PRIVATE_ACTIVITY","postnotes":"PRIVATE_END","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
             "/ext/events/summary/" => Json("""{"items":[{"eventid":"20","name":"Event","startdate_g":"2099-06-01"}]}"""),
             "/v3/events/event/20/summary" => Json("""{"status":true,"data":{"at_home":{"enabled":true},"members":[{"full_name":"PRIVATE_MEMBER"}]},"meta":{"event":{"eventid":20,"publicnotes":"<p>Parent event notes</p>","kit_list_collection_id":0,"notes":"PRIVATE_LEADER","members":[{"dob":"PRIVATE_BIRTHDATE"}]}}}"""),
             "/v3/events/event/20/badges" => Json("""{"status":true,"data":[{"badgeLongName":"Orienteer","picture":"sites/onlinescoutmanager.co.uk/badge_images/img_1.png"}]}"""),
@@ -432,6 +432,65 @@ public sealed class OsmTokenClientTests
         Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Not.Contain("PRIVATE_"));
         Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("PRIVATE_").And.Not.Contain(expected));
         Assert.That(await client.GetDetailAsync(type, "999", CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task MeetingScheduleReturnsOnlyTheFiveLeaderNotesForUpcomingMeetings()
+    {
+        var logger = new RecordingLogger<OsmUpcomingClient>();
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api.php" => Json("""{"54338":[{"termid":"1","enddate":"2099-12-31"}]}"""),
+            "/ext/programme/" when QueryHelpers.ParseQuery(request.RequestUri.Query)["action"] == "getProgrammeSummary" =>
+                Json("""{"items":[{"eveningid":"10","title":"Meeting","meetingdate":"2099-06-02","starttime":"18:00"}]}"""),
+            "/ext/programme/" => Json("""{"items":[{"eveningid":"10","planning_notes":"Prepare","prenotes":"Welcome","games":"Game","activity_notes":"Activity","postnotes":"Finish","help":[{"scout":"PRIVATE_MEMBER"}]}]}"""),
+            "/ext/events/summary/" => Json("""{"items":[]}"""),
+            _ => throw new AssertionException("Unexpected request")
+        });
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), logger);
+
+        var schedule = await client.GetMeetingScheduleAsync("10", CancellationToken.None);
+        Assert.That(schedule, Is.EqualTo(new UpcomingMeetingSchedule("Prepare", "Welcome", "Game", "Activity", "Finish")));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(schedule), Does.Not.Contain("PRIVATE_MEMBER"));
+        Assert.That(string.Join(" ", logger.Messages), Does.Not.Contain("Prepare").And.Not.Contain("PRIVATE_MEMBER"));
+        Assert.That(await client.GetMeetingScheduleAsync("999", CancellationToken.None), Is.Null);
+    }
+
+    [TestCase("""{"items":[{"eveningid":"10","planning_notes":{},"prenotes":"Welcome","games":"","activity_notes":null,"postnotes":""}]}""")]
+    [TestCase("""{"items":[{"eveningid":"10","prenotes":"Welcome","games":"","activity_notes":null,"postnotes":""}]}""")]
+    public async Task MeetingScheduleRejectsMissingOrInvalidNotes(string response)
+    {
+        var handler = new StubHandler((_, _) => Json(response));
+        var token = Substitute.For<IOsmTokenClient>();
+        token.GetAccessTokenAsync(Arg.Any<CancellationToken>()).Returns("token");
+        var client = new OsmUpcomingClient(new HttpClient(handler), token, Config(), new RecordingLogger<OsmUpcomingClient>());
+
+        var error = await Assert.ThrowsAsync<OsmTokenException>(() => client.GetMeetingScheduleAsync("10", "1", CancellationToken.None));
+        Assert.That(error!.StatusCode, Is.EqualTo(502));
+    }
+
+    [Test]
+    public async Task MeetingScheduleControllerRequiresScoutingAndValidatesRequests()
+    {
+        var authorization = (AuthorizeAttribute)Attribute.GetCustomAttribute(
+            typeof(ScoutsController).GetMethod(nameof(ScoutsController.GetMeetingSchedule))!, typeof(AuthorizeAttribute))!;
+        Assert.That(authorization.Policy, Is.EqualTo(ProgramXConstants.ScoutingRole));
+        var upcoming = Substitute.For<IOsmUpcomingClient>();
+        upcoming.GetMeetingScheduleAsync("99", Arg.Any<CancellationToken>()).Returns((UpcomingMeetingSchedule?)null);
+        var controller = new ScoutsController(Substitute.For<IScoutsOsmClient>(), upcoming,
+            Substitute.For<IScoutsPostsClient>(), Substitute.For<IOsmSectionFilesClient>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ScoutsController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        var invalid = (ObjectResult)await controller.GetMeetingSchedule("../99", CancellationToken.None);
+        var missing = (ObjectResult)await controller.GetMeetingSchedule("99", CancellationToken.None);
+        Assert.That(invalid.StatusCode, Is.EqualTo(400));
+        Assert.That(missing.StatusCode, Is.EqualTo(404));
+        Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+        await upcoming.Received(1).GetMeetingScheduleAsync("99", Arg.Any<CancellationToken>());
     }
 
     [TestCase("meeting", "10")]

@@ -45,6 +45,10 @@ public sealed record UpcomingScoutsActivityDetail(
     int? MaximumAttendees, bool AttendanceLimitUnavailable, UpcomingScoutsBookingSettings? BookingSettings,
     UpcomingScoutsAtHome? AtHome = null, bool AtHomeUnavailable = false);
 
+/// <summary>Leader-only notes for the stages of an upcoming meeting.</summary>
+public sealed record UpcomingMeetingSchedule(
+    string? Preparation, string? StartOfMeeting, string? Games, string? Activity, string? EndOfMeeting);
+
 public interface IOsmUpcomingClient
 {
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetDashboardAsync(CancellationToken cancellationToken);
@@ -54,6 +58,7 @@ public interface IOsmUpcomingClient
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingForFilesAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<UpcomingScoutsActivity>> GetUpcomingWithAtHomeAsync(CancellationToken cancellationToken);
     Task<UpcomingScoutsActivityDetail?> GetDetailAsync(string type, string id, CancellationToken cancellationToken);
+    Task<UpcomingMeetingSchedule?> GetMeetingScheduleAsync(string id, CancellationToken cancellationToken);
     Task<UpcomingScoutsActivity?> FindUpcomingAsync(string type, string id, CancellationToken cancellationToken);
     Task<UpcomingScoutsActivity?> FindUpcomingForDownloadAsync(string type, string id, CancellationToken cancellationToken);
 }
@@ -156,6 +161,38 @@ public sealed class OsmUpcomingClient(HttpClient httpClient, IOsmTokenClient tok
 
     public async Task<UpcomingScoutsActivityDetail?> GetDetailAsync(string type, string id, CancellationToken cancellationToken) =>
         (await LoadAsync(type, id, true, cancellationToken)).Detail;
+
+    public async Task<UpcomingMeetingSchedule?> GetMeetingScheduleAsync(string id, CancellationToken cancellationToken)
+    {
+        var item = (await GetDashboardSummaryAsync(cancellationToken))
+            .FirstOrDefault(x => x.Activity.Type == "meeting" && x.Activity.Id == id);
+        return item is null ? null : await GetMeetingScheduleAsync(id, item.Term, cancellationToken);
+    }
+
+    public async Task<UpcomingMeetingSchedule> GetMeetingScheduleAsync(string id, string term, CancellationToken cancellationToken)
+    {
+        var section = configuration["Osm:SectionId"];
+        if (string.IsNullOrWhiteSpace(section) || !section.All(char.IsAsciiDigit))
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable);
+        if (!await Limit.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken))
+            throw new OsmTokenException(StatusCodes.Status503ServiceUnavailable, transient: true);
+        try
+        {
+            var token = await tokens.GetAccessTokenAsync(cancellationToken);
+            using var document = await GetDetailDocumentAsync("meeting", id, section, term, token, cancellationToken);
+            var record = DetailRecord(document, "meeting", id);
+            return new UpcomingMeetingSchedule(
+                OptionalText(record, "planning_notes", 100_000),
+                OptionalText(record, "prenotes", 100_000),
+                OptionalText(record, "games", 100_000),
+                OptionalText(record, "activity_notes", 100_000),
+                OptionalText(record, "postnotes", 100_000));
+        }
+        finally
+        {
+            Limit.Release();
+        }
+    }
 
     public async Task<UpcomingScoutsActivity?> FindUpcomingAsync(string type, string id, CancellationToken cancellationToken) =>
         (await LoadAsync(null, null, false, cancellationToken)).Activities.FirstOrDefault(x => x.Type == type && x.Id == id);

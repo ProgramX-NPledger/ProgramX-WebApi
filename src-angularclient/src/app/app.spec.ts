@@ -27,6 +27,9 @@ describe('App', () => {
     vi.spyOn(api, 'listScoutMessages').mockResolvedValue([]);
     vi.spyOn(api, 'listScoutScoreTerms').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingScoutsFiles').mockResolvedValue([]);
+    vi.spyOn(api, 'getMeetingSchedule').mockResolvedValue({
+      preparation: null, startOfMeeting: null, games: null, activity: null, endOfMeeting: null
+    });
     vi.spyOn(api, 'listUpcomingActivitiesWithFiles').mockResolvedValue([]);
     vi.spyOn(api, 'listUpcomingAtHome').mockResolvedValue([]);
     vi.spyOn(api, 'getDashboardActivityExtra').mockResolvedValue({
@@ -1094,15 +1097,148 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const card = (fixture.nativeElement as HTMLElement).querySelector('.detail-side .leader-card');
+    const root = fixture.nativeElement as HTMLElement;
+    const card = root.querySelector('.detail-side .leader-card');
     if (button === null) {
       expect(card).toBeNull();
+      expect(root.querySelector('.detail-actions button')?.textContent?.trim()).toBe('Print');
+      expect(api.getMeetingSchedule).toHaveBeenCalledWith('10');
     } else {
       expect(card?.textContent).toContain('printing, scores management and request tracking');
       expect(card?.previousElementSibling?.classList.contains('helper-card')).toBe(true);
       expect(card?.querySelector('a')?.textContent?.trim()).toBe(button);
       expect(card?.querySelector('a')?.getAttribute('href')).toBe('/signin');
+      expect(root.querySelector('.detail-actions button')).toBeNull();
+      expect(api.getMeetingSchedule).not.toHaveBeenCalled();
     }
+    fixture.destroy();
+  });
+
+  it('shows all Leader meeting schedule notes as Markdown and retries failures', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'leader', email: 'leader@example.test', role: 'normal', hasScoutsRole: true, roles: ['scouting']
+    });
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    });
+    vi.mocked(api.getMeetingSchedule).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue({
+      preparation: '**Prepare**\n\n<https://example.org> and `<script>`', startOfMeeting: 'Welcome', games: '- Game one\n- Game two',
+      activity: null, endOfMeeting: 'Finish<script>unsafe()</script>'
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.schedule-card [role="alert"]')?.textContent).toContain('unavailable');
+    root.querySelector<HTMLButtonElement>('.schedule-card button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const card = root.querySelector('.schedule-card')!;
+    expect(Array.from(card.querySelectorAll('h3')).map(heading => heading.textContent?.trim()))
+      .toEqual(['Preparation', 'Start of meeting', 'Games', 'Activity', 'End of meeting']);
+    expect(card.querySelector('strong')?.textContent).toBe('Prepare');
+    expect(card.querySelector('a')?.getAttribute('href')).toBe('https://example.org');
+    expect(card.querySelector('code')?.textContent).toBe('<script>');
+    expect(card.querySelector('script')).toBeNull();
+    expect(card.querySelectorAll('li')).toHaveLength(2);
+    expect(card.textContent).toContain('Not provided.');
+    expect(card.textContent).not.toContain('unsafe()');
+    fixture.destroy();
+  });
+
+  it('does not request a schedule for an event, even for Leaders', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'leader', email: 'leader@example.test', role: 'normal', hasScoutsRole: true, roles: ['scouting']
+    });
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '20', type: 'event', title: 'Event', date: '2099-01-02', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/event/20');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.schedule-card')).toBeNull();
+    expect(api.getMeetingSchedule).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it('does not print an incomplete schedule or show notes from a previous meeting', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'leader', email: 'leader@example.test', role: 'normal', hasScoutsRole: true, roles: ['scouting']
+    });
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockImplementation(async (_type, id) => ({
+      activity: { id, type: 'meeting', title: `Meeting ${id}`, date: '2099-01-02', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    }));
+    let resolveOld!: (schedule: Awaited<ReturnType<typeof api.getMeetingSchedule>>) => void;
+    vi.mocked(api.getMeetingSchedule).mockImplementation(id => id === '10'
+      ? new Promise(resolve => { resolveOld = resolve; })
+      : Promise.resolve({ preparation: 'New meeting notes', startOfMeeting: null, games: null, activity: null, endOfMeeting: null }));
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector<HTMLButtonElement>('.detail-actions button')?.disabled).toBe(true);
+
+    await router.navigateByUrl('/scouts/upcoming/meeting/11');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    resolveOld({ preparation: 'Old meeting notes', startOfMeeting: null, games: null, activity: null, endOfMeeting: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.schedule-card')?.textContent).toContain('New meeting notes');
+    expect(root.querySelector('.schedule-card')?.textContent).not.toContain('Old meeting notes');
+    expect(root.querySelector<HTMLButtonElement>('.detail-actions button')?.disabled).toBe(false);
+    fixture.destroy();
+  });
+
+  it('prints the activity and full at-home details for Leaders', async () => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      username: 'leader', email: 'leader@example.test', role: 'normal', hasScoutsRole: true, roles: ['scouting']
+    });
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30',
+        endTime: '20:00', needsHelpers: null, badges: null, durationDays: null, atHomeEnabled: true },
+      description: '**Meeting details**', kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false,
+      bookingSettings: null, atHome: { introduction: '**Welcome home**', activities: [
+        { id: '201', title: 'Build a shelter', description: '**Shelter description**',
+          resources: '- Rope\n- Tarpaulin', instructions: '1. Build\n2. Check<script>unsafe()</script>' }
+      ] }
+    });
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const printButton = root.querySelector<HTMLButtonElement>('.detail-actions button')!;
+    expect(printButton.nextElementSibling?.textContent).toContain('Parent Portal');
+    printButton.click();
+    expect(print).toHaveBeenCalledOnce();
+    expect(root.querySelector('.activity-description strong')?.textContent).toBe('Meeting details');
+    expect(root.querySelector('.at-home-introduction strong')?.textContent).toBe('Welcome home');
+    const printableHome = root.querySelector('.print-at-home')!;
+    expect(printableHome.querySelector('h3')?.textContent).toBe('Build a shelter');
+    expect(printableHome.querySelector('strong')?.textContent).toBe('Shelter description');
+    expect(printableHome.querySelectorAll('ul li')).toHaveLength(2);
+    expect(printableHome.querySelectorAll('ol li')).toHaveLength(2);
+    expect(printableHome.textContent).not.toContain('unsafe()');
     fixture.destroy();
   });
 
@@ -1766,6 +1902,21 @@ describe('App', () => {
       activity, description: null, kitList: { ...kitList, items: [{ ...kitList.items[0], quantity: 0 }] }
     }), { status: 200 }));
     await expect(client.getUpcomingScoutsActivity('event', '20')).rejects.toThrow('Invalid Scouts kit item.');
+  });
+
+  it('validates every meeting schedule field from the API', async () => {
+    const schedule = { preparation: 'Prepare', startOfMeeting: null, games: 'Games', activity: 'Activity', endOfMeeting: 'Finish' };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(schedule), { status: 200 })
+    );
+    const client = new LiveApiClient();
+    expect(await client.getMeetingSchedule('10')).toEqual(schedule);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/scouts/upcoming/meeting/10/schedule');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ...schedule, games: 42 }), { status: 200 }));
+    await expect(client.getMeetingSchedule('10')).rejects.toThrow('Invalid');
+    const { endOfMeeting: _endOfMeeting, ...incomplete } = schedule;
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(incomplete), { status: 200 }));
+    await expect(client.getMeetingSchedule('10')).rejects.toThrow('Invalid meeting schedule');
   });
 
   it('validates at-home details from the API', async () => {

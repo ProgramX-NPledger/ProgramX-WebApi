@@ -878,6 +878,20 @@ select {
 .score-page .reason-choice.negative-border { border-left: 4px solid #c52d35; }
 .score-page .entry-submit { align-items: flex-end; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid color-mix(in srgb, var(--color-base-content) 10%, transparent); }
 .score-page .entry-submit p { max-width: 42rem; margin: 0; font-size: .82rem; }
+@media print {
+  body:has(app-upcoming-activity-detail) app-slow-loading-banner,
+  body:has(app-upcoming-activity-detail) .topbar,
+  body:has(app-upcoming-activity-detail) .rail { display: none; }
+  html[data-theme] body:has(app-upcoming-activity-detail),
+  html[data-theme] body:has(app-upcoming-activity-detail) .app-shell,
+  html[data-theme] body:has(app-upcoming-activity-detail) .workspace {
+    background: #fff;
+    color: #000;
+  }
+  body:has(app-upcoming-activity-detail) .shell-content { display: block; min-height: 0; }
+  body:has(app-upcoming-activity-detail) .workspace { width: 100%; min-height: 0; padding: 0; }
+  body:has(app-upcoming-activity-detail) .activity-description-markdown pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
     @media (max-width: 760px) {
 .score-page .page-heading, .score-page .section-heading { align-items: flex-start; flex-direction: column; }
 .score-page .manager-invite { align-items: flex-start; flex-direction: column; }

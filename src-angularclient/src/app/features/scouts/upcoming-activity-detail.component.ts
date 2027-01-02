@@ -4,9 +4,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideExternalLink, LucideFileText } from '@lucide/angular';
 import qrcode from 'qrcode-generator';
 import { api } from '../../core/api';
-import type { ScoutsSectionFile, UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
+import type { ScoutsSectionFile, UpcomingMeetingSchedule, UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
-import { plainText } from './plain-text';
+import { markdownSourceText } from './activity-description';
 import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 import { renderScoutMessage } from './scout-message-format';
 import { ScoutsLoadingComponent } from './scouts-loading.component';
@@ -19,9 +19,16 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     <div class="detail-page">
       <header class="detail-heading">
         <a class="back-link" [routerLink]="['/']" [queryParams]="{ service: '1stmarown-scouts' }">← Back to programme</a>
-        <a class="btn btn-primary btn-sm" href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">
-          Parent Portal <svg lucideExternalLink [size]="15" aria-hidden="true"></svg>
-        </a>
+        <div class="detail-actions">
+          @if (leaderAccess() === 'leader') {
+            <button class="btn btn-outline btn-sm" type="button"
+              [disabled]="state() !== 'data' || (activity()?.activity?.type === 'meeting' && (scheduleState() === 'idle' || scheduleState() === 'loading'))"
+              (click)="print()">Print</button>
+          }
+          <a class="btn btn-primary btn-sm" href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">
+            Parent Portal <svg lucideExternalLink [size]="15" aria-hidden="true"></svg>
+          </a>
+        </div>
       </header>
       @if (state() === 'loading') {
         <div class="detail-loading"><app-scouts-loading label="Loading activity" /></div>
@@ -33,15 +40,35 @@ import { TermRoadmapComponent } from './term-roadmap.component';
       } @else if (activity(); as item) {
         <div class="detail-grid">
           <div class="detail-main">
-            <app-scouts-activity-card [activity]="item.activity" [detail]="true" [hasFiles]="files().length > 0"
+            <app-scouts-activity-card class="printable-activity" [activity]="item.activity" [detail]="true" [hasFiles]="files().length > 0"
               [atHomeEnabled]="item.activity.atHomeEnabled === true" [description]="item.description"
               [maximumAttendees]="item.maximumAttendees" [attendanceLimitUnavailable]="item.attendanceLimitUnavailable" />
+            @if (leaderAccess() === 'leader' && item.activity.type === 'meeting') {
+              <section class="schedule-card" aria-labelledby="schedule-heading">
+                <h2 id="schedule-heading">Schedule</h2>
+                @if (scheduleState() === 'idle' || scheduleState() === 'loading') {
+                  <app-scouts-loading size="sm" label="Loading schedule" />
+                } @else if (scheduleState() === 'error') {
+                  <p role="alert">Meeting schedule is unavailable. Please try again.</p>
+                  <button class="btn btn-sm" type="button" (click)="loadSchedule()">Try again</button>
+                } @else {
+                  @for (section of scheduleSections(); track section.heading) {
+                    <h3>{{ section.heading }}</h3>
+                    @if (section.notes) {
+                      <div class="activity-description-markdown" [innerHTML]="renderMarkdown(section.notes)"></div>
+                    } @else {
+                      <p>Not provided.</p>
+                    }
+                  }
+                }
+              </section>
+            }
             @if (item.activity.atHomeEnabled === true) {
               <section class="at-home-card" aria-labelledby="at-home-heading">
                 <h2 id="at-home-heading">Participate at Home</h2>
                 @if (item.atHome; as home) {
                   @if (home.introduction) { <div class="at-home-introduction activity-description-markdown" [innerHTML]="renderMarkdown(home.introduction)"></div> }
-                  <ul>
+                  <ul class="at-home-links">
                     @for (activity of home.activities; track activity.id) {
                       <li><a [routerLink]="['/scouts/upcoming', item.activity.type, item.activity.id, 'at-home', activity.id]"
                         [queryParams]="{ service: '1stmarown-scouts' }">{{ activity.title }}</a></li>
@@ -49,6 +76,18 @@ import { TermRoadmapComponent } from './term-roadmap.component';
                       <li>No activities listed.</li>
                     }
                   </ul>
+                  <div class="print-at-home">
+                    @for (activity of home.activities; track activity.id) {
+                      <section>
+                        <h3>{{ activity.title }}</h3>
+                        @if (activity.description) { <h4>Description</h4><div class="activity-description-markdown" [innerHTML]="renderMarkdown(activity.description)"></div> }
+                        @if (activity.resources) { <h4>Resources</h4><div class="activity-description-markdown" [innerHTML]="renderMarkdown(activity.resources)"></div> }
+                        @if (activity.instructions) { <h4>Instructions</h4><div class="activity-description-markdown" [innerHTML]="renderMarkdown(activity.instructions)"></div> }
+                      </section>
+                    } @empty {
+                      <p>No activities listed.</p>
+                    }
+                  </div>
                 } @else {
                   <p role="alert">At-home activities are unavailable. Please try again.</p>
                   <button class="btn btn-sm" type="button" [disabled]="retryBlocked()" (click)="load()">Try again</button>
@@ -192,11 +231,15 @@ import { TermRoadmapComponent } from './term-roadmap.component';
   styles: [`
     .detail-page { max-width:1320px; margin:0 auto; }
     .detail-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; }
+    .detail-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
     .back-link { color:var(--workspace-accent-text); text-decoration:underline; }
     .detail-grid { display:grid; grid-template-columns:minmax(0,70fr) minmax(0,30fr); gap:16px; align-items:start; }
     .detail-main,.detail-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
-    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card,.leader-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
-    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2,.leader-card h2 { margin:0; font-size:17px; }
+    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card,.leader-card,.schedule-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
+    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2,.leader-card h2,.schedule-card h2 { margin:0; font-size:17px; }
+    .schedule-card h3 { margin:14px 0 4px; color:var(--scouts-meeting-colour); font-size:14px; font-weight:700; text-transform:uppercase; }
+    .schedule-card h3 ~ h3 { border-top:1px solid #d8dee9; padding-top:14px; }
+    .schedule-card p, .schedule-card .activity-description-markdown { overflow-wrap:anywhere; }
     .leader-card p { margin:10px 0; font-size:13px; line-height:1.45; }
     .helper-card.helper-needed { background:#fff7ed; border-color:#fdba74; }
     .helper-card.helper-welcome { background:#f0fdf4; border-color:#86efac; }
@@ -205,6 +248,7 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     .at-home-card p { margin:10px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
     .at-home-card ul { margin:10px 0 0; padding-left:20px; }
     .at-home-card a { color:#315ca8; text-decoration:underline; }
+    .print-at-home { display:none; }
     .files-card p { margin:10px 0; font-size:13px; }
     .files-card ul { margin:10px 0 0; padding:0; list-style:none; }
     .files-card li + li { margin-top:8px; }
@@ -237,11 +281,26 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     .detail-loading,.detail-error { min-height:72px; display:flex; align-items:center; gap:10px; }
     .detail-error p { margin:3px 0 0; }
     @media(max-width:760px){ .detail-grid { grid-template-columns:1fr; } }
+    @media print {
+      .detail-heading, app-term-roadmap, .share-card, .leader-card, .helper-card, .at-home-links, .at-home-card button,
+      .files-card button:not(.file-download), .schedule-card button { display:none; }
+      .detail-grid { display:block; }
+      .detail-main, .detail-side { display:block; }
+      .kit-card, .at-home-card, .helper-card, .booking-card, .files-card, .schedule-card { margin-top:12px; }
+      .schedule-card h3 { color:#000; }
+      .print-at-home { display:block; }
+      .print-at-home h3 { margin:12px 0 4px; font-size:15px; font-weight:700; }
+      .print-at-home h4 { margin:8px 0 4px; font-weight:700; }
+      .print-at-home section { overflow-wrap:anywhere; }
+    }
   `]
 })
 export class UpcomingActivityDetailComponent implements OnInit {
+  protected print(): void {
+    window.print();
+  }
   protected renderMarkdown(value: string): string {
-    return renderScoutMessage(plainText(value));
+    return renderScoutMessage(markdownSourceText(value));
   }
   protected formatBookingDate(date: string): string {
     return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
@@ -305,6 +364,18 @@ export class UpcomingActivityDetailComponent implements OnInit {
   });
   protected readonly state = signal<'loading' | 'error' | 'data'>('loading');
   protected readonly leaderAccess = signal<'loading' | 'guest' | 'other' | 'leader' | 'error'>('loading');
+  protected readonly scheduleState = signal<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+  protected readonly schedule = signal<UpcomingMeetingSchedule | null>(null);
+  protected readonly scheduleSections = computed(() => {
+    const schedule = this.schedule();
+    return schedule ? [
+      { heading: 'Preparation', notes: schedule.preparation },
+      { heading: 'Start of meeting', notes: schedule.startOfMeeting },
+      { heading: 'Games', notes: schedule.games },
+      { heading: 'Activity', notes: schedule.activity },
+      { heading: 'End of meeting', notes: schedule.endOfMeeting }
+    ] : [];
+  });
   protected readonly error = signal('');
   protected readonly retryBlocked = signal(false);
   private readonly route = inject(ActivatedRoute);
@@ -333,9 +404,26 @@ export class UpcomingActivityDetailComponent implements OnInit {
       const identity = await api.getCurrentUser();
       if (!this.destroyRef.destroyed) {
         this.leaderAccess.set(!identity ? 'guest' : identity.roles?.includes('scouting') ? 'leader' : 'other');
+        if (this.leaderAccess() === 'leader') void this.loadSchedule();
       }
     } catch {
       if (!this.destroyRef.destroyed) this.leaderAccess.set('error');
+    }
+  }
+
+  protected async loadSchedule(): Promise<void> {
+    const item = this.activity()?.activity;
+    if (this.leaderAccess() !== 'leader' || item?.type !== 'meeting' || this.scheduleState() === 'loading') return;
+    const requestId = this.requestId;
+    this.scheduleState.set('loading');
+    this.schedule.set(null);
+    try {
+      const schedule = await api.getMeetingSchedule(item.id);
+      if (requestId !== this.requestId || this.destroyRef.destroyed) return;
+      this.schedule.set(schedule);
+      this.scheduleState.set('loaded');
+    } catch {
+      if (requestId === this.requestId && !this.destroyRef.destroyed) this.scheduleState.set('error');
     }
   }
 
@@ -357,6 +445,8 @@ export class UpcomingActivityDetailComponent implements OnInit {
     const requestId = ++this.requestId;
     this.state.set('loading');
     this.activity.set(null);
+    this.schedule.set(null);
+    this.scheduleState.set('idle');
     this.files.set([]);
     this.filesState.set('idle');
     this.fileError.set('');
@@ -371,6 +461,7 @@ export class UpcomingActivityDetailComponent implements OnInit {
       if (requestId !== this.requestId || this.destroyRef.destroyed) return;
       this.activity.set(result);
       this.state.set('data');
+      void this.loadSchedule();
       void this.loadFiles();
     } catch (error) {
       if (requestId !== this.requestId || this.destroyRef.destroyed) return;
