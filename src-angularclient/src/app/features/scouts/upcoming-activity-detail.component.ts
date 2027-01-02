@@ -99,6 +99,18 @@ import { TermRoadmapComponent } from './term-roadmap.component';
             }
             <p>Arrange to help with Leaders through <a href="https://www.onlinescoutmanager.co.uk/login.php" target="_blank" rel="noreferrer">Parent Portal</a> or WhatsApp.</p>
           </section>
+          @if (leaderAccess() === 'guest' || leaderAccess() === 'other') {
+            <section class="leader-card" aria-labelledby="leader-heading">
+              <h2 id="leader-heading">For Leaders</h2>
+              <p>Leaders with a scouting account can see extra information and use tools such as printing, scores management and request tracking.</p>
+              <a class="btn btn-primary btn-sm" routerLink="/signin">{{ leaderAccess() === 'guest' ? 'Sign in' : 'Sign in with a Leader account' }}</a>
+            </section>
+          } @else if (leaderAccess() === 'error') {
+            <section class="leader-card" role="status">
+              <p>Leader access could not be checked.</p>
+              <button class="btn btn-outline btn-sm" type="button" (click)="loadLeaderAccess()">Try again</button>
+            </section>
+          }
           @if (item.activity.type === 'event') {
             <section class="booking-card" aria-labelledby="booking-heading">
               <h2 id="booking-heading">How to book</h2>
@@ -183,8 +195,9 @@ import { TermRoadmapComponent } from './term-roadmap.component';
     .back-link { color:var(--workspace-accent-text); text-decoration:underline; }
     .detail-grid { display:grid; grid-template-columns:minmax(0,70fr) minmax(0,30fr); gap:16px; align-items:start; }
     .detail-main,.detail-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
-    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
-    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2 { margin:0; font-size:17px; }
+    .share-card,.kit-card,.booking-card,.files-card,.at-home-card,.helper-card,.leader-card { border:1px solid #d8dee9; border-radius:10px; background:#fff; color:#172033; padding:16px; }
+    .share-card h2,.kit-card h2,.booking-card h2,.files-card h2,.at-home-card h2,.helper-card h2,.leader-card h2 { margin:0; font-size:17px; }
+    .leader-card p { margin:10px 0; font-size:13px; line-height:1.45; }
     .helper-card.helper-needed { background:#fff7ed; border-color:#fdba74; }
     .helper-card.helper-welcome { background:#f0fdf4; border-color:#86efac; }
     .helper-card p { margin:10px 0 0; font-size:13px; line-height:1.45; }
@@ -291,6 +304,7 @@ export class UpcomingActivityDetailComponent implements OnInit {
     return Array.from(groups, ([heading, items]) => ({ heading, items }));
   });
   protected readonly state = signal<'loading' | 'error' | 'data'>('loading');
+  protected readonly leaderAccess = signal<'loading' | 'guest' | 'other' | 'leader' | 'error'>('loading');
   protected readonly error = signal('');
   protected readonly retryBlocked = signal(false);
   private readonly route = inject(ActivatedRoute);
@@ -303,6 +317,7 @@ export class UpcomingActivityDetailComponent implements OnInit {
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => clearTimeout(this.retryTimer));
+    void this.loadLeaderAccess();
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       this.copyState.set('idle');
       const type = params.get('type');
@@ -310,6 +325,18 @@ export class UpcomingActivityDetailComponent implements OnInit {
       this.id = params.get('id') ?? '';
       void this.load();
     });
+  }
+
+  protected async loadLeaderAccess(): Promise<void> {
+    this.leaderAccess.set('loading');
+    try {
+      const identity = await api.getCurrentUser();
+      if (!this.destroyRef.destroyed) {
+        this.leaderAccess.set(!identity ? 'guest' : identity.roles?.includes('scouting') ? 'leader' : 'other');
+      }
+    } catch {
+      if (!this.destroyRef.destroyed) this.leaderAccess.set('error');
+    }
   }
 
   protected async copyLink(): Promise<void> {

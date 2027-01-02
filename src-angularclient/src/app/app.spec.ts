@@ -1076,6 +1076,60 @@ describe('App', () => {
     expect(portal?.getAttribute('rel')).toContain('noreferrer');
   });
 
+  it.each([
+    { identity: null, button: 'Sign in' },
+    { identity: { username: 'member', email: 'member@example.test', role: 'normal' as const, hasScoutsRole: false, roles: ['normal'] }, button: 'Sign in with a Leader account' },
+    { identity: { username: 'leader', email: 'leader@example.test', role: 'normal' as const, hasScoutsRole: true, roles: ['scouting'] }, button: null }
+  ])('shows the Leader sign-in card only when appropriate: $button', async ({ identity, button }) => {
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(identity);
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector('.detail-side .leader-card');
+    if (button === null) {
+      expect(card).toBeNull();
+    } else {
+      expect(card?.textContent).toContain('printing, scores management and request tracking');
+      expect(card?.previousElementSibling?.classList.contains('helper-card')).toBe(true);
+      expect(card?.querySelector('a')?.textContent?.trim()).toBe(button);
+      expect(card?.querySelector('a')?.getAttribute('href')).toBe('/signin');
+    }
+    fixture.destroy();
+  });
+
+  it('reports and retries an unavailable Leader access check', async () => {
+    const getUser = vi.spyOn(api, 'getCurrentUser').mockRejectedValue(new Error('Unavailable'));
+    vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
+      activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: null,
+        endTime: null, needsHelpers: null, badges: null, durationDays: null },
+      description: null, kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false, bookingSettings: null
+    });
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/scouts/upcoming/meeting/10');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.leader-card')?.textContent).toContain('Leader access could not be checked');
+    getUser.mockResolvedValue(null);
+    root.querySelector<HTMLButtonElement>('.leader-card button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.leader-card a')?.getAttribute('href')).toBe('/signin');
+    fixture.destroy();
+  });
+
   it('shows selected at-home activities and opens their ProgramX detail page', async () => {
     vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
     vi.spyOn(api, 'getUpcomingScoutsActivity').mockResolvedValue({
