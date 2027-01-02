@@ -61,7 +61,7 @@ public sealed class ScoutsSectionFilesTests
             actions.Add(query["action"].ToString());
             if (query["action"] == "manifest")
             {
-                Assert.That(query["path_b64"].ToString(), Is.EqualTo("Lw"));
+                Assert.That(query.ContainsKey("path_b64"), Is.False);
                 return Json(Manifest);
             }
             Assert.That(query["file_b64"].ToString(), Is.EqualTo(Convert.ToBase64String(Encoding.UTF8.GetBytes("/Guide.pdf"))));
@@ -99,6 +99,26 @@ public sealed class ScoutsSectionFilesTests
             Is.EqualTo(502));
         Assert.That(logger.Warnings, Has.Some.Contains(reason));
         Assert.That(string.Join(" ", logger.Warnings), Does.Not.Contain("private"));
+    }
+
+    [TestCase("""{"status":false,"error":{"code":"access-error-3","message":"Permission denied for synthetic-secret"}}""", "Object", "access-error-3", "access-related")]
+    [TestCase("""{"status":false,"error":"invalid_scope"}""", "String", "invalid_scope", "scope-related")]
+    [TestCase("""{"status":false,"error":{"code":"synthetic-secret","message":"synthetic-secret"}}""", "Object", "unrecognized", "unclassified")]
+    [TestCase("""{"status":false,"error":"access-error-3 synthetic-secret"}""", "String", "unrecognized", "unclassified")]
+    [TestCase("""{"status":false}""", "Missing", "not-provided", "unavailable")]
+    public async Task LogsSafeDiagnosticsForRejectedManifests(string manifest, string type, string code, string hint)
+    {
+        var logger = new RecordingLogger();
+        var client = CreateClient(_ => Json(manifest), logger);
+
+        await Assert.ThrowsAsync<OsmTokenException>(() => client.GetFilesAsync(CancellationToken.None));
+
+        var warning = logger.Warnings.Single();
+        Assert.That(warning, Does.Contain("Operation: section_files"));
+        Assert.That(warning, Does.Contain($"error type: {type}"));
+        Assert.That(warning, Does.Contain($"code: {code}"));
+        Assert.That(warning, Does.Contain($"hint: {hint}"));
+        Assert.That(warning, Does.Not.Contain("synthetic-secret"));
     }
 
     [Test]

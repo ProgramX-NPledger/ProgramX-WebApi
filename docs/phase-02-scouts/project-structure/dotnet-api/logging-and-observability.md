@@ -13,4 +13,6 @@ Log every outbound OSM request attempt and its response or failure, including to
 
 Do not store PII. Never log request or response bodies, attachment contents, full URLs or query strings, user or member identifiers, IP addresses, names, credentials, authorization headers, cookies, or tokens. Do not log arbitrary upstream error messages or exception text that may contain these values. Configure HTTP instrumentation, tracing and Application Insights to enforce the same restrictions, including automatic dependency telemetry. Verify with synthetic sensitive data that both successful and failed calls produce metadata logs without leaking content or credentials.
 
+For an OSM file manifest with `status: false`, log the operation, error value type, recognized error code and a coarse diagnostic hint. Unrecognized codes and messages are never logged verbatim, so the exact cause may remain unknown.
+
 Stack traces may be stored for diagnostics, provided they contain no PII, credentials or other secrets.

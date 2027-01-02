@@ -30,7 +30,7 @@ import { formatScoutMessageDate, renderScoutMessage } from './scout-message-form
             <p class="scout-message-meta">
               {{ message.author }} · <time [attr.datetime]="message.postedAt">{{ formatDate(message.postedAt) }}</time>
               @if (isManager() && message.expiresAt) {
-                <span>· Expires <time [attr.datetime]="message.expiresAt">{{ formatDate(message.expiresAt).replace(',', '') }}</time></span>
+                <span class="scout-message-expiry">· Expires <time [attr.datetime]="message.expiresAt">{{ formatDate(message.expiresAt).replace(',', '') }}</time></span>
               }
             </p>
             <div class="scout-message-body activity-description-markdown" [innerHTML]="message.html"></div>
@@ -46,6 +46,7 @@ import { formatScoutMessageDate, renderScoutMessage } from './scout-message-form
     .scout-message + .scout-message { border-top:1px solid color-mix(in srgb, var(--color-base-content) 15%, transparent); padding-top:14px; margin-top:14px; }
     .scout-message h3 { margin:0; font-size:15px; font-weight:700; }
     .scout-message-meta { margin:4px 0 8px; color:color-mix(in srgb, var(--color-base-content) 65%, transparent); font-size:12px; }
+    .scout-message-expiry { padding-left:6px; }
     .scout-message-body { overflow-wrap:anywhere; }
     .scout-message-body :where(a) { text-decoration:underline; }
     .alert { margin-bottom:16px; }

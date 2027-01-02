@@ -6,8 +6,9 @@ import qrcode from 'qrcode-generator';
 import { api } from '../../core/api';
 import type { ScoutsSectionFile, UpcomingScoutsActivityDetail, UpcomingScoutsKitItem } from '../../core/api-contract';
 import { ApiRequestError } from '../../core/live-api';
-import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
 import { plainText } from './plain-text';
+import { ScoutsActivityCardComponent } from './scouts-activity-card.component';
+import { renderScoutMessage } from './scout-message-format';
 import { ScoutsLoadingComponent } from './scouts-loading.component';
 import { TermRoadmapComponent } from './term-roadmap.component';
 
@@ -39,7 +40,7 @@ import { TermRoadmapComponent } from './term-roadmap.component';
               <section class="at-home-card" aria-labelledby="at-home-heading">
                 <h2 id="at-home-heading">Participate at Home</h2>
                 @if (item.atHome; as home) {
-                  @if (home.introduction) { <p class="at-home-introduction">{{ plainText(home.introduction) }}</p> }
+                  @if (home.introduction) { <div class="at-home-introduction activity-description-markdown" [innerHTML]="renderMarkdown(home.introduction)"></div> }
                   <ul>
                     @for (activity of home.activities; track activity.id) {
                       <li><a [routerLink]="['/scouts/upcoming', item.activity.type, item.activity.id, 'at-home', activity.id]"
@@ -226,7 +227,9 @@ import { TermRoadmapComponent } from './term-roadmap.component';
   `]
 })
 export class UpcomingActivityDetailComponent implements OnInit {
-  protected readonly plainText = plainText;
+  protected renderMarkdown(value: string): string {
+    return renderScoutMessage(plainText(value));
+  }
   protected formatBookingDate(date: string): string {
     return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
   }

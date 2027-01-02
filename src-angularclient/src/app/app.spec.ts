@@ -1082,9 +1082,9 @@ describe('App', () => {
       activity: { id: '10', type: 'meeting', title: 'Meeting', date: '2099-01-02', startTime: '18:30',
         endTime: '20:00', needsHelpers: null, badges: null, durationDays: null, atHomeEnabled: true },
       description: 'Meeting notes', kitList: null, maximumAttendees: null, attendanceLimitUnavailable: false,
-      bookingSettings: null, atHome: { introduction: '<p>Take part at home.</p><script>unsafe()</script>',
-        activities: [{ id: '201', title: 'Build a shelter', description: '<p>Description</p>',
-          resources: '<p>Resources</p>', instructions: '<p>Instructions</p><script>unsafe()</script>' }] }
+      bookingSettings: null, atHome: { introduction: '**Take part at home.**<script>unsafe()</script>',
+        activities: [{ id: '201', title: 'Build a shelter', description: '**Description**',
+          resources: '- Rope\n- Tarpaulin', instructions: '1. Build\n2. Check<script>unsafe()</script>' }] }
     });
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
@@ -1096,6 +1096,7 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     const card = root.querySelector('.detail-main .at-home-card');
     expect(card?.querySelector('h2')?.textContent).toBe('Participate at Home');
+    expect(card?.querySelector('.at-home-introduction strong')?.textContent).toBe('Take part at home.');
     expect(card?.textContent).toContain('Take part at home.');
     expect(card?.textContent).not.toContain('unsafe()');
     const link = card?.querySelector<HTMLAnchorElement>('a');
@@ -1104,10 +1105,11 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('app-at-home-activity h1')?.textContent).toBe('Build a shelter');
-    expect(root.querySelector('app-at-home-activity')?.textContent).toContain('Description');
-    expect(root.querySelector('app-at-home-activity')?.textContent).toContain('Resources');
-    expect(root.querySelector('app-at-home-activity')?.textContent).toContain('Instructions');
-    expect(root.querySelector('app-at-home-activity')?.textContent).not.toContain('unsafe()');
+    const atHomePage = root.querySelector('app-at-home-activity') as HTMLElement;
+    expect(atHomePage.querySelector('section strong')?.textContent).toBe('Description');
+    expect(atHomePage.querySelectorAll('section ul li')).toHaveLength(2);
+    expect(atHomePage.querySelectorAll('section ol li')).toHaveLength(2);
+    expect(atHomePage.textContent).not.toContain('unsafe()');
 
     await router.navigateByUrl('/scouts/upcoming/meeting/10/at-home/999?service=1stmarown-scouts');
     await fixture.whenStable();

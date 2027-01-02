@@ -99,7 +99,9 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
 
     private async Task<IReadOnlyList<ManifestFile>> ManifestAsync(FileSource source, string token, CancellationToken cancellationToken)
     {
-        var query = new Dictionary<string, string?>(source.Query) { ["action"] = source.ManifestAction, ["path_b64"] = "Lw" };
+        var query = new Dictionary<string, string?>(source.Query) { ["action"] = source.ManifestAction };
+        if (source.IncludeManifestPath)
+            query["path_b64"] = "Lw";
         var bytes = await RequestAsync(source.Endpoint, query, token, source.Operation + "_manifest", MaxManifestBytes, false, cancellationToken);
         try
         {
@@ -109,7 +111,9 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
                 throw InvalidManifest("missing status");
             if (status.ValueKind != JsonValueKind.True)
             {
-                throw InvalidManifest(status.ValueKind == JsonValueKind.False ? "status false" : "invalid status");
+                if (status.ValueKind == JsonValueKind.False)
+                    throw RejectedManifest(source, root);
+                throw InvalidManifest("invalid status");
             }
             if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object ||
                 !data.TryGetProperty("manifest", out var manifest))
@@ -160,6 +164,59 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
     {
         logger.LogWarning("OSM files manifest was invalid: {Reason}.", reason);
         return new OsmTokenException(StatusCodes.Status502BadGateway);
+    }
+
+    private OsmTokenException RejectedManifest(FileSource source, JsonElement root)
+    {
+        var hasError = root.TryGetProperty("error", out var error);
+        var kind = hasError ? error.ValueKind.ToString() : "Missing";
+        var code = hasError ? SafeErrorCode(error) : "not-provided";
+        var hint = hasError ? ErrorHint(error) : "unavailable";
+        logger.LogWarning(
+            "OSM files manifest was invalid: status false. Operation: {Operation}; error type: {ErrorType}; code: {ErrorCode}; hint: {ErrorHint}.",
+            source.Operation, kind, code, hint);
+        return new OsmTokenException(StatusCodes.Status502BadGateway);
+    }
+
+    private static string SafeErrorCode(JsonElement error)
+    {
+        var value = error;
+        if (error.ValueKind == JsonValueKind.Object && !error.TryGetProperty("code", out value))
+            return "not-provided";
+        if (value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return "not-provided";
+        if (value.ValueKind != JsonValueKind.String)
+            return "unrecognized";
+        var code = value.GetString();
+        if (code is "access_denied" or "insufficient_scope" or "invalid_scope" or "invalid_request" or "unauthorized_client")
+            return code;
+        const string prefix = "access-error-";
+        if (code is not null && code.StartsWith(prefix, StringComparison.Ordinal) &&
+            code.Length > prefix.Length && code.Length <= prefix.Length + 3 &&
+            code.AsSpan(prefix.Length).IndexOfAnyExceptInRange('0', '9') < 0)
+            return code;
+        return "unrecognized";
+    }
+
+    private static string ErrorHint(JsonElement error)
+    {
+        var value = error;
+        if (error.ValueKind == JsonValueKind.Object && !error.TryGetProperty("message", out value))
+            return "unavailable";
+        if (value.ValueKind != JsonValueKind.String || value.GetString() is not { } message)
+            return "unavailable";
+        if (message.Contains("scope", StringComparison.OrdinalIgnoreCase))
+            return "scope-related";
+        if (message.Contains("permission", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("access denied", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("unauthoriz", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("forbidden", StringComparison.OrdinalIgnoreCase))
+            return "access-related";
+        if (message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+            return "not-found-related";
+        if (message.Contains("invalid", StringComparison.OrdinalIgnoreCase))
+            return "invalid-request-related";
+        return "unclassified";
     }
 
     private async Task<byte[]> RequestAsync(string endpoint, Dictionary<string, string?> query, string token, string operation, int maximum, bool isDownload,
@@ -245,7 +302,7 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
 
     private static FileSource SectionSource(string section) => new(Endpoint,
         new() { ["id"] = "section", ["section_id"] = section, ["temp"] = "false" },
-        "manifest", "get", "section_files", false);
+        "manifest", "get", "section_files", false, false);
 
     private static FileSource ActivitySource(string section, string type, string id)
     {
@@ -257,7 +314,7 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
             new() { ["id"] = id, ["section_id"] = section, ["temp"] = "false",
                 [meeting ? "evening_id" : "event_id"] = id, ["upload_mode"] = meeting ? "programme" : "public" },
             meeting ? "programmeAttachmentsManifest" : "eventAttachmentsManifest",
-            meeting ? "programmeAttachmentsGet" : "eventAttachmentsGet", "activity_files", true);
+            meeting ? "programmeAttachmentsGet" : "eventAttachmentsGet", "activity_files", true, true);
     }
 
     private static bool IsValidFileId(string id) =>
@@ -266,5 +323,5 @@ public sealed class OsmSectionFilesClient(HttpClient httpClient, IOsmTokenClient
 
     private sealed record ManifestFile(ScoutsSectionFile File, string Path);
     private sealed record FileSource(string Endpoint, Dictionary<string, string?> Query, string ManifestAction, string GetAction,
-        string Operation, bool UrlSafePath);
+        string Operation, bool UrlSafePath, bool IncludeManifestPath);
 }

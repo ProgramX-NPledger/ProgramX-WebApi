@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { api } from '../../core/api';
 import type { UpcomingScoutsAtHomeActivity } from '../../core/api-contract';
 import { plainText } from './plain-text';
+import { renderScoutMessage } from './scout-message-format';
 import { ScoutsLoadingComponent } from './scouts-loading.component';
 
 @Component({
@@ -24,9 +25,9 @@ import { ScoutsLoadingComponent } from './scouts-loading.component';
       } @else if (activity(); as item) {
         <article class="card">
           <h1>{{ item.title }}</h1>
-          @if (item.description) { <section><h2>Description</h2><p>{{ plainText(item.description) }}</p></section> }
-          @if (item.resources) { <section><h2>Resources</h2><p>{{ plainText(item.resources) }}</p></section> }
-          @if (item.instructions) { <section><h2>Instructions</h2><p>{{ plainText(item.instructions) }}</p></section> }
+          @if (item.description) { <section><h2>Description</h2><div class="activity-description-markdown" [innerHTML]="renderMarkdown(item.description)"></div></section> }
+          @if (item.resources) { <section><h2>Resources</h2><div class="activity-description-markdown" [innerHTML]="renderMarkdown(item.resources)"></div></section> }
+          @if (item.instructions) { <section><h2>Instructions</h2><div class="activity-description-markdown" [innerHTML]="renderMarkdown(item.instructions)"></div></section> }
         </article>
       }
     </div>
@@ -41,7 +42,9 @@ import { ScoutsLoadingComponent } from './scouts-loading.component';
   `]
 })
 export class AtHomeActivityComponent implements OnInit {
-  protected readonly plainText = plainText;
+  protected renderMarkdown(value: string): string {
+    return renderScoutMessage(plainText(value));
+  }
   protected readonly type = signal<'meeting' | 'event' | null>(null);
   protected readonly parentId = signal('');
   protected readonly activity = signal<UpcomingScoutsAtHomeActivity | null>(null);
